@@ -169,7 +169,7 @@ func _add_backdrop() -> void:
 func _add_shards_pill() -> void:
 	_shards_pill = PanelContainer.new()
 	_shards_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sb := _THEME.style_box(Color(0.04, 0.07, 0.13, 0.9), Color(0.29, 0.56, 0.85, 0.55), 1, 14, 0, 6)
+	var sb := _THEME.style_box(Color(0.04, 0.07, 0.13), Color(0.29, 0.56, 0.85, 0.55), 1, 14, 0, 6)
 	sb.content_margin_left = 10.0
 	sb.content_margin_right = 10.0
 	sb.content_margin_top = 4.0
@@ -495,20 +495,23 @@ func _layout_over_reference() -> void:
 		var n: Array = norms[mini(i, norms.size() - 1)]
 		_place_control(play_btn, _plate.map_norm(float(n[0]), float(n[1]), float(n[2]), float(n[3])))
 	if _shards_pill != null:
-		_shards_pill.visible = _shards_lbl != null and _shards_lbl.text != "0"
+		# The plate has a baked zero in this slot; keep the live balance aligned.
+		var shards_rect: Rect2 = _plate.map_norm(0.838, 0.024, 0.146, 0.068)
+		_shards_pill.position = shards_rect.position
+		_shards_pill.size = shards_rect.size
 	if _plate.get_parent() == self:
 		move_child(_plate, 1)
 		_plate.size = _LAYOUT.viewport_size(self)
 		_plate.queue_redraw()
 
-func _ghost_control(ctrl: Control) -> void:
+func _ghost_control(ctrl: Button) -> void:
+	# Preserve the theme's focus outline for keyboard and D-pad users.
 	var empty := StyleBoxEmpty.new()
-	for state_name in ["normal", "hover", "pressed", "focus", "disabled"]:
+	for state_name in ["normal", "hover", "pressed", "disabled"]:
 		ctrl.add_theme_stylebox_override(state_name, empty)
-	ctrl.add_theme_color_override("font_color", Color(1, 1, 1, 0))
-	ctrl.add_theme_color_override("font_hover_color", Color(1, 1, 1, 0.01))
-	ctrl.add_theme_color_override("font_pressed_color", Color(1, 1, 1, 0.04))
-	ctrl.add_theme_color_override("font_focus_color", Color(1, 1, 1, 0))
+	for color_name in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_disabled_color", "font_outline_color"]:
+		ctrl.add_theme_color_override(color_name, Color.TRANSPARENT)
+	ctrl.icon = null
 
 func _place_control(ctrl: Control, rect: Rect2) -> void:
 	var vp := _LAYOUT.viewport_size(self)
@@ -520,7 +523,7 @@ func _place_control(ctrl: Control, rect: Rect2) -> void:
 	ctrl.position = Vector2(x, y)
 	ctrl.size = Vector2(w, h)
 	ctrl.custom_minimum_size = Vector2(w, h)
-	ctrl.modulate = Color(1, 1, 1, 0)
+	ctrl.modulate = Color.WHITE
 
 func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):

@@ -249,6 +249,7 @@ func _build_hud() -> void:
 	var brand_col := VBoxContainer.new()
 	brand_col.add_theme_constant_override("separation", 0)
 	brand_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	brand_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_hud_brand_lbl = Label.new()
 	_hud_brand_lbl.text = _BRAND.PRODUCT_NAME
 	_hud_brand_lbl.add_theme_font_size_override("font_size", 16)
@@ -256,6 +257,8 @@ func _build_hud() -> void:
 	brand_col.add_child(_hud_brand_lbl)
 	_hud_sentinel_lbl = Label.new()
 	_hud_sentinel_lbl.text = "▼ " + _BRAND.sentinel_hud_line()
+	_hud_sentinel_lbl.clip_text = true
+	_hud_sentinel_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_hud_sentinel_lbl.add_theme_font_size_override("font_size", 10)
 	_hud_sentinel_lbl.add_theme_color_override("font_color", Color(0.35, 0.95, 0.55, 0.9))
 	brand_col.add_child(_hud_sentinel_lbl)

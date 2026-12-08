@@ -337,14 +337,14 @@ func _install_menu_plate() -> void:
 	add_child(_plate)
 	move_child(_plate, _bg.get_index() + 1)
 
-func _ghost_control(ctrl: Control) -> void:
+func _ghost_control(ctrl: Button) -> void:
+	# Keep the theme's focus outline while hiding the baked button chrome/text.
 	var empty := StyleBoxEmpty.new()
-	for state_name in ["normal", "hover", "pressed", "focus", "disabled"]:
+	for state_name in ["normal", "hover", "pressed", "disabled"]:
 		ctrl.add_theme_stylebox_override(state_name, empty)
-	ctrl.add_theme_color_override("font_color", Color(1, 1, 1, 0))
-	ctrl.add_theme_color_override("font_hover_color", Color(1, 1, 1, 0.01))
-	ctrl.add_theme_color_override("font_pressed_color", Color(1, 1, 1, 0.04))
-	ctrl.add_theme_color_override("font_focus_color", Color(1, 1, 1, 0))
+	for color_name in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_disabled_color", "font_outline_color"]:
+		ctrl.add_theme_color_override(color_name, Color.TRANSPARENT)
+	ctrl.icon = null
 
 func _place_control(ctrl: Control, rect: Rect2) -> void:
 	var vp := _LAYOUT.viewport_size(self)
@@ -356,7 +356,7 @@ func _place_control(ctrl: Control, rect: Rect2) -> void:
 	ctrl.position = Vector2(x, y)
 	ctrl.size = Vector2(w, h)
 	ctrl.custom_minimum_size = Vector2(w, h)
-	ctrl.modulate = Color(1, 1, 1, 0)
+	ctrl.modulate = Color.WHITE
 
 func _layout_over_reference() -> void:
 	if _plate == null:
@@ -367,24 +367,22 @@ func _layout_over_reference() -> void:
 	if _particles != null:
 		_particles.visible = false
 	if _rp_pill != null:
-		var live_shards: bool = _rp_pill_label != null and _rp_pill_label.text != "0"
-		_rp_pill.visible = live_shards
-		if live_shards:
-			_rp_pill.modulate = Color(1, 1, 1, 1)
-			_place_control(_rp_pill, _plate.map_norm(0.78, 0.025, 0.18, 0.055))
+		# Always show the live balance, including after a pending save is retried.
+		var shards_rect: Rect2 = _plate.map_norm(0.816, 0.023, 0.166, 0.068)
+		_rp_pill.position = shards_rect.position
+		_rp_pill.size = shards_rect.size
 	if _version_lbl != null:
 		_version_lbl.visible = false
 	if _mute_pill != null:
-		_mute_pill.visible = false
+		# This live pill covers the plate's static SFX label and ON state.
+		_mute_pill.visible = true
+		var mute_rect: Rect2 = _plate.map_norm(0.017, 0.024, 0.140, 0.068)
+		_mute_pill.position = mute_rect.position
+		_mute_pill.size = mute_rect.size
 	for btn in [_play_btn, _base_btn, _settings_btn]:
 		if btn.get_parent() != self:
 			btn.reparent(self)
 		_ghost_control(btn)
-	if _mute_btn != null:
-		if _mute_btn.get_parent() != self:
-			_mute_btn.reparent(self)
-		_ghost_control(_mute_btn)
-		_place_control(_mute_btn, _plate.map_norm(0.028, 0.028, 0.10, 0.055))
 	_place_control(_play_btn, _plate.map_norm(0.237, 0.530, 0.421, 0.080))
 	_place_control(_base_btn, _plate.map_norm(0.310, 0.640, 0.280, 0.068))
 	_place_control(_settings_btn, _plate.map_norm(0.310, 0.725, 0.280, 0.068))
@@ -454,7 +452,7 @@ func _add_version_label() -> void:
 func _add_mute_toggle() -> void:
 	_mute_pill = PanelContainer.new()
 	_mute_pill.custom_minimum_size = Vector2(96.0, 34.0)
-	var sb := _THEME.style_box(Color(0.05, 0.08, 0.15, 0.82), Color(0.29, 0.56, 0.85, 0.5), 1, 16, 0, 4)
+	var sb := _THEME.style_box(Color(0.05, 0.08, 0.15), Color(0.29, 0.56, 0.85, 0.5), 1, 16, 0, 4)
 	_mute_pill.add_theme_stylebox_override("panel", sb)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
@@ -684,7 +682,7 @@ func _add_rp_pill() -> void:
 	add_child(_rp_pill)
 
 	var sb := StyleBoxFlat.new()
-	sb.bg_color     = Color(0.040, 0.065, 0.130, 0.88)
+	sb.bg_color     = Color(0.040, 0.065, 0.130)
 	sb.border_color = Color(_THEME.GOLD.r, _THEME.GOLD.g, _THEME.GOLD.b, 0.55)
 	sb.set_border_width_all(1)
 	sb.set_corner_radius_all(16)

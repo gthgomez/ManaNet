@@ -107,13 +107,17 @@ func _check_game_screen(label: String, w: int, h: int, supported: bool) -> void:
 	await get_tree().process_frame
 	var vp: Vector2 = gs.get_viewport_rect().size
 
-	# Essential controls: wave button, integrity/credits labels, shop strip.
+	# Essential controls include the speed strip and pause action when available.
 	var controls := {
 		"wave button": gs._wave_btn,
 		"credits label": gs._gold_label,
 		"integrity label": gs._lives_label,
 		"shop strip": gs._shop_scroll,
 	}
+	if supported:
+		controls["pause button"] = gs._pause_btn
+		if gs._speed_strip.is_visible_in_tree():
+			controls["speed controls"] = gs._speed_strip
 	var all_on_screen: bool = true
 	var offenders: Array = []
 	for name in controls:
