@@ -191,9 +191,20 @@ func _test_menu_with_seeded_history() -> void:
 		"menu SFX control stays live over the plate's painted status")
 	_check(not (play_btn.get_theme_stylebox("focus") is StyleBoxEmpty),
 		"menu action keeps a visible focus outline over the reference plate")
+	var plate = menu.get("_plate")
+	var painted_play: Rect2 = plate.map_norm(0.338, 0.493, 0.322, 0.122)
+	var play_center: Vector2 = play_btn.position + play_btn.size * 0.5
+	_check(play_center.distance_to(painted_play.get_center()) < 1.0,
+		"menu Play target center %s matches the painted action center %s"
+			% [play_center, painted_play.get_center()])
 	await _unmount(menu)
 
 func _test_map_select_reference_overlays() -> void:
+	var profile := Progression.get_profile()
+	var unlocked: Array = profile.get("unlocked", [])
+	unlocked.append("mod_iron_economy")
+	profile["unlocked"] = unlocked
+	Progression.save_profile()
 	var screen: Node = await _mount("res://scenes/MapSelectScreen.tscn")
 	var shards := screen.get("_shards_pill") as PanelContainer
 	var shards_label := screen.get("_shards_lbl") as Label
@@ -207,6 +218,9 @@ func _test_map_select_reference_overlays() -> void:
 	var back_btn := screen.get("_back_btn") as Button
 	_check(not (back_btn.get_theme_stylebox("focus") is StyleBoxEmpty),
 		"map navigation keeps a visible focus outline over the reference plate")
+	var modifier_row := screen.get("_mod_scroll") as ScrollContainer
+	_check(modifier_row.visible and modifier_row.position.y >= plate.size.y,
+		"returning players can reach modifiers without covering the map artwork or controls")
 	await _unmount(screen)
 
 # ---------------------------------------------------------------------------

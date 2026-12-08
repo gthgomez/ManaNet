@@ -350,17 +350,20 @@ func _place_control(ctrl: Control, rect: Rect2) -> void:
 	var vp := _LAYOUT.viewport_size(self)
 	var w := minf(maxf(rect.size.x, _LAYOUT.MIN_TOUCH_HEIGHT), maxf(_LAYOUT.MIN_TOUCH_HEIGHT, vp.x - 2.0))
 	var h := minf(maxf(rect.size.y, _LAYOUT.MIN_TOUCH_HEIGHT), maxf(_LAYOUT.MIN_TOUCH_HEIGHT, vp.y - 2.0))
-	var x := clampf(rect.position.x, 0.0, maxf(0.0, vp.x - w))
-	var y := clampf(rect.position.y, 0.0, maxf(0.0, vp.y - h))
+	var center := rect.get_center()
+	var x := clampf(center.x - w * 0.5, 0.0, maxf(0.0, vp.x - w))
+	var y := clampf(center.y - h * 0.5, 0.0, maxf(0.0, vp.y - h))
 	ctrl.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	ctrl.position = Vector2(x, y)
-	ctrl.size = Vector2(w, h)
 	ctrl.custom_minimum_size = Vector2(w, h)
+	ctrl.size = Vector2(w, h)
+	ctrl.pivot_offset = ctrl.size * 0.5
 	ctrl.modulate = Color.WHITE
 
 func _layout_over_reference() -> void:
 	if _plate == null:
 		return
+	_plate.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_vbox.visible = false
 	if _glass != null:
 		_glass.visible = false
@@ -383,15 +386,10 @@ func _layout_over_reference() -> void:
 		if btn.get_parent() != self:
 			btn.reparent(self)
 		_ghost_control(btn)
-	_place_control(_play_btn, _plate.map_norm(0.237, 0.530, 0.421, 0.080))
-	_place_control(_base_btn, _plate.map_norm(0.310, 0.640, 0.280, 0.068))
-	_place_control(_settings_btn, _plate.map_norm(0.310, 0.725, 0.280, 0.068))
+	_place_control(_play_btn, _plate.map_norm(0.338, 0.493, 0.322, 0.122))
+	_place_control(_base_btn, _plate.map_norm(0.377, 0.658, 0.246, 0.079))
+	_place_control(_settings_btn, _plate.map_norm(0.377, 0.763, 0.246, 0.081))
 	move_child(_plate, _bg.get_index() + 1)
-	_plate.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_plate.offset_left = 0.0
-	_plate.offset_top = 0.0
-	_plate.offset_right = 0.0
-	_plate.offset_bottom = 0.0
 	_plate.queue_redraw()
 	var retry := find_child("RetrySaveBtn", true, false) as Button
 	if retry != null:

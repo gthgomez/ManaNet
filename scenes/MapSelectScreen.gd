@@ -360,6 +360,13 @@ func _link_neighbors(play_btn: Button) -> void:
 	if _mod_strip != null:
 		var mod_btns: Array = _mod_strip.get_children().filter(func(c): return c is Button)
 		if not mod_btns.is_empty():
+			if _plate != null:
+				var first_play: Button = _play_btns[0]
+				_back_btn.focus_neighbor_bottom = first_play.get_path()
+				play_btn.focus_neighbor_bottom = mod_btns[0].get_path()
+				for mb in mod_btns:
+					mb.focus_neighbor_top = first_play.get_path()
+				return
 			play_btn.focus_neighbor_top = mod_btns[0].get_path()
 			for mb in mod_btns:
 				mb.focus_neighbor_bottom = play_btn.get_path()
@@ -467,11 +474,21 @@ func _apply_layout() -> void:
 						desc_lbl.visible = show_desc and not ultra_compact
 						play_btn.custom_minimum_size = Vector2(0.0, play_h)
 						play_btn.add_theme_font_size_override("font_size", 14 if ultra_compact else 16)
-	_layout_over_reference()
+	_layout_over_reference(viewport, margin)
 
-func _layout_over_reference() -> void:
+func _layout_over_reference(viewport: Vector2, margin: float) -> void:
 	if _plate == null:
 		return
+	_plate.offset_bottom = 0.0
+	if _mod_scroll != null and _mod_scroll.visible:
+		# Keep the live modifier row in its own space below the painted map cards.
+		var row_height := _LAYOUT.MIN_TOUCH_HEIGHT + 4.0
+		var row_top := maxf(0.0, viewport.y - _LAYOUT.bottom_margin(viewport) - row_height)
+		_LAYOUT.apply_rect(_mod_scroll, Rect2(Vector2(margin, row_top),
+			Vector2(maxf(0.0, viewport.x - margin * 2.0), row_height)))
+		_plate.offset_bottom = maxf(0.0, row_top - 6.0) - viewport.y
+	move_child(_plate, 1)
+	_plate.queue_redraw()
 	_title.modulate = Color(1, 1, 1, 0)
 	for child in _card_container.get_children():
 		if child is CanvasItem:
@@ -481,11 +498,11 @@ func _layout_over_reference() -> void:
 	if _back_btn.get_parent() != self:
 		_back_btn.reparent(self)
 	_ghost_control(_back_btn)
-	_place_control(_back_btn, _plate.map_norm(0.018, 0.025, 0.10, 0.060))
+	_place_control(_back_btn, _plate.map_norm(0.016, 0.024, 0.102, 0.061))
 	var norms: Array = [
-		[0.072, 0.808, 0.230, 0.064],
-		[0.390, 0.808, 0.230, 0.064],
-		[0.694, 0.808, 0.236, 0.064],
+		[0.067, 0.794, 0.251, 0.081],
+		[0.386, 0.794, 0.247, 0.081],
+		[0.698, 0.794, 0.241, 0.081],
 	]
 	for i in _play_btns.size():
 		var play_btn: Button = _play_btns[i]
@@ -499,10 +516,6 @@ func _layout_over_reference() -> void:
 		var shards_rect: Rect2 = _plate.map_norm(0.838, 0.024, 0.146, 0.068)
 		_shards_pill.position = shards_rect.position
 		_shards_pill.size = shards_rect.size
-	if _plate.get_parent() == self:
-		move_child(_plate, 1)
-		_plate.size = _LAYOUT.viewport_size(self)
-		_plate.queue_redraw()
 
 func _ghost_control(ctrl: Button) -> void:
 	# Preserve the theme's focus outline for keyboard and D-pad users.
@@ -517,12 +530,14 @@ func _place_control(ctrl: Control, rect: Rect2) -> void:
 	var vp := _LAYOUT.viewport_size(self)
 	var w := minf(maxf(rect.size.x, _LAYOUT.MIN_TOUCH_HEIGHT), maxf(_LAYOUT.MIN_TOUCH_HEIGHT, vp.x - 2.0))
 	var h := minf(maxf(rect.size.y, _LAYOUT.MIN_TOUCH_HEIGHT), maxf(_LAYOUT.MIN_TOUCH_HEIGHT, vp.y - 2.0))
-	var x := clampf(rect.position.x, 0.0, maxf(0.0, vp.x - w))
-	var y := clampf(rect.position.y, 0.0, maxf(0.0, vp.y - h))
+	var center := rect.get_center()
+	var x := clampf(center.x - w * 0.5, 0.0, maxf(0.0, vp.x - w))
+	var y := clampf(center.y - h * 0.5, 0.0, maxf(0.0, vp.y - h))
 	ctrl.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	ctrl.position = Vector2(x, y)
-	ctrl.size = Vector2(w, h)
 	ctrl.custom_minimum_size = Vector2(w, h)
+	ctrl.size = Vector2(w, h)
+	ctrl.pivot_offset = ctrl.size * 0.5
 	ctrl.modulate = Color.WHITE
 
 func _input(event: InputEvent) -> void:
