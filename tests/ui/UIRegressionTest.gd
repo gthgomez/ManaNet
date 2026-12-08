@@ -48,6 +48,7 @@ func _run() -> void:
 	await _test_end_screen_milestones()
 	_prepare_sandbox_profile()
 	await _test_menu_with_seeded_history()
+	await _test_map_select_reference_overlays()
 	await _test_restart_with_clean_meta()
 	_test_accessibility_settings()
 	_verify_real_save_untouched()
@@ -178,7 +179,49 @@ func _test_menu_with_seeded_history() -> void:
 	_check(text.contains("Last reached Wave 12"), "play-context shows last-run wave")
 	_check(text.contains("Best: Wave 12"), "last-run label shows best wave")
 	_check(text.contains("0W / 2L"), "win/loss tally renders from history")
+	var shards := menu.get("_rp_pill") as PanelContainer
+	var shards_label := menu.get("_rp_pill_label") as Label
+	var mute_pill := menu.get("_mute_pill") as PanelContainer
+	var mute_btn := menu.get("_mute_btn") as CheckButton
+	var play_btn := menu.get("_play_btn") as Button
+	_check(shards.visible and shards_label.text == "120" and shards.modulate.a == 1.0,
+		"menu shows the live Shards balance over its baked zero")
+	_check(mute_pill.visible and mute_pill.is_ancestor_of(mute_btn)
+			and mute_btn.button_pressed == (not Progression.get_settings().get("audio_muted", false)),
+		"menu SFX control stays live over the plate's painted status")
+	_check(not (play_btn.get_theme_stylebox("focus") is StyleBoxEmpty),
+		"menu action keeps a visible focus outline over the reference plate")
+	var plate = menu.get("_plate")
+	var painted_play: Rect2 = plate.map_norm(0.338, 0.493, 0.322, 0.122)
+	var play_center: Vector2 = play_btn.position + play_btn.size * 0.5
+	_check(play_center.distance_to(painted_play.get_center()) < 1.0,
+		"menu Play target center %s matches the painted action center %s"
+			% [play_center, painted_play.get_center()])
 	await _unmount(menu)
+
+func _test_map_select_reference_overlays() -> void:
+	var profile := Progression.get_profile()
+	var unlocked: Array = profile.get("unlocked", [])
+	unlocked.append("mod_iron_economy")
+	profile["unlocked"] = unlocked
+	Progression.save_profile()
+	var screen: Node = await _mount("res://scenes/MapSelectScreen.tscn")
+	var shards := screen.get("_shards_pill") as PanelContainer
+	var shards_label := screen.get("_shards_lbl") as Label
+	var plate = screen.get("_plate")
+	var expected: Rect2 = plate.map_norm(0.838, 0.024, 0.146, 0.068)
+	_check(shards.visible and shards_label.text == "120",
+		"map select shows the live Shards balance")
+	_check(shards.position.distance_to(expected.position) < 1.0
+			and shards.size.distance_to(expected.size) < 1.0,
+		"map Shards pill covers the plate's painted zero slot")
+	var back_btn := screen.get("_back_btn") as Button
+	_check(not (back_btn.get_theme_stylebox("focus") is StyleBoxEmpty),
+		"map navigation keeps a visible focus outline over the reference plate")
+	var modifier_row := screen.get("_mod_scroll") as ScrollContainer
+	_check(modifier_row.visible and modifier_row.position.y >= plate.size.y,
+		"returning players can reach modifiers without covering the map artwork or controls")
+	await _unmount(screen)
 
 # ---------------------------------------------------------------------------
 # 3) GameScreen — world-tap restart must rebuild through _restart_current_run
