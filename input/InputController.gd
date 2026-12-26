@@ -17,6 +17,8 @@ class_name InputController
 #   {"type": "set_speed",       "multiplier": float}
 #   {"type": "restart_game"}
 
+var weapon_hit_test: Callable
+
 const _MAPS := preload("res://data/maps.gd")
 
 var game_state: GameState = null
@@ -183,4 +185,14 @@ func _tower_at(pos: Vector2) -> Tower:
 	for tower in towers:
 		if pos.distance_to(tower.pos) <= float(tower.radius) + 4.0:
 			return tower
+	if weapon_hit_test.is_valid() and view_state != null:
+		# Preserve valid placement even if the turret leans across the
+		# cursor. When building here is invalid, a weapon tap inspects it.
+		if view_state.placement_active and game_state.can_place_tower(pos,view_state.placement_tower_type)[0]:
+			return null
+		var closest: Tower = null
+		for tower in towers:
+			if (closest == null or tower.pos.y>closest.pos.y) and weapon_hit_test.call(tower,pos):
+				closest = tower
+		return closest
 	return null

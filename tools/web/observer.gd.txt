@@ -31,6 +31,7 @@ func _process(delta: float) -> void:
 			if menu:
 				show_control(out, "play", menu._play_btn)
 		"MapSelectScreen":
+			show_control(out, "map3", scene._plaza)
 			for i in scene._play_btns.size():
 				show_control(out, "map%d" % i, scene._play_btns[i])
 		"GameScreen":
@@ -45,6 +46,7 @@ func _process(delta: float) -> void:
 				show_control(out, "speed%d" % (i + 1), scene._speed_btns[i])
 			for key in scene._shop_btns:
 				show_control(out, key, scene._shop_btns[key])
+				show_control(out, key + "Cost", scene._shop_cost_labels[key])
 			if scene._wave_shop_modal.visible:
 				for i in scene._wave_shop._card_btns.size():
 					show_control(out, "patch%d" % i, scene._wave_shop._card_btns[i])

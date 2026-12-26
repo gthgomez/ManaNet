@@ -148,7 +148,12 @@ func _init(p_path: Array = [], run_config: Dictionary = {}, p_map_id: int = 0) -
 	var extra_lives: int  = cfg.get("extra_lives", 0)
 	var lives_override: int = cfg.get("starting_lives_override", -1)
 
-	gold  = maxi(0, 300 + extra_gold)
+	# Short single-pass sectors can budget for a broader opening line.
+	# This is a per-run credit grant. Purchases and rewards remain unchanged.
+	var deployment_bonus := 0
+	if map_id >= 0 and map_id < _MAPS.MAPS.size():
+		deployment_bonus = int(_MAPS.MAPS[map_id].get("deployment_bonus",0))
+	gold  = maxi(0, 300 + extra_gold + deployment_bonus)
 	lives = lives_override if lives_override >= 0 else (10 + extra_lives)
 
 	_enemy_hp_mult       = cfg.get("hp_mult_enemies",    1.0)

@@ -35,6 +35,7 @@ var _mod_strip: HBoxContainer = null
 var _mod_rp_lbl: Label = null
 var _mod_btns: Dictionary = {}   # mod_id -> Button
 var _plate = null
+var _plaza := Button.new()
 
 func _ready() -> void:
 	_add_backdrop()
@@ -44,6 +45,12 @@ func _ready() -> void:
 	_ensure_header_spacer()
 	_build_modifier_strip()
 	_build_cards()
+	_plaza.text = "Play Arcana Plaza"
+	_plaza.tooltip_text = "Hard  ·  Short route  ·  300 bonus deployment credits"
+	_THEME.apply_button(_plaza,"secondary")
+	_plaza.pressed.connect(_on_play_map.bind(3))
+	add_child(_plaza)
+	_plaza.focus_neighbor_bottom = _play_btns[0].get_path()
 	_apply_visuals()
 	_apply_layout()
 	_scroll.scroll_deadzone = 12
@@ -489,6 +496,8 @@ func _layout_over_reference(viewport: Vector2, margin: float) -> void:
 		_plate.offset_bottom = maxf(0.0, row_top - 6.0) - viewport.y
 	move_child(_plate, 1)
 	_plate.queue_redraw()
+	_place_control(_plaza, _plate.map_norm(.145,.023,.182,.072))
+	_plaza.add_theme_font_size_override("font_size",clampi(int(viewport.x*.015),11,19))
 	_title.modulate = Color(1, 1, 1, 0)
 	for child in _card_container.get_children():
 		if child is CanvasItem:

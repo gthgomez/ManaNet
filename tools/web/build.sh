@@ -8,7 +8,7 @@ stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 mkdir -p build/web
 mkdir -p "$stage/art/references/authoritative/nov-2026"
-cp art/references/authoritative/nov-2026/reference_{a_main_menu,b_map_select}.png "$stage/art/references/authoritative/nov-2026/"
+cp art/references/authoritative/nov-2026/reference_{a_main_menu,b_map_select,c_gameplay}.png "$stage/art/references/authoritative/nov-2026/"
 cp -R assets autoloads data feedback input rendering scenes simulation ui project.godot "$stage/"
 rm -f "$stage/scenes/AutomatedTest.tscn" "$stage/scenes/SimTest.tscn"
 cp tools/web/observer.gd.txt "$stage/WebObserver.gd"
@@ -19,4 +19,8 @@ sed -i '/^\[autoload\]/a WebObserver="*res://WebObserver.gd"' project.godot
 "$engine" --headless --export-release Web "$root/build/web/index.html" > "$root/build/export.log" 2>&1 || { tail -50 "$root/build/export.log"; exit 1; }
 if grep -E 'SCRIPT ERROR|^ERROR:' "$root"/build/{import,export}.log; then exit 1; fi
 for ext in html wasm pck js; do test -s "$root/build/web/index.$ext"; done
+# Review-only files are outside the Godot resource pack and loaded on demand.
+cp "$root/tools/web/compare.html" "$root/build/web/"
+cp "$root/docs/arcana-review/"plaza-{combat,inspect}.png "$root/build/web/"
+cp "$root/art/references/authoritative/nov-2026/reference_c_gameplay.png" "$root/build/web/vision.png"
 du -sh "$root/build/web"
