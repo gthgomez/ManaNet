@@ -1,6 +1,6 @@
 # Arcana Plaza art and playtest guide
 
-The [original gameplay concept](../art/references/authoritative/nov-2026/reference_c_gameplay.png) is the visual target. Choose **Play** and **Play Arcana Plaza** from the map screen. The three earlier routes still have their original paths. The new boulevard follows the concept’s left-to-right turns. All four use the same combat, progression and economy.
+The [original gameplay concept](../art/references/authoritative/nov-2026/reference_c_gameplay.png) is the visual target. Choose **Play** and **Play Arcana Plaza** from the map screen. The three earlier routes still have their original paths. The new boulevard follows the concept’s left-to-right turns. All four use the same combat, progression, prices and rewards. The short Plaza gives 300 extra deployment credits at the start, for 600 on a fresh profile. This covers more of the single-pass road before the first rush.
 
 ## Production plan and design choices
 

@@ -75,6 +75,8 @@ var _tower_panel_scroll: ScrollContainer = null
 ## target, and sell stay reachable. The shop returns when the tower is cleared.
 var _compact_tower_panel: bool = false
 var _tower_name_label: Label = null
+var _tower_portrait: TextureRect
+var _portrait_key := ""
 var _base_upg_btn: Button = null
 var _path_upg_btns: Array = []   # [Button x3]
 var _shop_btns: Dictionary = {}  # tower_type -> Button
@@ -393,7 +395,7 @@ func _build_hud() -> void:
 
 	# ---- Tower selection panel ----
 	_tower_panel = PanelContainer.new()
-	_tower_panel.custom_minimum_size = Vector2(355.0, 178.0)
+	_tower_panel.custom_minimum_size = Vector2(286.0, 178.0)
 	_tower_panel.visible = false
 	_tower_panel.z_index = _Z_TOWER_PANEL
 	var bezel := _THEME.style_box(Color("0e1b2bf9"), Color("ddc17c"),1,6,0,6)
@@ -430,23 +432,24 @@ func _build_hud() -> void:
 	_tower_name_label = Label.new()
 	_tower_name_label.text = "Tower"
 	_tower_name_label.add_theme_color_override("font_color", _PANEL_TEXT)
-	_tower_name_label.add_theme_font_size_override("font_size", 16)
-	_tower_name_label.clip_text = false
+	_tower_name_label.add_theme_font_size_override("font_size", 13)
+	_tower_name_label.clip_text = true
+	_tower_name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_tower_name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_tower_name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 
 	var name_hbox := HBoxContainer.new()
+	_tower_portrait = _DECK.stencil(_DECK.HEADS.archer)
+	_tower_portrait.custom_minimum_size = Vector2(30.,32.)
+	name_hbox.add_child(_tower_portrait)
 	name_hbox.add_child(_tower_name_label)
-	var name_spacer := Control.new()
-	name_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	name_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	name_hbox.add_child(name_spacer)
 
 	_info_btn = Button.new()
 	_info_btn.text = "i"
-	_DECK.new().frame(_info_btn)
 	_info_btn.add_theme_constant_override("icon_max_width", 20)
 	_info_btn.custom_minimum_size = Vector2(_LAYOUT.MIN_TOUCH_HEIGHT, _LAYOUT.MIN_TOUCH_HEIGHT)
 	_THEME.apply_button(_info_btn, "tab")
+	_DECK.new().frame(_info_btn)
 	_info_btn.tooltip_text = "Show all upgrade paths"
 	_info_btn.pressed.connect(_on_info_pressed)
 	name_hbox.add_child(_info_btn)
@@ -467,7 +470,9 @@ func _build_hud() -> void:
 	_tower_stats_label = Label.new()
 	_tower_stats_label.text = ""
 	_tower_stats_label.add_theme_color_override("font_color", _PANEL_MUTED)
-	_tower_stats_label.add_theme_font_size_override("font_size", 13)
+	_tower_stats_label.add_theme_font_size_override("font_size", 12)
+	_tower_stats_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_tower_stats_label.add_theme_color_override("font_color", Color("c0d8ea"))
 	panel_vbox.add_child(_tower_stats_label)
 
 	_base_upg_btn = Button.new()
@@ -1233,10 +1238,10 @@ func _layout_tower_panel(selected: Tower) -> void:
 			_tower_panel_box.add_theme_constant_override("separation", 4)
 		return
 
-	var panel_h: float = 270.0
+	var panel_h: float = 249.0
 	var hard_room: float = shop_y - panel_top - 8.0
 	panel_h = minf(panel_h, maxf(120.0, hard_room))
-	var panel_w: float = minf(385.0, maxf(300.0, viewport.x - margin_l - margin_r))
+	var panel_w: float = minf(296.0, maxf(300.0, viewport.x - margin_l - margin_r))
 	var size: Vector2 = Vector2(panel_w, panel_h)
 	var low_y: float = maxf(panel_top, shop_y - size.y - 10.0)
 	var x: float = margin_l
@@ -1244,8 +1249,10 @@ func _layout_tower_panel(selected: Tower) -> void:
 
 	if selected != null:
 		var selected_screen: Vector2 = _world_to_screen(selected.pos)
-		x = margin_l if selected_screen.x > viewport.x * 0.5 else viewport.x - margin_r - size.x
-		y = panel_top if selected_screen.y > viewport.y * 0.52 else low_y
+		var gap := 66.*_world_scale
+		x = selected_screen.x-gap-size.x if selected_screen.x>viewport.x*.5 else selected_screen.x+gap
+		x = clampf(x,margin_l,maxf(margin_l,viewport.x-margin_r-size.x))
+		y = clampf(selected_screen.y-108.,panel_top,low_y)
 	else:
 		x = viewport.x - margin_r - size.x
 		y = low_y
@@ -1266,7 +1273,7 @@ func _layout_tower_panel(selected: Tower) -> void:
 		_tower_panel_margin.add_theme_constant_override("margin_bottom", 10)
 	if _tower_panel_box:
 		_tower_panel_box.custom_minimum_size.x = maxf(208.0, size.x - 28.0)
-		_tower_panel_box.add_theme_constant_override("separation", 8)
+		_tower_panel_box.add_theme_constant_override("separation", 3)
 
 func _register_hud_rects() -> void:
 	# Build Rect2 hit regions from the Control node global positions.
@@ -1503,7 +1510,11 @@ func _update_hud(now_ms: int) -> void:
 			var pad: float = 6.0 if _compact_tower_panel else 12.0
 			_tower_panel_box.custom_minimum_size.x = maxf(208.0, _tower_panel.size.x - pad * 2.0 - 8.0)
 		var pnames := ["Top","Middle","Bottom"]
-		_tower_name_label.text = "%s  Lv.%d" % [sel.tower_name, sel.level]
+		if _portrait_key != sel.ttype:
+			_portrait_key = sel.ttype
+			(_tower_portrait.texture as AtlasTexture).region = _DECK.HEADS[sel.ttype]
+		_tower_name_label.text = "%s\nLv. %d" % [sel.tower_name, sel.level]
+		_tower_name_label.tooltip_text = sel.tower_name
 		var dmg: int = sel.get_effective_damage(game_state.sim_now())
 		var rate: float = 1000.0 / float(maxi(1, sel.effective_cooldown()))
 		var rng: float = sel.effective_range() / _TOWER_RANGE_UI_SCALE
@@ -1534,16 +1545,16 @@ func _update_hud(now_ms: int) -> void:
 				var d_pct := int((next_mult - cur_mult) * 100.0)
 				# Branch position instead of a 7-character name truncation: the
 				# branch is the choice, and "Vulnerability Exploit" became "Vulner".
-				_path_upg_btns[i].text = "%s +%d%% · %s" % [
+				_path_upg_btns[i].text = "%s +%d%%\n%s" % [
 					path, d_pct, _BRAND.credits_amount_suffix(pcost)]
 				_path_upg_btns[i].tooltip_text = "%s — %s" % [p_data["name"], p_data["desc"]]
 				_path_upg_btns[i].disabled = game_state.gold < pcost
 			else:
-				_path_upg_btns[i].text = ("%s · LOCKED" % path) if lvl == 0 else ("%s · MAX" % path)
+				_path_upg_btns[i].text = ("%s\nLOCKED" % path) if lvl == 0 else ("%s\nMAX" % path)
 				_path_upg_btns[i].tooltip_text = p_data["name"]
 				_path_upg_btns[i].disabled = true
 			_path_upg_btns[i].add_theme_font_size_override(
-				"font_size", 10 if _tower_panel.size.x < 380.0 else 12)
+				"font_size", 11 if _tower_panel.size.x < 380.0 else 12)
 				
 		_target_btn.text = "Target: %s" % sel.target_mode.capitalize()
 		var sell_val: int = sel.sell_value(game_state.wave)
@@ -2187,7 +2198,6 @@ func _restart_current_run() -> void:
 	game_state = GameState.new(map_data["path"], run_config, map_id)
 	_RUN_SETUP.apply_variant_stats(game_state)
 	_RUN_SETUP.place_starting_tower(game_state, run_config)
-	_backdrop_texture = load(_MAP_BG_PATHS.get(map_id, ""))
 	input_ctrl.game_state = game_state
 	renderer.game_state = game_state
 	renderer.view_state = view_state

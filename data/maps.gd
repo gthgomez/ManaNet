@@ -42,6 +42,7 @@ const MAPS: Array = [
 	{
 		"id": 3,
 		"name": "Arcana Plaza",
+		"deployment_bonus": 300,
 		"subtitle": "NETWORK DIVISION",
 		"desc": "A short route across the plaza. Cover both sides of the central bend.",
 		"difficulty": 3,

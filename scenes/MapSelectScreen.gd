@@ -46,7 +46,7 @@ func _ready() -> void:
 	_build_modifier_strip()
 	_build_cards()
 	_plaza.text = "Play Arcana Plaza"
-	_plaza.tooltip_text = "Hard  ·  Defend the short route through Network Division"
+	_plaza.tooltip_text = "Hard  ·  Short route  ·  300 bonus deployment credits"
 	_THEME.apply_button(_plaza,"secondary")
 	_plaza.pressed.connect(_on_play_map.bind(3))
 	add_child(_plaza)
