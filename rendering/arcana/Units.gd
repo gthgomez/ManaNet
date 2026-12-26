@@ -2,7 +2,7 @@ extends RefCounted
 ## Orthographic, pre-lit Blender renders. All state is visual and disposable.
 ## The simulation owns position, heading target, cooldown, health and reach.
 const TURNS := ["archer", "sniper", "cannon"]
-const SIZES := {"archer": 88., "mage": 95., "sniper": 100., "cannon": 99., "frost": 96., "lightning": 100.}
+const SIZES := {"archer": 103., "mage": 108., "sniper": 117., "cannon": 117., "frost": 110., "lightning": 113.}
 const FOCUS := Color("ffd574")
 const EDGE := Color("65eeff")
 var textures := {}
@@ -105,7 +105,7 @@ func _sentry(c: Node2D, t: Tower, p: Vector2, ms: int, motion: bool) -> void:
 
 func _walker(c: Node2D, e: Enemy, p: Vector2, ms: int, motion: bool, tint: Color) -> void:
 	var key := e.type_name if textures.has(e.type_name) else "Enemy"
-	var size := float(e.radius)*(4.25 if key.begins_with("Boss") else 3.16)
+	var size := float(e.radius)*(4.25 if key.begins_with("Boss") else 3.32)
 	var index := mini(e.path_index+1,e.path.size()-1)
 	var heading: Vector2 = e.path[index]-e.path[maxi(0,index-1)]
 	var row := 0

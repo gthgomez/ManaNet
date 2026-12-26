@@ -34,21 +34,21 @@ void fragment(){
 	slate += vec3(.0,.025,.05)*spot(p,vec2(660,670),vec2(420,208));
 	// A feathered silhouette passes below the signs and above all actors.
 	float left = min(356., 367. - .365 * x);
-	float right = min(328., 203. + .36*(x-1300.));
+	float right = min(328., 191. + .396*(x-1300.));
 	float skyline = max(left, right);
-	skyline = max(skyline, 182. - 44.*smoothstep(536.,622.,x));
-	skyline = max(skyline, 164. - .11*abs(x-875.));
+	skyline = max(skyline, 182. - 58.*smoothstep(536.,622.,x));
+	skyline = max(skyline, 146. - .19*abs(x-875.));
 	skyline = max(skyline, 248.-.58*abs(x-987.));
-	skyline = max(skyline, 321.-.55*abs(x-465.));
-	skyline = max(skyline, 414.-.44*abs(x-188.));
-	skyline = max(skyline, 411.-.74*abs(x-1485.));
+	skyline = max(skyline, 393.-1.3*abs(x-190.));
+	skyline = max(skyline, 399.-1.26*abs(x-1495.));
+	skyline = min(skyline, 145.+max(0.,abs(x-1175.)-75.)*.62);
 	skyline = min(skyline, 338. + 2.*max(0.,x-80.));
 	skyline = min(skyline, 342. + 2.*max(0.,1582.-x));
-	float wall = 1. - smoothstep(skyline-10.,skyline+16.,y);
+	float wall = 1. - smoothstep(skyline-15.,skyline+7.,y);
 	float roof = min(600.+abs(x-172.)*.52, 554.+(1672.-x)*.71);
 	roof = min(roof, 735.+abs(x-1250.)*.32);
-	roof = min(roof, 704.+abs(x-460.)*.44);
-	float front = smoothstep(roof-21.,roof+5.,y);
+	roof = max(roof, 799.-abs(x-480.)*.7);
+	float front = smoothstep(roof-12.,roof+8.,y);
 	// No HUD, markers, road, units or selection panel from the painting.
 	float mask = max(wall,front)*smoothstep(70.,78.,y)*(1.-smoothstep(777.,788.,y));
 	vec3 art = texture(TEXTURE,UV).rgb;

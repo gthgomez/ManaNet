@@ -4,20 +4,32 @@ const PLATE: Texture2D = preload("res://art/references/authoritative/nov-2026/re
 const PAVING := preload("res://rendering/arcana/Courtyard.gdshader")
 const TRACK := preload("res://rendering/arcana/Conduit.gdshader")
 const PLAZA := 3
+var walls: TextureRect
 var lane: MeshInstance2D
 var metal: ShaderMaterial
 
 func install(screen: Node, renderer: Node2D, path: Array) -> void:
-	var walls := TextureRect.new()
+	# The paving and mural are static. Shade at source resolution just once,
+	# including on WebGL's software renderer, then scale a single texture.
+	var bake := SubViewport.new()
+	bake.size = Vector2i(PLATE.get_size())
+	bake.disable_3d = true
+	bake.render_target_update_mode = SubViewport.UPDATE_ONCE
+	var paint := Sprite2D.new()
+	paint.centered = false
+	paint.texture = PLATE
+	paint.material = ShaderMaterial.new()
+	(paint.material as ShaderMaterial).shader = PAVING
+	bake.add_child(paint)
+	screen.add_child(bake)
+	walls = TextureRect.new()
 	walls.name = "ArcanaCourtyard"
 	walls.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	walls.texture = PLATE
+	walls.texture = bake.get_texture()
 	walls.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	walls.material = ShaderMaterial.new()
-	(walls.material as ShaderMaterial).shader = PAVING
+	walls.size = renderer.get_viewport_rect().size
 	screen.add_child(walls)
 	screen.move_child(walls, 0)
-	walls.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	lane = MeshInstance2D.new()
 	lane.name = "Conduit"
 	lane.show_behind_parent = true
@@ -63,7 +75,7 @@ func _road(path: Array) -> ArrayMesh:
 
 # Map two hand-traced architectural cutouts to the actual entry and exit.
 # The doors are separate from the backdrop so they move with each route.
-func _gate(c: Node2D, p: Vector2, anchor: Vector2, silhouette: PackedVector2Array) -> void:
+func _cutout(c: Node2D, p: Vector2, anchor: Vector2, silhouette: PackedVector2Array) -> void:
 	var uv := PackedVector2Array()
 	var pts := PackedVector2Array()
 	for v in silhouette:
@@ -82,15 +94,25 @@ func draw(c: Node2D, state: GameState, shift: Vector2, motion: bool) -> void:
 	var core: Vector2 = state.path.back()+shift
 	entry.x = maxf(entry.x, 29.-margin)
 	core.x = minf(core.x,871.+margin)
-	_gate(c,entry,Vector2(70,490),PackedVector2Array([
+	_cutout(c,entry,Vector2(70,490),PackedVector2Array([
 		Vector2(0,392),Vector2(55,364),Vector2(97,379),Vector2(122,417),
 		Vector2(124,473),Vector2(96,475),Vector2(96,485),Vector2(66,505),
 		Vector2(45,518),Vector2(45,568),Vector2(0,601)]))
-	_gate(c,core,Vector2(1604,457),PackedVector2Array([
+	_cutout(c,core,Vector2(1604,457),PackedVector2Array([
 		Vector2(1548,447),Vector2(1561,392),Vector2(1595,350),Vector2(1640,333),
 		Vector2(1672,347),Vector2(1672,492),Vector2(1644,505),Vector2(1626,480),
 		Vector2(1604,464),Vector2(1580,454)]))
 	if state.map_id == PLAZA:
+		# Keep the planting beds off the other maps' routes.
+		_cutout(c,Vector2(546,296)+shift,Vector2(976,465),PackedVector2Array([
+			Vector2(917,448),Vector2(947,431),Vector2(961,411),Vector2(987,417),
+			Vector2(1010,432),Vector2(1037,446),Vector2(1037,471),Vector2(959,487),Vector2(917,472)]))
+		_cutout(c,Vector2(216,207)+shift,Vector2(464,324),PackedVector2Array([
+			Vector2(404,309),Vector2(441,296),Vector2(453,274),Vector2(479,264),
+			Vector2(498,288),Vector2(532,308),Vector2(532,334),Vector2(476,342),Vector2(434,351),Vector2(404,336)]))
+		_cutout(c,Vector2(215,441)+shift,Vector2(466,691),PackedVector2Array([
+			Vector2(391,675),Vector2(410,658),Vector2(425,632),Vector2(458,622),
+			Vector2(498,640),Vector2(547,673),Vector2(547,698),Vector2(462,741),Vector2(391,708)]))
 		# Subtle empty pad guides. Actual placement is still free-form.
 		for pos: Vector2 in [Vector2(110,233),Vector2(159,380),Vector2(434,129),Vector2(807,196),Vector2(794,399)]:
 			var available := true
