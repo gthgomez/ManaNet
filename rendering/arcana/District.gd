@@ -92,8 +92,8 @@ func draw(c: Node2D, state: GameState, shift: Vector2, motion: bool) -> void:
 	var margin := maxf(0., c.position.x / c.scale.x)
 	var entry: Vector2 = state.path.front()+shift
 	var core: Vector2 = state.path.back()+shift
-	entry.x = maxf(entry.x, 29.-margin)
-	core.x = minf(core.x,871.+margin)
+	entry.x = maxf(entry.x+6., 29.-margin)
+	core.x = minf(core.x-8.,871.+margin)
 	_cutout(c,entry,Vector2(70,490),PackedVector2Array([
 		Vector2(0,392),Vector2(55,364),Vector2(97,379),Vector2(122,417),
 		Vector2(124,473),Vector2(96,475),Vector2(96,485),Vector2(66,505),
@@ -102,7 +102,18 @@ func draw(c: Node2D, state: GameState, shift: Vector2, motion: bool) -> void:
 		Vector2(1548,447),Vector2(1561,392),Vector2(1595,350),Vector2(1640,333),
 		Vector2(1672,347),Vector2(1672,492),Vector2(1644,505),Vector2(1626,480),
 		Vector2(1604,464),Vector2(1580,454)]))
+	# The terrace plants are movable scenery, independent of the road.
+	_cutout(c,Vector2(543,138 if state.map_id==PLAZA else 55)+shift,Vector2(980,218),PackedVector2Array([
+		Vector2(915,216),Vector2(939,207),Vector2(951,190),Vector2(968,188),
+		Vector2(977,166),Vector2(1002,176),Vector2(1021,199),Vector2(1050,210),
+		Vector2(1050,228),Vector2(944,247),Vector2(915,234)]))
 	if state.map_id == PLAZA:
+		_cutout(c,Vector2(34,271)+shift,Vector2(188,425),PackedVector2Array([
+			Vector2(124,409),Vector2(149,394),Vector2(155,379),Vector2(184,389),
+			Vector2(213,374),Vector2(222,400),Vector2(249,412),Vector2(249,435),Vector2(174,458),Vector2(132,437)]))
+		_cutout(c,Vector2(867,230)+shift,Vector2(1495,362),PackedVector2Array([
+			Vector2(1424,365),Vector2(1450,346),Vector2(1474,342),Vector2(1487,309),
+			Vector2(1510,317),Vector2(1530,340),Vector2(1551,354),Vector2(1551,378),Vector2(1466,408),Vector2(1424,390)]))
 		# Keep the planting beds off the other maps' routes.
 		_cutout(c,Vector2(546,296)+shift,Vector2(976,465),PackedVector2Array([
 			Vector2(917,448),Vector2(947,431),Vector2(961,411),Vector2(987,417),

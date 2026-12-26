@@ -95,12 +95,12 @@ func _draw() -> void:
 	var focus := btn != null and btn.has_focus()
 	var highlight := btn != null and (hot or focus) and not btn.disabled
 	var use_gold := (gold or active) and (btn == null or not btn.disabled)
-	var edge := Color("acbfd6") if not dim else Color("586b85")
-	var a := Color("24354b")
+	var edge := Color("95a9c4") if not dim else Color("586b85")
+	var a := Color("1c2b40")
 	var b := Color("0b1321")
 	if use_gold:
 		edge = Color("ffdd85")
-		a = Color("94692c")
+		a = Color("795620")
 		b = Color("493117")
 	if highlight:
 		edge = Color("fff1be") if use_gold else Color("65efff")
@@ -116,4 +116,4 @@ func _draw() -> void:
 	path.append(path[0])
 	if highlight or use_gold:
 		draw_polyline(path,Color(edge,.19),4.,true)
-	draw_polyline(path,edge,1.65 if focus else 1.,true)
+	draw_polyline(path,edge,1.35 if focus else .74,true)

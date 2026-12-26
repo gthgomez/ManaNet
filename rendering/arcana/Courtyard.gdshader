@@ -28,19 +28,17 @@ void fragment(){
 	float light = .67 + .33 * spot(p, vec2(830,420),vec2(750,510));
 	light -= .18 * smoothstep(640.,830.,y);
 	light += .075 * tile - .1 * seam + .061 * bevel + .03 * noise_cell(floor(p));
-	vec3 slate = vec3(.238,.277,.371) * light;
-	slate += vec3(.100,.052,.018)*spot(p,vec2(390,396),vec2(498,200));
+	vec3 slate = vec3(.227,.261,.349) * light;
+	slate += vec3(.073,.042,.021)*spot(p,vec2(390,396),vec2(498,200));
 	slate += vec3(.0,.048,.099)*spot(p,vec2(1440,350),vec2(384,275));
 	slate += vec3(.0,.025,.05)*spot(p,vec2(660,670),vec2(420,208));
 	// A feathered silhouette passes below the signs and above all actors.
-	float left = min(356., 367. - .365 * x);
+	float left = min(355., 365. - .345 * x);
 	float right = min(328., 191. + .396*(x-1300.));
 	float skyline = max(left, right);
-	skyline = max(skyline, 182. - 58.*smoothstep(536.,622.,x));
+	skyline = max(skyline, 188. - 60.*smoothstep(536.,622.,x));
 	skyline = max(skyline, 146. - .19*abs(x-875.));
-	skyline = max(skyline, 248.-.58*abs(x-987.));
-	skyline = max(skyline, 393.-1.3*abs(x-190.));
-	skyline = max(skyline, 399.-1.26*abs(x-1495.));
+	skyline = max(skyline, 151.-.29*abs(x-1050.));
 	skyline = min(skyline, 145.+max(0.,abs(x-1175.)-75.)*.62);
 	skyline = min(skyline, 338. + 2.*max(0.,x-80.));
 	skyline = min(skyline, 342. + 2.*max(0.,1582.-x));

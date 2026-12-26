@@ -7,8 +7,11 @@ class_name GameScreen
 
 const _DECK := preload("res://ui/ArcanaDeck.gd")
 var _dock_caption: TextureRect
+var _command_panel: PanelContainer
 var _wordmark: TextureRect
 var _faces := {}
+var _instruments: Array[MarginContainer] = []
+var _instrument_rims: Array[Control] = []
 const _MAPS := preload("res://data/maps.gd")
 const _TT   := preload("res://data/tower_types.gd")
 const _LAYOUT := preload("res://ui/layout/ResponsiveLayout.gd")
@@ -259,7 +262,7 @@ func _build_hud() -> void:
 	brand_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	brand_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_hud_sentinel_lbl = Label.new()
-	_hud_sentinel_lbl.text = "▼  " + _BRAND.sentinel_hud_line()
+	_hud_sentinel_lbl.text = _BRAND.sentinel_hud_line()
 	_hud_sentinel_lbl.add_theme_font_size_override("font_size",12)
 	_hud_sentinel_lbl.add_theme_color_override("font_color",Color("66fff1"))
 	brand_col.add_child(_hud_sentinel_lbl)
@@ -318,6 +321,8 @@ func _build_hud() -> void:
 		var index := metric.get_index()
 		_top_bar.remove_child(metric)
 		var wrapper := MarginContainer.new()
+		_instruments.append(wrapper)
+		_instrument_rims.append(rim)
 		wrapper.add_theme_constant_override("margin_left",9)
 		wrapper.add_theme_constant_override("margin_right",9)
 		wrapper.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -388,11 +393,12 @@ func _build_hud() -> void:
 
 	# ---- Tower selection panel ----
 	_tower_panel = PanelContainer.new()
-	_tower_panel.custom_minimum_size = Vector2(430.0, 178.0)
+	_tower_panel.custom_minimum_size = Vector2(355.0, 178.0)
 	_tower_panel.visible = false
 	_tower_panel.z_index = _Z_TOWER_PANEL
-	_THEME.apply_glass_panel(_tower_panel)
-	_tower_panel.add_theme_stylebox_override("panel",_THEME.style_box(Color("0e1b2bf9"), Color("ddc17c"),1,6,6))
+	var bezel := _THEME.style_box(Color("0e1b2bf9"), Color("ddc17c"),1,6,0,6)
+	bezel.set_content_margin_all(0.)
+	_tower_panel.add_theme_stylebox_override("panel",bezel)
 	hud_layer.add_child(_tower_panel)
 
 	var panel_margin := MarginContainer.new()
@@ -426,6 +432,7 @@ func _build_hud() -> void:
 	_tower_name_label.add_theme_color_override("font_color", _PANEL_TEXT)
 	_tower_name_label.add_theme_font_size_override("font_size", 16)
 	_tower_name_label.clip_text = false
+	_tower_name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 
 	var name_hbox := HBoxContainer.new()
 	name_hbox.add_child(_tower_name_label)
@@ -436,7 +443,7 @@ func _build_hud() -> void:
 
 	_info_btn = Button.new()
 	_info_btn.text = "i"
-	_info_btn.icon = _ui_icon("cyber_deck")
+	_DECK.new().frame(_info_btn)
 	_info_btn.add_theme_constant_override("icon_max_width", 20)
 	_info_btn.custom_minimum_size = Vector2(_LAYOUT.MIN_TOUCH_HEIGHT, _LAYOUT.MIN_TOUCH_HEIGHT)
 	_THEME.apply_button(_info_btn, "tab")
@@ -452,6 +459,7 @@ func _build_hud() -> void:
 	_THEME.apply_button(_close_panel_btn, "secondary")
 	_close_panel_btn.tooltip_text = "Close tower panel"
 	_close_panel_btn.pressed.connect(_on_close_panel_pressed)
+	_DECK.new().frame(_close_panel_btn)
 	name_hbox.add_child(_close_panel_btn)
 
 	panel_vbox.add_child(name_hbox)
@@ -480,6 +488,7 @@ func _build_hud() -> void:
 		pbtn.custom_minimum_size = Vector2(0.0, _LAYOUT.min_touch_height(false))
 		pbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_apply_button_readability(pbtn)
+		_DECK.new().frame(pbtn)
 		pbtn.pressed.connect(_on_path_upgrade_pressed.bind(path_name))
 		path_row.add_child(pbtn)
 		_path_upg_btns.append(pbtn)
@@ -493,6 +502,7 @@ func _build_hud() -> void:
 	_sell_btn.custom_minimum_size = Vector2(0.0, _LAYOUT.min_touch_height(false))
 	_sell_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_apply_button_readability(_sell_btn)
+	_DECK.new().frame(_sell_btn)
 	_sell_btn.pressed.connect(_on_sell_pressed)
 	act_row.add_child(_sell_btn)
 
@@ -501,6 +511,7 @@ func _build_hud() -> void:
 	_target_btn.custom_minimum_size = Vector2(0.0, _LAYOUT.min_touch_height(false))
 	_target_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_apply_button_readability(_target_btn)
+	_DECK.new().frame(_target_btn)
 	_target_btn.pressed.connect(_on_target_pressed)
 	act_row.add_child(_target_btn)
 
@@ -516,6 +527,11 @@ func _build_hud() -> void:
 	dock_bg.shadow_size = 8
 	_dock_panel.add_theme_stylebox_override("panel", dock_bg)
 	hud_layer.add_child(_dock_panel)
+	_command_panel = PanelContainer.new()
+	_command_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_command_panel.z_index = _Z_SHOP_BAR - 1
+	_command_panel.add_theme_stylebox_override("panel",dock_bg)
+	hud_layer.add_child(_command_panel)
 
 
 	# ---- Shop strip (ScrollContainer when cards exceed phone width) ----
@@ -980,7 +996,6 @@ func _apply_responsive_layout() -> void:
 	var margin_r: float = float(margins["right"])
 	var top: float = float(margins["top"])
 	var bottom: float = float(margins["bottom"])
-	var margin: float = maxf(margin_l, margin_r)
 	var top_bar_h: float = maxf(_LAYOUT.min_touch_height(false), viewport.y * 0.074)
 	if _LAYOUT.is_short_height(viewport):
 		top_bar_h = maxf(_LAYOUT.min_touch_height(false), minf(top_bar_h, 44.0))
@@ -997,6 +1012,12 @@ func _apply_responsive_layout() -> void:
 	_LAYOUT.apply_rect(_top_bar, top_bar_rect)
 
 	_wordmark.visible = viewport.x>=840.
+	for i in _instruments.size():
+		var inset := 3 if viewport.x<540. else 9
+		_instruments[i].add_theme_constant_override("margin_left",inset)
+		_instruments[i].add_theme_constant_override("margin_right",inset)
+		_instrument_rims[i].offset_left = -inset
+		_instrument_rims[i].offset_right = inset
 	_wordmark.custom_minimum_size.x = clampf(viewport.x*.137,99.,220.)
 	(_hud_sentinel_lbl.get_parent() as Control).visible = viewport.x >= 780.
 	var top_font := clampi(int(viewport.x*.014),12,18)
@@ -1013,7 +1034,6 @@ func _apply_responsive_layout() -> void:
 	var tower_count: int = max(1, _shop_btns.size())
 	var gap_count: int = max(0, tower_count - 1)
 	var shop_sep := 8. if viewport.x>=960. else 4.
-	var compact_shop := viewport.y<500. or viewport.x<850.
 	var docked := viewport.x>=790. and viewport.y>=460.
 	var dock_w := clampf(viewport.x*.179,145.,275.) if docked else 0.
 	var shop_x := margin_l+dock_w
@@ -1023,7 +1043,10 @@ func _apply_responsive_layout() -> void:
 	var shop_h := clampf(viewport.y*.125,70.,115.) if card_w>=112. else 85.
 	var shop_y := viewport.y-bottom-shop_h-5.
 	var card_h := shop_h
-	_LAYOUT.apply_rect(_dock_panel,Rect2(2.,shop_y-8.,viewport.x-4.,viewport.y-shop_y+6.))
+	var dock_left := shop_x-6. if docked else 2.
+	_LAYOUT.apply_rect(_dock_panel,Rect2(dock_left,shop_y-8.,viewport.x-dock_left-2.,viewport.y-shop_y+6.))
+	_LAYOUT.apply_rect(_command_panel,Rect2(2.,shop_y-8.,dock_left-2.,viewport.y-shop_y+6.))
+	_command_panel.visible = docked
 	_shop_bar.add_theme_constant_override("separation", int(shop_sep))
 	for ttype in _shop_btns.keys():
 		var shop_btn: Button = _shop_btns[ttype]
@@ -1213,7 +1236,7 @@ func _layout_tower_panel(selected: Tower) -> void:
 	var panel_h: float = 270.0
 	var hard_room: float = shop_y - panel_top - 8.0
 	panel_h = minf(panel_h, maxf(120.0, hard_room))
-	var panel_w: float = minf(460.0, maxf(300.0, viewport.x - margin_l - margin_r))
+	var panel_w: float = minf(385.0, maxf(300.0, viewport.x - margin_l - margin_r))
 	var size: Vector2 = Vector2(panel_w, panel_h)
 	var low_y: float = maxf(panel_top, shop_y - size.y - 10.0)
 	var x: float = margin_l
@@ -1444,6 +1467,7 @@ func _update_hud(now_ms: int) -> void:
 	if _shop_scroll != null:
 		_shop_scroll.visible = not blocking_menu_visible and not _compact_tower_panel
 		_dock_panel.visible = _shop_scroll.visible
+		_command_panel.visible = _dock_panel.visible and vp_now.x>=790. and vp_now.y>=460.
 	elif _shop_bar != null:
 		_shop_bar.visible = not blocking_menu_visible
 	if _speed_strip != null:
