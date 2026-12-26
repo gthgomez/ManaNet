@@ -16,7 +16,7 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene
 sc.render.engine = 'CYCLES'
 sc.cycles.samples = int(os.getenv("SAMPLES", "12"))
-sc.cycles.use_denoising = False
+sc.cycles.use_denoising = os.getenv("DENOISE", "0") == "1"
 sc.cycles.max_bounces = 3
 sc.cycles.sample_clamp_indirect = 3
 sc.render.film_transparent = True
