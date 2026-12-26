@@ -62,15 +62,45 @@ func highlight(c: Node2D, pos: Vector2, radius: float, valid := true) -> void:
 
 func ghost(c: Node2D, key: String, pos: Vector2, radius: float, valid: bool) -> void:
 	highlight(c,pos,radius,valid)
-	_cell(c,key,15 if key in TURNS else 0,pos,SIZES[key],.77,Color(.68,1,1,.81) if valid else Color(1,.35,.4,.62))
+	_cell(c,key,15 if key in TURNS else 0,pos,extent_at(key,pos.y),.77,Color(.68,1,1,.81) if valid else Color(1,.35,.4,.62))
 	if not valid:
 		for sign_y: float in [-1.,1.]:
 			var delta := Vector2(8.,8.*sign_y)
 			c.draw_line(pos-delta,pos+delta,Color("ff566a"),3.,true)
 
+# World positions refer to ground contacts. Project the muzzle and body at
+# their optical heights without changing a projectile's timing or collision.
+func extent_at(key: String, y: float) -> float:
+	# Keep turrets visible near the upper instrument strip.
+	return float(SIZES[key])*clampf((y-30.)/80.,.62,1.)
+
+func angle_to_body(delta: Vector2, extent: float) -> float:
+	return atan2((delta.y + extent*.403 - 11.)/.42262,delta.x)
+
+func muzzle(key: String, delta: Vector2, y: float) -> Vector2:
+	var extent := extent_at(key,y)
+	if key not in TURNS:
+		return Vector2(0,-extent*(.405 if key=="mage" else .538))
+	var angle := angle_to_body(delta,extent)
+	return Vector2(cos(angle),sin(angle)*.42262)*extent*.387-Vector2(0,extent*.403)
+
+func shot_position(proj: Projectile, at: Vector2) -> Vector2:
+	if proj.tower==null or proj.target==null:
+		return at
+	var source := proj.tower.pos
+	var dest := proj.target.pos
+	var from_gun := muzzle(proj.tower.ttype,dest-source,source.y)
+	var to_body := Vector2(0.,-20. if proj.target.flying else -11.)
+	var distance := at.distance_to(source)
+	var fraction := distance/maxf(.001,distance+at.distance_to(dest))
+	var offset := from_gun.lerp(to_body,fraction)
+	if proj.tower.ttype=="cannon":
+		offset.y -= sin(PI*fraction)*14.
+	return at+offset
+
 func _sentry(c: Node2D, t: Tower, p: Vector2, ms: int, motion: bool) -> void:
 	var key := t.ttype
-	var size: float = SIZES[key]
+	var size := extent_at(key,t.pos.y)
 	var frame := 0
 	var aim := Vector2.RIGHT
 	var recoil := 0.
@@ -80,7 +110,7 @@ func _sentry(c: Node2D, t: Tower, p: Vector2, ms: int, motion: bool) -> void:
 		var angle: float = headings.get(id,-PI*.125 if p.x<540 else -PI*.875)
 		if is_instance_valid(t.last_target_ref):
 			var bearing: Vector2 = t.last_target_ref.pos-t.pos
-			angle = atan2(bearing.y/.42262,bearing.x)
+			angle = angle_to_body(bearing,size)
 			headings[id] = angle
 		frame = posmod(roundi(angle*8./PI),16)
 		aim = Vector2(cos(angle),sin(angle)*.42262)
@@ -100,12 +130,19 @@ func _sentry(c: Node2D, t: Tower, p: Vector2, ms: int, motion: bool) -> void:
 		var tint := FOCUS if key=="mage" else (EDGE if key=="frost" else Color("498eff"))
 		var lens := p-Vector2(0,size*(.405 if key=="mage" else .523))
 		glow(c,lens,Vector2(46,57),Color(tint,.13+.12*phase))
+		if key=="frost" and ms-t.last_shot_ms < 650:
+			var vapour := (1.-clampf(float(ms-t.last_shot_ms)/650.,0.,1.))
+			glow(c,p,Vector2(112.,32.),Color(.34,.79,1.,vapour*.4))
+			if motion:
+				for k in 4:
+					var drift := Vector2((k-1.5)*17., -7.-(1.-vapour)*(k%2+1)*8.)
+					glow(c,p+drift,Vector2(38.,27.),Color(.68,.91,1.,vapour*.23))
 		if ms<t.muzzle_flash_until:
 			glow(c,lens,Vector2(61,60),Color(tint,.53))
 
 func _walker(c: Node2D, e: Enemy, p: Vector2, ms: int, motion: bool, tint: Color) -> void:
 	var key := e.type_name if textures.has(e.type_name) else "Enemy"
-	var size := float(e.radius)*(4.25 if key.begins_with("Boss") else 3.32)
+	var size := float(e.radius)*(4.25 if key.begins_with("Boss") else 3.45)
 	var index := mini(e.path_index+1,e.path.size()-1)
 	var heading: Vector2 = e.path[index]-e.path[maxi(0,index-1)]
 	var row := 0

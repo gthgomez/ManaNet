@@ -406,8 +406,10 @@ func _update_projectile_meshes() -> void:
 		for j in range(count):
 			var proj: Projectile = bucket[j]
 			var sz: float = float(proj.radius) * 2.0
-			var rotation := proj.prev_pos.angle_to_point(proj.pos)
-			var xform := Transform2D(rotation, Vector2(sz, sz), 0.0, proj.pos)
+			var position_now := units.shot_position(proj,proj.pos) if arcana else proj.pos
+			var last := units.shot_position(proj,proj.prev_pos) if arcana else proj.prev_pos
+			var rotation := last.angle_to_point(position_now)
+			var xform := Transform2D(rotation, Vector2(sz, sz), 0.0, position_now)
 			mmi.multimesh.set_instance_transform_2d(j, xform)
 			var col: Color = proj.tower.color if proj.tower else Color.YELLOW
 			mmi.multimesh.set_instance_color(j, col.lightened(0.2))
@@ -418,7 +420,14 @@ func _draw_projectile_trails(shake: Vector2) -> void:
 	for proj in game_state.projectiles:
 		var col: Color = proj.tower.color if proj.tower else Color.YELLOW
 		col.a = 0.52
-		draw_line(proj.prev_pos + shake, proj.pos + shake, col, 3.25)
+		if arcana:
+			var tip := units.shot_position(proj,proj.pos)+shake
+			var tail := units.shot_position(proj,proj.prev_pos)+shake
+			units.glow(self,tip,Vector2(27,27),col)
+			draw_line(tail,tip,col,3.,true)
+			draw_line(tail,tip,Color(1,1,1,.85),1.,true)
+		else:
+			draw_line(proj.prev_pos + shake, proj.pos + shake, col, 3.25)
 
 # ---------------------------------------------------------------------------
 # _draw  — background, path, effects, particles (not batched via MultiMesh)
@@ -438,12 +447,12 @@ func _draw() -> void:
 		_CORP_SCENERY.draw_playfield_decor(self,shake,now_ms,not motion)
 		_draw_path(shake)
 	_draw_range_circle(now_ms, shake)
-	_draw_projectile_trails(shake)
 	if arcana:
 		units.draw(self,game_state,shake,motion,_enemy_base_color)
 	else:
 		_draw_tower_base_glow(shake)
 		_draw_portals(now_ms, shake)
+	_draw_projectile_trails(shake)
 	_draw_effects(now_ms, shake)
 	_draw_particles(now_ms, shake)
 	if view_state and view_state.placement_active and view_state.placement_tower_type != "":
@@ -700,7 +709,7 @@ func _draw_single_effect(effect: Effect, now_ms: int, shake: Vector2) -> void:
 			if effect.has_target_pos:
 				var tp: Vector2 = effect.target_pos + shake
 				if arcana:
-					p.y -= 58.
+					p.y -= units.extent_at("lightning", effect.pos.y)*.56
 					tp.y -= 10.
 					units.glow(self,tp,Vector2(40,40),Color(.18,.6,1.,alpha*.76))
 				_draw_lightning_bolt(p,tp,Color("5599ff") if arcana else effect.color,alpha,now_ms)
@@ -709,7 +718,7 @@ func _draw_single_effect(effect: Effect, now_ms: int, shake: Vector2) -> void:
 			if effect.has_target_pos:
 				var tp: Vector2 = effect.target_pos + shake
 				if arcana:
-					p.y -= 41.
+					p += units.muzzle("sniper",tp-p,effect.pos.y)
 					tp.y -= 10.
 					draw_line(p,tp,Color(1.,.65,.21,alpha*.28),5.,true)
 					units.glow(self,tp,Vector2(46.,46.),Color(1.,.56,.15,alpha))
@@ -750,6 +759,9 @@ func _draw_lightning_bolt(a: Vector2, b: Vector2, color: Color, alpha: float, no
 		var jitter: float = rng.randf_range(-12.0, 12.0)
 		points.append(mid + perp * jitter)
 	points.append(b)
+	if arcana:
+		draw_polyline(PackedVector2Array(points),Color(.14,.44,1.,alpha*.23),8.,true)
+		draw_polyline(PackedVector2Array(points),Color(.23,.54,1.,alpha*.4),4.,true)
 	for i in range(points.size() - 1):
 		draw_line(points[i], points[i+1],
 				  Color(color.r, color.g, color.b, alpha), 2.0)
