@@ -139,6 +139,8 @@ func _check_game_screen(label: String, w: int, h: int, supported: bool) -> void:
 
 	# Touch targets must be large enough to hit reliably.
 	var wave_rect: Rect2 = gs._wave_btn.get_global_rect()
+	_check(not wave_rect.intersects(gs._dock_panel.get_global_rect()),
+		"%s: the defender dock leaves the start button clear" % label)
 	_check(wave_rect.size.y >= MIN_TOUCH - 1.0,
 		"%s: wave button is a usable touch target (%.0fpx)" % [label, wave_rect.size.y])
 
@@ -368,6 +370,11 @@ func _check_wave_shop(label: String, w: int, h: int, supported: bool) -> void:
 				and rect.position.y + rect.size.y <= vp.y + 2.0,
 			"%s: wave-shop modal fits the viewport (%.0fx%.0f at %.0f,%.0f in %.0fx%.0f)"
 				% [label, rect.size.x, rect.size.y, rect.position.x, rect.position.y, vp.x, vp.y])
+		if vp.x >= 700 and vp.y >= 450:
+			var visible_area: Rect2 = gs._wave_shop.scroll.get_global_rect()
+			for card in gs._wave_shop._card_btns:
+				_check(visible_area.grow(2).encloses(card.get_global_rect()),
+					"%s: each Patch action is visible without scrolling" % label)
 		# The skip button must always be reachable so a player can never be
 		# trapped at the gate.
 		var skip = gs._wave_shop._skip_btn

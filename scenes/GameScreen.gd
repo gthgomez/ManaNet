@@ -94,8 +94,6 @@ var _top_bar: HBoxContainer = null
 var _top_bar_bg: ColorRect = null
 var _hud_brand_lbl: Label = null
 var _hud_sentinel_lbl: Label = null
-var _dock_header_lbl: Label = null
-var _dock_header_icon: TextureRect = null
 var _dock_panel: PanelContainer = null
 var _speed_strip: HBoxContainer = null
 var _shop_bar: HBoxContainer = null
@@ -143,9 +141,9 @@ const _PANEL_TEXT: Color = Color(0.92, 0.94, 0.98, 1.0)
 const _PANEL_MUTED: Color = Color(0.66, 0.70, 0.78, 1.0)
 const _PANEL_DISABLED: Color = Color(0.50, 0.53, 0.60, 1.0)
 const _SHOP_COST_AFFORD: Color = Color(1.0, 0.82, 0.2)
-const _SHOP_COST_DENY: Color = Color(1.0, 0.35, 0.35)
+const _SHOP_COST_DENY: Color = Color(1.0, 0.60, 0.55)
 const _Z_TOWER_PANEL: int = 52   # above the shop strip: a residual overlap must not steal taps
-const _Z_WAVE_BUTTON: int = 45
+const _Z_WAVE_BUTTON: int = 51
 const _Z_SHOP_BAR: int = 50
 const _Z_INSTRUCTION: int = 55
 const _Z_PLACEMENT_BAR: int = 60
@@ -476,22 +474,6 @@ func _build_hud() -> void:
 	_dock_panel.add_theme_stylebox_override("panel", dock_bg)
 	hud_layer.add_child(_dock_panel)
 
-	var dock_header := HBoxContainer.new()
-	dock_header.add_theme_constant_override("separation", 6)
-	dock_header.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_dock_header_icon = TextureRect.new()
-	_dock_header_icon.texture = _ui_icon("patch")
-	_dock_header_icon.custom_minimum_size = Vector2(14.0, 14.0)
-	_dock_header_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_dock_header_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	dock_header.add_child(_dock_header_icon)
-	_dock_header_lbl = Label.new()
-	_dock_header_lbl.text = "DEFENDER DOCK | DEPLOY TOWERS"
-	_dock_header_lbl.add_theme_font_size_override("font_size", 11)
-	_dock_header_lbl.add_theme_color_override("font_color", Color(0.62, 0.70, 0.82, 0.96))
-	_dock_header_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	dock_header.add_child(_dock_header_lbl)
-	hud_layer.add_child(dock_header)
 
 	# ---- Shop strip (ScrollContainer when cards exceed phone width) ----
 	_shop_scroll = ScrollContainer.new()
@@ -615,6 +597,7 @@ func _build_hud() -> void:
 
 	# ---- Wave progress bar ----
 	_wave_progress_bar = ProgressBar.new()
+	_wave_progress_bar.z_index = _Z_WAVE_BUTTON
 	_wave_progress_bar.min_value = 0.0
 	_wave_progress_bar.max_value = 1.0
 	_wave_progress_bar.value = 0.0
@@ -1001,20 +984,11 @@ func _apply_responsive_layout() -> void:
 	var shop_x: float = margin_l + (viewport.x - margin_l - margin_r - shop_w) * 0.5
 	var shop_y: float = viewport.y - bottom - shop_h
 	var dock_pad: float = 10.0
-	var dock_header_h: float = 18.0
-	var dock_block_h: float = shop_h + dock_header_h + dock_pad * 2.0 + 6.0
-	var dock_y: float = shop_y - dock_header_h - dock_pad - 4.0
+	# Keep the backdrop inside the shop so it cannot obscure Start Wave.
 	if _dock_panel != null:
 		_LAYOUT.apply_rect(_dock_panel, Rect2(
-			Vector2(shop_x - dock_pad, dock_y - dock_pad),
-			Vector2(shop_w + dock_pad * 2.0, dock_block_h)))
-		_dock_panel.visible = shop_w > 200.0
-	if _dock_header_lbl != null:
-		var header_root: Node = _dock_header_lbl.get_parent()
-		if header_root is Control:
-			_LAYOUT.apply_rect(header_root as Control, Rect2(
-				Vector2(shop_x, dock_y), Vector2(shop_w, dock_header_h)))
-			(header_root as CanvasItem).visible = shop_w > 200.0
+			Vector2(shop_x - dock_pad, shop_y - 5.0),
+			Vector2(shop_w + dock_pad * 2.0, shop_h + 10.0)))
 	_shop_bar.add_theme_constant_override("separation", int(shop_sep))
 	for ttype in _shop_btns.keys():
 		var shop_btn: Button = _shop_btns[ttype]
@@ -1022,10 +996,10 @@ func _apply_responsive_layout() -> void:
 		shop_btn.custom_minimum_size = Vector2(card_w, card_h)
 		if ttype in _shop_name_labels:
 			var name_lbl: Label = _shop_name_labels[ttype]
-			name_lbl.add_theme_font_size_override("font_size", 10 if compact_shop or needs_scroll else 13)
+			name_lbl.add_theme_font_size_override("font_size", 11 if card_w >= 96.0 and compact_shop else (10 if compact_shop or needs_scroll else 13))
 		if ttype in _shop_cost_labels:
 			var cost_lbl: Label = _shop_cost_labels[ttype]
-			cost_lbl.add_theme_font_size_override("font_size", 11 if compact_shop or needs_scroll else 14)
+			cost_lbl.add_theme_font_size_override("font_size", 12 if compact_shop or needs_scroll else 14)
 		if ttype in _shop_icons:
 			var shop_icon: TextureRect = _shop_icons[ttype]
 			var icon_px: float = 32.0 if compact_shop or needs_scroll else 40.0
@@ -1422,7 +1396,7 @@ func _update_hud(now_ms: int) -> void:
 	_update_placement_confirm_bar()
 
 	# Toast / message. Warning toasts read as warnings, not routine status.
-	var status: String = _BRAND.BOSS_NAMES.get(game_state.wave, "") if in_wave else "Ready to deploy"
+	var status: String = _BRAND.BOSS_NAMES.get(game_state.wave, "") if in_wave else "Build phase"
 	_msg_label.text = toast if toast != "" else status
 	var warning_toast: bool = toast.begins_with("Integrity") or toast.contains("Need ") \
 		or toast.contains("Cannot") or toast.contains("INVALID") or toast.contains("failed")
@@ -1441,6 +1415,7 @@ func _update_hud(now_ms: int) -> void:
 
 	if _shop_scroll != null:
 		_shop_scroll.visible = not blocking_menu_visible and not _compact_tower_panel
+		_dock_panel.visible = _shop_scroll.visible
 	elif _shop_bar != null:
 		_shop_bar.visible = not blocking_menu_visible
 	if _speed_strip != null:
@@ -1598,7 +1573,7 @@ func _update_hud(now_ms: int) -> void:
 		if str(_shop_visual_state.get(ttype, "")) != visual_state:
 			_shop_visual_state[ttype] = visual_state
 			_shop_btns[ttype].disabled = hard_disabled
-			_shop_btns[ttype].modulate.a = 0.4 if hard_disabled else (0.55 if not can_afford else 1.0)
+			_shop_btns[ttype].modulate.a = 0.4 if hard_disabled else (0.85 if not can_afford else 1.0)
 			_THEME.set_button_glow(_shop_btns[ttype], visual_state == "glow")
 		if ttype in _shop_cost_labels:
 			var cost_lbl: Label = _shop_cost_labels[ttype]
