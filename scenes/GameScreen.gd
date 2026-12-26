@@ -1015,8 +1015,8 @@ func _apply_responsive_layout() -> void:
 		_LAYOUT.apply_rect(_shop_bar, Rect2(Vector2(shop_x, shop_y), Vector2(shop_w, shop_h)))
 
 	# Wave button: docked flush to top of shop strip, visually grouped
-	var wave_h: float = _LAYOUT.MIN_TOUCH_HEIGHT if viewport.y < 430.0 else _LAYOUT.min_touch_height(true)
-	var wave_size: Vector2 = Vector2(clampf(viewport.x * 0.23, 180.0, 240.0), wave_h)
+	var wave_h: float = _wave_btn.get_combined_minimum_size().y
+	var wave_size: Vector2 = Vector2(clampf(viewport.x * 0.23, _wave_btn.custom_minimum_size.x, 240.0), wave_h)
 	var wave_y: float = shop_y - wave_size.y - (12.0 if compact_shop else 10.0)
 	_LAYOUT.apply_rect(_wave_btn, Rect2(Vector2((viewport.x - wave_size.x) * 0.5, wave_y), wave_size))
 
