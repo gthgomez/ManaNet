@@ -45,7 +45,7 @@ def point(x, y):
     box = page.locator("#canvas").bounding_box()
     page.mouse.click(box["x"] + x * box["width"] / h["width"],
                      box["y"] + y * box["height"] / h["height"], delay=70)
-    page.wait_for_timeout(350)
+    page.wait_for_timeout(550)
 
 
 def click(key):
@@ -64,7 +64,7 @@ def capture(name):
     print(name, json.dumps({k: c["text"] for k, c in hud().items()
                            if k in ("wave", "integrity", "credits", "result", "summary")}),
           flush=True)
-    page.screenshot(path=evidence / f"{name}.png")
+    page.screenshot(path=evidence / f"{name}.png", timeout=60000)
 
 
 def balance():
@@ -77,8 +77,8 @@ def play():
     click("play")
     wait("h.map2")
     capture("maps")
-    click("map" + str(["s-curve", "gauntlet", "spiral"].index(args.map)))
-    wait("h.start && h.sniper")
+    click("map" + str(["spiral", "gauntlet", "s-curve"].index(args.map)))
+    wait("h.start && h.sniper", 45)
     click(f"speed{args.speed}")
     built = []
     maxed = set()
@@ -147,7 +147,7 @@ if not args.url:
 with sync_playwright() as pw:
     browser = pw.chromium.launch(headless=not (args.headed or args.manual),
                                  args=["--enable-unsafe-swiftshader", "--use-angle=swiftshader"])
-    page = browser.new_page(viewport={"width": 900, "height": 600})
+    page = browser.new_page(viewport={"width": 720, "height": 480})
     page.on("pageerror", lambda e: print("Browser error", e, flush=True))
     page.on("console", lambda m: print(m.text, flush=True) if m.type == "error" else None)
     try:

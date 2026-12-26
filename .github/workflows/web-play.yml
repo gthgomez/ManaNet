@@ -8,8 +8,8 @@ permissions:
   contents: read
 jobs:
   play:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
         with:
@@ -27,7 +27,7 @@ jobs:
           if-no-files-found: error
       - run: |
           python3 -m pip install -r tools/web/requirements.txt
-          python3 -m playwright install --with-deps chromium
+          python3 -m playwright install --with-deps --only-shell chromium
           python3 tools/web/play.py
       - uses: actions/upload-artifact@v4
         if: always()
