@@ -13,18 +13,31 @@ parser = argparse.ArgumentParser()
 parser.add_argument("--url", help="Use an existing web export instead of localhost")
 parser.add_argument("--headed", action="store_true")
 parser.add_argument("--manual", action="store_true", help="Play yourself in Chromium")
+parser.add_argument("--showcase", action="store_true", help="Capture the six-defender Plaza at reference resolution")
 parser.add_argument("--hold", action="store_true", help="Keep the original seven-tower Spiral strategy")
 parser.add_argument("--speed", type=int, default=3, choices=[1, 2, 3])
-parser.add_argument("--map", choices=["spiral", "gauntlet", "s-curve"], default="spiral")
+parser.add_argument("--map", choices=["spiral", "gauntlet", "s-curve", "plaza"], default="spiral")
 args = parser.parse_args()
+if args.showcase:
+    args.map = "plaza"
 evidence = root / "build" / "evidence"
 evidence.mkdir(parents=True, exist_ok=True)
 
 # Normal map coordinates, in purchase order.
+# First six purchases form the reference lineup. Later reinforcements
+# and upgrades use credits actually earned during the run.
+plaza_loadout = ["lightning", "mage", "archer", "sniper", "cannon", "frost"]
 spots = {
-    "spiral": [(360, 240), (520, 245), (380, 370), (655, 250),
-               (245, 365), (590, 445), (140, 230), (665, 400), (350, 325), (830, 245),
-               (455, 240), (655, 155), (125, 385)],
+    "plaza": [(685, 167), (752, 323), (402, 325), (337, 188), (268, 301),
+              (635, 274), (492, 300), (154, 215), (469, 160), (568, 275),
+              (355, 305), (245, 158), (135, 373), (535, 145), (699, 321),
+              (417, 172), (597, 148), (812, 218), (201, 369), (295, 148),
+              (840, 359), (93, 239), (585, 337), (380, 121), (496, 355),
+              (296, 373)],
+    "spiral": [(360, 240), (520, 245), (380, 370), (655, 250), (245, 365),
+              (590, 445), (140, 230), (665, 400), (350, 325), (830, 245),
+              (455, 240), (655, 155), (125, 385), (526, 440), (420, 440),
+              (400, 288), (235, 430)],
     "s-curve": [(330, 220), (375, 270), (525, 315), (575, 245),
                 (315, 155), (170, 225), (730, 265)],
     "gauntlet": [(290, 260), (450, 255), (610, 405), (270, 410),
@@ -73,13 +86,23 @@ def balance():
     return int(re.sub(r"\D", "", hud()["credits"]["text"]))
 
 
+def purchase(index):
+    if args.map == "plaza" and index < len(plaza_loadout):
+        return plaza_loadout[index]
+    return "sniper"
+
+
+def price(kind):
+    return int(re.sub(r"\D", "", hud()[kind + "Cost"]["text"]))
+
+
 def play():
     wait("h.play", 90)
     capture("menu")
     click("play")
     wait("h.map2")
     capture("maps")
-    click("map" + str(["spiral", "gauntlet", "s-curve"].index(args.map)))
+    click("map" + str(["spiral", "gauntlet", "s-curve", "plaza"].index(args.map)))
     wait("h.start && h.sniper", 45)
     click(f"speed{args.speed}")
     # Reject clicks that could start combat instead of buying a defender.
@@ -99,24 +122,52 @@ def play():
             target = 7
         elif args.map == "spiral" and wave < 13:
             target = 10
+        elif args.map == "spiral" and wave < 14:
+            target = 13
+        elif args.map == "plaza":
+            target = 6 if wave < 6 else (11 if wave < 10 else (17 if wave < 13 else target))
         if "closePanel" in hud():
             click("closePanel")
-        armed = False
-        while len(built) < target and balance() >= 150:
-            pos = spots[args.map][len(built)]
+        if args.showcase:
+            target = 6
+        armed = None
+        while len(built) < target:
+            kind = purchase(len(built))
+            amount = price(kind)
             before = balance()
-            if not armed:
-                click("sniper")
+            if before < amount:
+                break
+            pos = spots[args.map][len(built)]
+            if armed != kind:
+                click(kind)
             board(pos)
             if "confirm" in hud():
                 click("confirm")
             wait(f"h.credits && Number(h.credits.text.replace(/[^0-9]/g,'')) < {before}", 5)
             built.append(pos)
-            armed = balance() >= 150
+            armed = kind if balance() >= amount else None
         if armed:
-            click("sniper")
+            click(armed)
         if "closePanel" in hud():
             click("closePanel")
+        if args.showcase and len(built) == target:
+            # Keep the field clear and choose a stable 1x view of the live fight.
+            page.set_viewport_size({"width": 1672, "height": 941})
+            wait("h.width > 1040 && h.start", 30)
+            page.wait_for_timeout(1200)
+            click("speed1")
+            capture("plaza-ready")
+            click("start")
+            wait("!h.start")
+            page.wait_for_timeout(3500)
+            capture("plaza-contact")
+            board(built[2])
+            wait("h.closePanel", 15)
+            capture("plaza-inspect")
+            click("closePanel")
+            page.wait_for_timeout(1500)
+            capture("plaza-combat")
+            return
         if len(built) == target:
             for pos in built:
                 if pos in maxed:
@@ -141,7 +192,14 @@ def play():
         capture(f"{wave:02}-ready")
         click("start")
         wait("!h.start || h.result")
+        if args.map == "plaza":
+            page.wait_for_timeout(2400)
         capture(f"{wave:02}-combat")
+        if args.map == "plaza" and wave == 7 and not hud().get("patch0"):
+            board(built[1])
+            if "closePanel" in hud():
+                capture("plaza-selection")
+                click("closePanel")
         wait("h.patch0 || h.result", 240)
         if "result" in hud():
             capture("result")
