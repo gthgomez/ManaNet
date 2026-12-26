@@ -2,6 +2,8 @@
 
 Cyber-themed tower defense game — Godot 4.6 port of the Python/Kivy TowerDefenseKivy.
 
+**[Play ManaNet in your browser](https://mananet-play.vercel.app/)** · [Browser builds and Playwright testing](docs/WEB_PLAY.md)
+
 ## Watch a scripted gameplay demo
 
 [![Actual S-Curve combat preview](docs/showcase/gameplay-preview.gif)](docs/showcase/gameplay.mp4)

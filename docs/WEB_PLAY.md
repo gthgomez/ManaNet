@@ -1,0 +1,46 @@
+# Play ManaNet in a browser
+
+[Launch the game](https://mananet-play.vercel.app/). Use a WebGL 2 browser with hardware acceleration where possible. Click Play, choose Spiral, select a tower, click on the map and press Start Wave. A second click on an armed tower card cancels placement. The browser has its own save storage. A fresh Playwright context starts with a clean profile.
+
+## Run the automated player
+
+From the repository root on Ubuntu 24.04, install the browser in a virtual environment.
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r tools/web/requirements.txt
+python -m playwright install --with-deps chromium
+python tools/web/play.py --url https://mananet-play.vercel.app/
+```
+
+Add `--headed` to watch the run from a graphical desktop or `--manual` to take control yourself. On a server without a display, use the default headless Chromium. The game still renders every frame using WebGL. For a normal desktop playthrough without automation, open the launch link directly.
+
+The automated route selects Spiral, clicks the 3× speed button, builds up to seven Rail Ballistas, buys base upgrades and takes the first offered Patch. It uses the live shop, including continuous placement. The random wave and Patch rolls are untouched. It requires a wave 15 victory and a successful return to the menu. A defeat preserves the end screen and fails the victory check. Other routes are available via `--map gauntlet` or `--map s-curve`. Use `--speed 1` for regular speed. These are strategies to try, with no guaranteed wins.
+
+Screenshots go to `build/evidence/` and wave summaries go to stdout. Archive the directory before repeating a run if you want to keep previous screenshots. A compact window or slow software graphics can affect timing. Check the last screenshot and the console if a click times out.
+
+## Build and serve a local copy
+
+On Linux x86-64 with Bash, Python 3, curl and coreutils, run the following commands.
+
+```sh
+bash tools/web/bootstrap.sh
+python tools/web/play.py
+```
+
+The bootstrap downloads Godot 4.6.2 and its official export archive, verifies SHA-512 checksums and installs only the single-threaded Web release template in the build cache. With the matching editor and templates already installed, use `bash tools/web/build.sh` instead. Set `GODOT_BIN` if the editor is outside PATH.
+
+The runner serves the local export on a temporary loopback port. To keep the server running for manual play, use `python3 -m http.server 8040 --bind 127.0.0.1 --directory build/web` and visit [localhost](http://127.0.0.1:8040/). Opening the HTML directly from disk will fail.
+
+## How it works
+
+The builder stages the runtime directories and the two menu artwork dependencies outside the working tree. It adds a Web-only observer and a single-threaded export preset to this copy. The original Godot project settings and the desktop and Android builds stay unchanged.
+
+Godot draws the entire interface on a canvas. Opening the game with the `#playtest` fragment enables a one-way snapshot of visible control text, centers, disabled flags and board layout in `window.manaHUD`. Playwright reads those coordinates and sends mouse events. The observer has no game commands, no access to enemy rolls and no save writes. Ordinary visits leave it off.
+
+## Continuous testing and deployment
+
+Use [Browser playtest](https://github.com/gthgomez/ManaNet/actions/workflows/web-play.yml) → Run workflow to build a chosen revision. The job uploads the playable static files as `mananet-web` and screenshots as `browser-evidence`. The Linux runner uses Chromium with software WebGL, so a run may take considerably longer than on a gaming PC.
+
+The Vercel project is `mananet-play`. Its build command is `bash tools/web/bootstrap.sh`, its output directory is `build/web` and it needs no package install command. Only deploy the contents of the web output directory. Serve the WASM file as `application/wasm` over HTTPS.
