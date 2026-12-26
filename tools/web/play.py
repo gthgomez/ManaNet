@@ -23,7 +23,7 @@ evidence.mkdir(parents=True, exist_ok=True)
 # Normal map coordinates, in purchase order.
 spots = {
     "spiral": [(360, 240), (520, 245), (380, 370), (655, 250),
-               (245, 365), (590, 445), (140, 230), (665, 400), (360, 445), (830, 245)],
+               (245, 365), (590, 445), (140, 230), (665, 400), (350, 325), (830, 245)],
     "s-curve": [(330, 220), (375, 270), (525, 315), (575, 245),
                 (315, 155), (170, 225), (730, 265)],
     "gauntlet": [(290, 260), (450, 255), (610, 405), (270, 410),
@@ -81,6 +81,12 @@ def play():
     click("map" + str(["spiral", "gauntlet", "s-curve"].index(args.map)))
     wait("h.start && h.sniper", 45)
     click(f"speed{args.speed}")
+    # Reject clicks that could start combat instead of buying a defender.
+    h = hud()
+    x, y, scale = h["board"]
+    for px, py in spots[args.map][:7 if args.hold else None]:
+        if abs(x + px * scale - h["start"]["x"]) < 105 and abs(y + py * scale - h["start"]["y"]) < 28:
+            raise RuntimeError(f"Start Wave covers placement {(px, py)}")
     built = []
     maxed = set()
     for wave in range(1, 16):
