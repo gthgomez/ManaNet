@@ -136,7 +136,10 @@ static func min_touch_height(primary: bool = false) -> float:
 	return PRIMARY_TOUCH_HEIGHT if primary else MIN_TOUCH_HEIGHT
 
 static func wave_shop_card_columns(viewport: Vector2) -> int:
-	# Phone / short-height: never force 3 dense columns (S25 Ultra class).
+	# Fit all three offers side by side on landscape screens with room for
+	# the full cards and buttons. Keep scrolling for short phones.
+	if viewport.x >= 700.0 and viewport.y >= 450.0:
+		return 3
 	if is_phone_ultrawide(viewport) or is_short_height(viewport):
 		if viewport.y < SMALL_MAX_HEIGHT or viewport.x < 520.0:
 			return 1
@@ -158,7 +161,7 @@ static func wave_shop_desired_size(viewport: Vector2, node: Node = null) -> Vect
 		desired_w = 340.0
 	elif cols == 2:
 		desired_w = 520.0
-	var desired_h: float = 360.0 if cols < 3 else 300.0
+	var desired_h: float = 360.0 if cols < 3 else 330.0
 	if is_short_height(viewport) or is_phone_ultrawide(viewport):
 		desired_h = minf(desired_h, maxf(240.0, viewport.y * 0.86))
 	var avail: Rect2 = available_content_rect(viewport, node)

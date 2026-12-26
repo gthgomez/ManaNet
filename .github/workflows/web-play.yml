@@ -2,8 +2,11 @@ name: Browser playtest
 on:
   workflow_dispatch:
   push:
-    branches: [codex/mananet-web-playtest]
-    paths: ['tools/web/**']
+    branches: [main, 'codex/mananet-*']
+    paths: ['tools/web/**', 'simulation/**', 'scenes/**', 'ui/**', 'data/**', 'project.godot', '.github/workflows/web-play.yml']
+concurrency:
+  group: mananet-web-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:

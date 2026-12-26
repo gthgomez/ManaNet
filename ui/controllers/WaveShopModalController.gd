@@ -103,7 +103,7 @@ func show_shop(wave: int, offers: Array, now_ms: int, host: Node) -> void:
 	vbox.add_child(title)
 
 	var help := Label.new()
-	help.text = _BRAND.WAVE_SHOP_HELP
+	help.text = _BRAND.wave_briefing(wave)
 	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	help.add_theme_color_override("font_color", _PANEL_MUTED)
 	help.add_theme_font_size_override("font_size", help_font)
@@ -183,7 +183,7 @@ func show_shop(wave: int, offers: Array, now_ms: int, host: Node) -> void:
 		card_vbox.add_child(card_desc)
 
 		var card_btn := Button.new()
-		card_btn.text = "Choose"
+		card_btn.text = "Apply Patch"
 		card_btn.custom_minimum_size = Vector2(0.0, _LAYOUT.min_touch_height(false))
 		card_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		card_btn.size_flags_vertical = Control.SIZE_SHRINK_END

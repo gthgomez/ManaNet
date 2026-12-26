@@ -12,6 +12,7 @@ var _fail_count: int = 0
 
 func _init() -> void:
 	print("--- SIMULATION REGRESSION CHECKS ---")
+	_test_late_pressure()
 	_test_event_queue()
 	_test_wave_shop_gate()
 	_test_frost_vanguard_timing()
@@ -831,4 +832,28 @@ func _test_sell_disabled_is_enforced_authoritatively() -> void:
 	_check(not sold.get("success", true), "sell is rejected when sell_disabled is set")
 	_check(sold.get("reason", "") == "sell_disabled", "rejection reason is sell_disabled")
 	_check(state.towers.size() == 1, "rejected sell leaves the tower in place")
+	state.dispose()
+
+func _test_late_pressure() -> void:
+	var state: GameState = _make_state()
+	state.wave = 6
+	_check(is_equal_approx(state._current_enemy_hp_multiplier(), 1.3375), "opening HP stays unchanged")
+	_check(state._current_spawn_interval_ms() == 648, "opening cadence stays unchanged")
+	for wave in range(7, 16):
+		var hp := state._current_enemy_hp_multiplier()
+		var speed := state._current_enemy_speed_multiplier()
+		var delay := state._current_spawn_interval_ms()
+		state.wave = wave
+		_check(state._current_enemy_hp_multiplier() > hp and state._current_enemy_speed_multiplier() > speed
+			and state._current_spawn_interval_ms() < delay, "pressure increases on wave %d" % wave)
+	_check(state._current_spawn_interval_ms() >= 440, "final spawns leave reaction time")
+	state.wave = 10
+	state.start_wave()
+	state.spawn_enemy(0)
+	var carrier: Enemy = state.enemies[0]
+	_check(carrier is Enemy.BossSwarmCarrier, "wave ten opens with the Carrier")
+	carrier.health = 0
+	state.update_simulation(16)
+	_check(state.wave_summons == 4 and state.wave_resolved_count() == 1, "Carrier death advances the HUD count")
+	_check(state.wave_target_count() == state.get_wave_spawn_total() + 4, "summons never extend the spawn queue")
 	state.dispose()

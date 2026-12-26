@@ -18,7 +18,7 @@ const UPGRADE_PATHS: Dictionary = {
 		{
 			"path": "Bottom", "name": "Laser Focus", "tiers": [1.2, 1.25, 1.3, 1.35, 1.45],
 			"special": "focus",
-			"desc": "Optronic targeting for devastating single-target hits.\nBonus damage per level: +12% (L1) → +24% (L2) → up to +60% (L5). Detects stealth at L2. +25% Power when Laser Focus is dominant path.\nDamage multiplier: ×1.20 (L1) → ×1.45 (L5).",
+			"desc": "Optronic targeting for devastating single-target hits.\nBonus damage per level: +12% (L1) → +24% (L2) → up to +60% (L5). Detects stealth at L1. +25% Power when Laser Focus is dominant path.\nDamage multiplier: ×1.20 (L1) → ×1.45 (L5).",
 		},
 	],
 	"mage": [
@@ -98,7 +98,7 @@ const UPGRADE_PATHS: Dictionary = {
 		{
 			"path": "Middle", "name": "Coil Supercharge", "tiers": [1.18, 1.24, 1.3, 1.38, 1.5],
 			"special": "flare",
-			"desc": "Overclocks server coils for burst discharge and stealth-revealing scans.\nScans reveal stealth for 2.8 s (L1) → 3.4 s (L2) → 4.0 s (L3) → 4.6 s (L4) → 5.2 s (L5). Cooldown reduction: −7% per level (max −42% at L5).\nDamage multiplier: ×1.18 (L1) → ×1.50 (L5).",
+			"desc": "Overclocks server coils for burst discharge and stealth-revealing scans.\nScans reveal stealth for 2.8 s (L1) → 3.4 s (L2) → 4.0 s (L3) → 4.6 s (L4) → 5.2 s (L5). Cooldown reduction: −7% per level (−35% at L5).\nDamage multiplier: ×1.18 (L1) → ×1.50 (L5).",
 		},
 		{
 			"path": "Bottom", "name": "EMP Surge", "tiers": [1.1, 1.15, 1.2, 1.25, 1.35],
