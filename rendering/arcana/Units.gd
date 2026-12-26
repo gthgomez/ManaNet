@@ -6,6 +6,7 @@ const SIZES := {"archer": 103., "mage": 108., "sniper": 117., "cannon": 117., "f
 const FOCUS := Color("ffd574")
 const EDGE := Color("65eeff")
 var textures := {}
+var masks := {}
 var headings := {}
 var halo: GradientTexture2D
 
@@ -113,8 +114,19 @@ func hit(t: Tower, point: Vector2) -> bool:
 	if t.ttype in TURNS:
 		var angle: float = headings.get(t.get_instance_id(),_idle_angle(t))
 		frame = posmod(roundi(angle*8./PI),16)
-	var atlas: Texture2D = textures[t.ttype]
-	return atlas.is_pixel_opaque((frame%4)*256+floori(uv.x*256.),floori(frame/4.)*256+floori(uv.y*256.))
+	# Decode at most once per inspected type. Store only a one-bit mask.
+	if not masks.has(t.ttype):
+		var atlas: Texture2D = textures[t.ttype]
+		var image := atlas.get_image()
+		if image == null:
+			return false
+		if image.is_compressed() and image.decompress() != OK:
+			return false
+		var mask := BitMap.new()
+		mask.create_from_image_alpha(image,.33)
+		masks[t.ttype] = mask
+	var silhouette: BitMap = masks[t.ttype]
+	return silhouette.get_bit((frame%4)*256+floori(uv.x*256.),floori(frame/4.)*256+floori(uv.y*256.))
 
 func _sentry(c: Node2D, t: Tower, p: Vector2, ms: int, motion: bool) -> void:
 	var key := t.ttype

@@ -4,7 +4,7 @@ on:
     inputs:
       route:
         type: choice
-        options: [spiral, plaza, gauntlet, s-curve]
+        options: [spiral, plaza, gauntlet, s-curve, showcase]
         default: spiral
   push:
     branches: [main, 'codex/mananet-*']
@@ -38,7 +38,11 @@ jobs:
         run: |
           python3 -m pip install -r tools/web/requirements.txt
           python3 -m playwright install --with-deps --only-shell chromium
-          python3 tools/web/play.py --map "$ROUTE"
+          if [[ "$ROUTE" == showcase ]]; then
+            python3 tools/web/play.py --showcase
+          else
+            python3 tools/web/play.py --map "$ROUTE"
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
