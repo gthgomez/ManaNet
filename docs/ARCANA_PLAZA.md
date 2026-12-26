@@ -33,6 +33,8 @@ ART_OUT=/tmp/arcana/png BLENDS=/tmp/arcana/masters SAMPLES=28 DENOISE=1 \
 
 Use `ONLY=archer,Enemy` for a small proof. Set `DENOISE=0` if the local Blender package lacks Open Image Denoise. The master files are ordinary editable scenes with the camera, materials, lights and posed geometry for each sheet. Review the alpha margins and check the silhouettes in combat at native display size. Keep the earlier `assets/sprites` source and production sets intact.
 
+Open `compare.html` beside the game in the web export to compare the concept with these unedited captures. The page and full-size images load separately from play.
+
 ## Reproduce the browser checks
 
 Use Godot 4.6.2 with Web export templates and the Python dependencies from `tools/web/requirements.txt`. The browser test reads visible control labels and positions through the opt-in `#playtest` observer. It never creates towers, injects gold or chooses outcomes through a simulation API.

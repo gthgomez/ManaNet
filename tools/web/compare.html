@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#080f1c">
+<title>Arcana Plaza · ManaNet</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--aqua:#66f6ec;--ink:#080f1c;--rule:#34506b;--white:#f3f7ff}
+body{margin:0;background:radial-gradient(ellipse at 48% 35%,#172d44,var(--ink) 74%);color:var(--white);font:15px/1.48 system-ui,sans-serif;min-height:100vh}
+main{margin:auto;width:min(96%,1672px);padding:clamp(16px,3vh,36px) 0}
+header,nav,footer,.controls{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header,footer{justify-content:space-between}
+nav{border-top:1px solid var(--rule);margin:16px 0 12px;padding-top:14px;justify-content:space-between}
+small,button,a{font:700 12px/1.4 system-ui,sans-serif;letter-spacing:.06em;text-decoration:none}
+small{color:var(--aqua);letter-spacing:.16em}
+h1{font-size:clamp(24px,2vw,34px);line-height:1.3;margin:3px 0 0;letter-spacing:-.03em}
+button,a{background:#101d30;color:var(--white);border:1px solid #4b6682;padding:11px 16px;border-radius:5px;cursor:pointer}
+button[aria-pressed=true]{border-color:var(--aqua);color:var(--aqua);background:#133240}
+button:hover,a:hover{border-color:#ffe3a4}
+a.play{background:#ffda81;color:#172032;border:1px solid #fff1d1;font-size:14px}
+.controls{gap:8px}
+#stage{--cut:48%;position:relative;width:100%;aspect-ratio:1672/941;box-shadow:0 12px 35px #0006;outline:1px solid #617992;isolation:isolate;overflow:hidden}
+img{width:100%;height:100%;display:block;user-select:none;pointer-events:none}
+#live{position:absolute;inset:0;clip-path:inset(0 0 0 var(--cut))}
+#handle{position:absolute;top:0;bottom:0;left:var(--cut);border-left:2px solid var(--aqua);box-shadow:0 0 6px #000c;pointer-events:none}
+#handle::before{content:"◀  ▶";white-space:pre;position:absolute;top:50%;transform:translate(-52%,-50%);background:#081422e8;color:var(--aqua);font-size:11px;padding:10px 9px;border-radius:30px;border:1px solid currentColor}
+input{margin:0;position:absolute;inset:0;display:block;width:100%;height:100%;opacity:0;cursor:ew-resize;touch-action:pan-y}
+#stage:focus-within{outline:3px solid var(--aqua)}
+footer{padding:15px 0;color:#afc2d8;font-size:14px}
+footer a{color:#c5d8ea}
+.note{color:#b3c4d9;font-size:14px}
+strong{color:var(--white)}
+@media(max-width:690px){nav{gap:8px}button,a{font-size:11px;padding:10px}a.play{font-size:12px}.note,footer{font-size:13px}}
+</style>
+</head>
+<body>
+<main>
+<header><div><small>MANANET &nbsp; / &nbsp; NETWORK DIVISION</small><h1>Arcana Plaza</h1></div><a class="play" href="./">Play ManaNet ↗</a></header>
+<nav aria-label="View controls">
+<div class="controls"><button id="concept">Original</button><button id="split">Split view</button><button id="capture">Game</button></div>
+<div class="controls" aria-label="Gameplay capture"><button id="fight" aria-pressed="true">Combat</button><button id="inspect" aria-pressed="false">Tower selected</button></div>
+</nav>
+<div id="stage">
+<img src="vision.png" alt="Original ManaNet gameplay concept with the Arcana Industries billboard and a curved illuminated road.">
+<img id="live" src="plaza-combat.png" alt="Browser capture of Arcana Plaza with six Blender defenders fighting the third wave.">
+<div id="handle"></div>
+<input id="slider" aria-label="Percentage of original concept visible from the left" min="0" max="100" value="48" step=".1" type="range">
+</div>
+<footer><div><strong>Original on the left &nbsp; / &nbsp; game on the right</strong><br>Drag across the image or use the arrow keys to compare.</div><a id="full" href="plaza-combat.png">Open full capture ↗</a></footer>
+<div class="note">These are unedited 1672 × 941 Chromium captures from wave 3. The live game has 15 waves, actual purchase costs and additional upgrade choices. To play this route, choose <strong>Play → Play Arcana Plaza</strong>.</div>
+</main>
+<script>
+const byId = id => document.getElementById(id)
+const range = byId('slider')
+function reveal(value) {
+  range.value = value
+  byId('stage').style.setProperty('--cut', value + '%')
+  byId('handle').hidden = value === 0 || value === 100
+  range.setAttribute('aria-valuetext', Math.round(value) + '% original')
+  for(const [id,pressed] of [['concept',value===100],['split',value>0 && value<100],['capture',value===0]]) {
+    byId(id).setAttribute('aria-pressed',String(pressed))
+  }
+}
+range.oninput = () => reveal(range.valueAsNumber)
+byId('split').onclick = () => reveal(48)
+byId('concept').onclick = () => reveal(100)
+byId('capture').onclick = () => reveal(0)
+function pick(selected) {
+  const file = selected ? 'plaza-inspect.png' : 'plaza-combat.png'
+  byId('live').src = byId('full').href = file
+  byId('live').alt = selected ? 'Plasma Repeater selected, with reach and the upgrade controls visible.' : 'Six live defenders on Arcana Plaza in wave three.'
+  byId('inspect').setAttribute('aria-pressed',String(selected))
+  byId('fight').setAttribute('aria-pressed',String(!selected))
+  if(range.valueAsNumber===100) reveal(0)
+}
+byId('fight').onclick = () => pick(false)
+byId('inspect').onclick = () => pick(true)
+reveal(48)
+</script>
+</body>
+</html>

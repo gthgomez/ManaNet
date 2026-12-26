@@ -94,6 +94,10 @@ func draw(c: Node2D, state: GameState, shift: Vector2, motion: bool) -> void:
 	var core: Vector2 = state.path.back()+shift
 	entry.x = maxf(entry.x+6., 29.-margin)
 	core.x = minf(core.x-8.,871.+margin)
+	if state.map_id == PLAZA:
+		var inset := clampf((63.-margin)/63.,0.,1.)
+		entry.y += 29.*inset
+		core.y += 8.*inset
 	_cutout(c,entry,Vector2(70,490),PackedVector2Array([
 		Vector2(0,392),Vector2(55,364),Vector2(97,379),Vector2(122,417),
 		Vector2(124,473),Vector2(96,475),Vector2(96,485),Vector2(66,505),
@@ -108,9 +112,10 @@ func draw(c: Node2D, state: GameState, shift: Vector2, motion: bool) -> void:
 			Vector2(915,216),Vector2(939,207),Vector2(951,190),Vector2(968,188),
 			Vector2(977,166),Vector2(1002,176),Vector2(1021,199),Vector2(1050,210),
 			Vector2(1050,228),Vector2(944,247),Vector2(915,234)]))
-		_cutout(c,Vector2(34,271)+shift,Vector2(188,425),PackedVector2Array([
-			Vector2(124,409),Vector2(149,394),Vector2(155,379),Vector2(184,389),
-			Vector2(213,374),Vector2(222,400),Vector2(249,412),Vector2(249,435),Vector2(174,458),Vector2(132,437)]))
+		if margin>52.:
+			_cutout(c,Vector2(34,271)+shift,Vector2(188,425),PackedVector2Array([
+				Vector2(124,409),Vector2(149,394),Vector2(155,379),Vector2(184,389),
+				Vector2(213,374),Vector2(222,400),Vector2(249,412),Vector2(249,435),Vector2(174,458),Vector2(132,437)]))
 		_cutout(c,Vector2(867,230)+shift,Vector2(1495,362),PackedVector2Array([
 			Vector2(1424,365),Vector2(1450,346),Vector2(1474,342),Vector2(1487,309),
 			Vector2(1510,317),Vector2(1530,340),Vector2(1551,354),Vector2(1551,378),Vector2(1466,408),Vector2(1424,390)]))
