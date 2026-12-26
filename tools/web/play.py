@@ -13,6 +13,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument("--url", help="Use an existing web export instead of localhost")
 parser.add_argument("--headed", action="store_true")
 parser.add_argument("--manual", action="store_true", help="Play yourself in Chromium")
+parser.add_argument("--hold", action="store_true", help="Keep the original seven-tower Spiral strategy")
 parser.add_argument("--speed", type=int, default=3, choices=[1, 2, 3])
 parser.add_argument("--map", choices=["spiral", "gauntlet", "s-curve"], default="spiral")
 args = parser.parse_args()
@@ -22,7 +23,7 @@ evidence.mkdir(parents=True, exist_ok=True)
 # Normal map coordinates, in purchase order.
 spots = {
     "spiral": [(360, 240), (520, 245), (380, 370), (655, 250),
-               (245, 365), (590, 445), (140, 230)],
+               (245, 365), (590, 445), (140, 230), (665, 400), (360, 445), (830, 245)],
     "s-curve": [(330, 220), (375, 270), (525, 315), (575, 245),
                 (315, 155), (170, 225), (730, 265)],
     "gauntlet": [(290, 260), (450, 255), (610, 405), (270, 410),
@@ -86,8 +87,11 @@ def play():
         wait("h.start && !h.patch0")
         if int(re.search(r"\d+", hud()["wave"]["text"])[0]) != wave:
             raise RuntimeError("Unexpected wave")
+        target = len(spots[args.map])
+        if args.map == "spiral" and (args.hold or wave < 11):
+            target = 7
         armed = False
-        while len(built) < len(spots[args.map]) and balance() >= 150:
+        while len(built) < target and balance() >= 150:
             pos = spots[args.map][len(built)]
             before = balance()
             if not armed:
@@ -100,7 +104,7 @@ def play():
             armed = balance() >= 150
         if armed:
             click("sniper")
-        if len(built) == len(spots[args.map]):
+        if len(built) == target:
             for pos in built:
                 if pos in maxed:
                     continue

@@ -18,7 +18,7 @@ static func sentinel_status_line() -> String:
 	return SENTINEL_MENU_STATUS
 
 static func sentinel_hud_line() -> String:
-	return "%s  // DIAGNOSTIC: INSTRUCTION ALIGNMENT… 96%%" % SENTINEL_ID
+	return SENTINEL_ID
 
 const CURRENCY_RUN := "Credits"
 const CURRENCY_META := "Shards"
@@ -26,7 +26,7 @@ const CORE_RESOURCE := "Integrity"
 const CORE_SHORT := "INT"
 const META_SCREEN := "Cyber-Deck"
 const WAVE_SHOP_TITLE := "CHOOSE A PATCH"
-const WAVE_SHOP_TITLE_BOSS := "BOSS CLEARED — CHOOSE A PATCH"
+const BOSS_NAMES := {5: "Shield Brute", 10: "Swarm Carrier", 15: "Regenerator"}
 const WAVE_SHOP_HELP := "Pick one network bonus, or skip to continue."
 const START_WAVE := "Start Wave"
 const INSTRUCTION_PICK_TOWER := "Pick a defender to secure the grid"
@@ -55,7 +55,9 @@ static func integrity(amount: int) -> String:
 
 static func integrity_percent(lives: int, capacity: int) -> String:
 	var cap: int = maxi(1, capacity)
-	var pct: int = clampi(int(round(100.0 * float(lives) / float(cap))), 0, 100)
+	if lives > cap:
+		return "%s %d/%d" % [CORE_RESOURCE, lives, cap]
+	var pct: int = maxi(0, int(round(100.0 * float(lives) / float(cap))))
 	return "%s %d%%" % [CORE_RESOURCE, pct]
 
 static func integrity_short(amount: int) -> String:
@@ -72,12 +74,24 @@ static func credits_amount_suffix(amount: int) -> String:
 	return "%dc" % amount
 
 static func skip_bonus_start_wave(wave: int) -> String:
-	return "Skip Patch — %s %d" % [START_WAVE, wave]
+	return "Skip Patch and prepare for wave %d" % wave
 
 static func wave_shop_header(wave: int, is_milestone: bool) -> String:
 	if is_milestone:
-		return WAVE_SHOP_TITLE_BOSS
+		return "BOSS INCOMING  /  %d  /  %s" % [wave, str(BOSS_NAMES.get(wave, "")).to_upper()]
 	return "%s BEFORE WAVE %d" % [WAVE_SHOP_TITLE, wave]
+
+static func wave_briefing(wave: int) -> String:
+	match wave:
+		3: return "Stealth incoming. Rail, Cryo and Tesla detect hidden units."
+		5: return "Break three shield hits with a fast attacker."
+		7: return "Enemies get tougher and faster now. Upgrade your defenders."
+		8: return "More stealth units ahead. Cover the exit with a detector."
+		10: return "Detect the Carrier, then stop the four units it releases."
+		11: return "Reinforce the last bend before the heavier waves."
+		14: return "Peak spawn rate. Spread damage across the group."
+		15: return "Healing boss. Focus fire to beat 45 HP of healing per second."
+	return WAVE_SHOP_HELP
 
 static func pause_status(wave: int, lives: int, gold: int) -> String:
 	return "Paused  |  Wave %d  %s %d  %s %d" % [
@@ -96,7 +110,7 @@ static func shards_mult(mult: float, stacked: bool = false) -> String:
 
 static func end_stat_shards(earned: int, total: int) -> String:
 	## `total` is the spendable banked balance, not lifetime earnings.
-	return "+%d earned  ·  %d available" % [earned, total]
+	return "+%d Shards  ·  %d available" % [earned, total]
 
 const SAVE_FAILED_BODY := "This run finished, but rewards were not saved. Your earlier profile is unchanged."
 const SAVE_RETRY := "Retry Save"

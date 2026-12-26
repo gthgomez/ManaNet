@@ -23,6 +23,7 @@ var lives: int
 var wave: int
 var enemies_spawned: int
 var wave_enemy_total: int
+var wave_summons: int = 0
 var spawn_interval_ms: int
 var next_spawn_ms: int
 var tower_id_counter: int
@@ -166,6 +167,7 @@ func _init(p_path: Array = [], run_config: Dictionary = {}, p_map_id: int = 0) -
 
 	wave = 1
 	enemies_spawned = 0
+	wave_summons = 0
 	wave_enemy_total = 8
 	spawn_interval_ms = _current_spawn_interval_ms()
 	next_spawn_ms = 0
@@ -252,17 +254,23 @@ func dispose() -> void:
 func _wave_index() -> int:
 	return maxi(0, wave - 1)
 
+## Keep the opening intact. Increase pressure through wave 14 so the last
+## boss arrives after a full wave at the new spawn cadence.
+func _late_wave_pressure() -> float:
+	return clampf(float(wave - 6) / 8.0, 0.0, 1.0)
+
 func _current_enemy_hp_multiplier() -> float:
 	var idx: float = float(_wave_index())
-	return 1.0 + 0.05 * idx + 0.0035 * (idx * idx)
+	var base := 1.0 + 0.05 * idx + 0.0035 * (idx * idx)
+	return base * (1.0 + 1.18 * _late_wave_pressure())
 
 func _current_enemy_speed_multiplier() -> float:
-	return 1.0 + 0.006 * float(_wave_index())
+	return 1.0 + 0.006 * float(_wave_index()) + 0.10 * _late_wave_pressure()
 
 func _current_spawn_interval_ms() -> int:
 	var idx: int = _wave_index()
 	var interval: int = 700 - 9 * idx - int(0.3 * float(idx * idx))
-	return maxi(500, interval)
+	return int(maxi(500, interval) * (1.0 - 0.13 * _late_wave_pressure()))
 
 # ---------------------------------------------------------------------------
 # Wave control
@@ -539,7 +547,7 @@ func apply_action(action: Dictionary, now_ms: int) -> Dictionary:
 		var value: int = tower.sell_value(wave)
 		gold += value
 		towers = towers.filter(func(t): return t.id != tower.id)
-		last_message = "Sold %s for %d gold." % [tower.tower_name, value]
+		last_message = "Sold %s for %d Credits." % [tower.tower_name, value]
 		add_effect("flash", tower.pos, now_ms, 450, -1, 30, Color(1.0, 0.706, 0.275))
 		return {"success": true, "sold": true, "value": value, "message": last_message}
 
@@ -647,10 +655,10 @@ func _apply_wave_shop_card(card_id: String, now_ms: int) -> void:
 			var amount: int = 45 if wave <= 5 else (70 if wave <= 10 else 95)
 			gold += amount
 			stat_gold_earned += amount
-			add_effect("banner", mid, now_ms, 900, -1, 26, Color(1.0, 0.843, 0.0), "+%d GOLD" % amount)
+			add_effect("banner", mid, now_ms, 900, -1, 26, Color(1.0, 0.843, 0.0), "+%d CREDITS" % amount)
 		"life_recover":
 			lives += 1
-			add_effect("banner", mid, now_ms, 900, -1, 26, Color(0.4, 1.0, 0.4), "+1 LIFE")
+			add_effect("banner", mid, now_ms, 900, -1, 26, Color(0.4, 1.0, 0.4), "+1 INTEGRITY")
 		"dmg_wave":
 			_ws_damage_boost = 1.15
 			add_effect("banner", mid, now_ms, 900, -1, 26, Color(1.0, 0.4, 0.4), "POWER SURGE")
@@ -681,10 +689,10 @@ func _apply_wave_shop_card(card_id: String, now_ms: int) -> void:
 		"war_chest":
 			gold += 80
 			stat_gold_earned += 80
-			add_effect("banner", mid, now_ms, 900, -1, 26, Color(1.0, 0.843, 0.0), "+80 GOLD")
+			add_effect("banner", mid, now_ms, 900, -1, 26, Color(1.0, 0.843, 0.0), "+80 CREDITS")
 		"emergency_protocol":
 			lives += 2
-			add_effect("banner", mid, now_ms, 900, -1, 26, Color(0.4, 1.0, 0.4), "+2 LIVES")
+			add_effect("banner", mid, now_ms, 900, -1, 26, Color(0.4, 1.0, 0.4), "+2 INTEGRITY")
 		"targeting_matrix":
 			_perm_range_mult *= 1.05
 			for t in towers:
@@ -692,7 +700,7 @@ func _apply_wave_shop_card(card_id: String, now_ms: int) -> void:
 			add_effect("banner", mid, now_ms, 1100, -1, 28, Color(0.3, 0.9, 1.0), "TARGETING MATRIX!")
 		"bounty_contract":
 			_perm_kill_bonus += 2
-			add_effect("banner", mid, now_ms, 1100, -1, 28, Color(1.0, 0.843, 0.0), "BOUNTY +2G/KILL!")
+			add_effect("banner", mid, now_ms, 1100, -1, 28, Color(1.0, 0.843, 0.0), "BOUNTY +2C/KILL!")
 
 # ---------------------------------------------------------------------------
 # Enemy spawning
@@ -712,6 +720,13 @@ func get_wave_spawn_total() -> int:
 		return wave_enemy_total
 	var trash: int = maxi(0, int(round(float(wave_enemy_total) * BOSS_TRASH_DENSITY)))
 	return 1 + trash
+
+## Summons count for the HUD but must never extend the spawn queue.
+func wave_target_count() -> int:
+	return get_wave_spawn_total() + wave_summons
+
+func wave_resolved_count() -> int:
+	return maxi(0, enemies_spawned + wave_summons - enemies.size())
 
 func spawn_enemy(now_ms: int) -> void:
 	var enemy: Enemy
@@ -758,6 +773,8 @@ func spawn_enemy(now_ms: int) -> void:
 	var wave_hp_mult: float    = _current_enemy_hp_multiplier()
 	var wave_speed_mult: float = _current_enemy_speed_multiplier()
 	enemy.health     = maxi(1, int(round(float(enemy.health) * wave_hp_mult * _enemy_hp_mult)))
+	if spawned_boss:
+		enemy.health = int(round(enemy.health * (1.0 + 0.5 * _late_wave_pressure())))
 	enemy.max_health = enemy.health
 	enemy.speed      = enemy.speed * wave_speed_mult * _enemy_speed_mult * _ws_next_spawn_speed_mult
 
@@ -1184,7 +1201,7 @@ func update_simulation(now_ms: int) -> void:
 		if enemy.transmute_until > sim_ms:
 			var bonus: int = rng.randi_range(1, 3)
 			reward += bonus
-			add_effect("banner", enemy.pos, now_ms, 350, -1, 24, Color(1.0, 1.0, 0.4), "GOLD++")
+			add_effect("banner", enemy.pos, now_ms, 350, -1, 24, Color(1.0, 1.0, 0.4), "CREDITS++")
 
 		# Wave-shop Prospector bonus + permanent Bounty Contract
 		reward += _ws_kill_reward_bonus + _perm_kill_bonus
@@ -1214,6 +1231,7 @@ func update_simulation(now_ms: int) -> void:
 				)
 				minion.path_index = enemy.path_index
 				enemies.append(minion)
+				wave_summons += 1
 
 	# Step 6: expire effects (Optimized frequency)
 	if _sim_tick_count % 4 == 0:
@@ -1257,6 +1275,7 @@ func update_simulation(now_ms: int) -> void:
 			return
 		wave += 1
 		enemies_spawned = 0
+		wave_summons = 0
 		# Smooth early scaling: +2 for waves 2-3, +4 thereafter
 		var jump = 2 if wave <= 3 else 4
 		wave_enemy_total += jump

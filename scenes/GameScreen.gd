@@ -256,7 +256,7 @@ func _build_hud() -> void:
 	_hud_brand_lbl.add_theme_color_override("font_color", Color(0.92, 0.95, 1.0))
 	brand_col.add_child(_hud_brand_lbl)
 	_hud_sentinel_lbl = Label.new()
-	_hud_sentinel_lbl.text = "▼ " + _BRAND.sentinel_hud_line()
+	_hud_sentinel_lbl.text = _BRAND.sentinel_hud_line()
 	_hud_sentinel_lbl.clip_text = true
 	_hud_sentinel_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_hud_sentinel_lbl.add_theme_font_size_override("font_size", 10)
@@ -1343,23 +1343,20 @@ func _update_hud(now_ms: int) -> void:
 		
 	# Live clear count in the persistent top bar; the only old progress cue was
 	# a 5px bar near the shop.
-	var in_wave_now: bool = not game_state.wave_ready and not game_state.wave_shop_pending \
-		and game_state.get_wave_spawn_total() > 0
-	if in_wave_now:
-		var cleared: int = maxi(0, game_state.enemies_spawned - game_state.enemies.size())
+	var in_wave: bool = not game_state.wave_ready and not game_state.wave_shop_pending
+	var total: int = game_state.wave_target_count()
+	var resolved: int = game_state.wave_resolved_count()
+	_wave_label.text = "Wave %d / %d" % [game_state.wave, _MAPS.MAX_WAVE]
+	if in_wave:
 		_wave_label.text = "Wave %d/%d  ·  %d/%d" % [
-			game_state.wave, _MAPS.MAX_WAVE, cleared, game_state.get_wave_spawn_total()]
-	else:
-		_wave_label.text = "Wave %d / %d" % [game_state.wave, _MAPS.MAX_WAVE]
+			game_state.wave, _MAPS.MAX_WAVE, resolved, total]
 	_wave_btn.icon = _ui_icon("boss_warning" if game_state.wave % 5 == 0 else "patch")
+	_wave_btn.text = "Start Boss Wave" if game_state.wave % 5 == 0 else _BRAND.START_WAVE
 
 	if _wave_progress_bar != null:
-		var spawn_total: int = game_state.get_wave_spawn_total()
-		var in_wave: bool = not game_state.wave_ready and not game_state.wave_shop_pending and spawn_total > 0
 		_wave_progress_bar.visible = in_wave
 		if in_wave:
-			var killed := game_state.enemies_spawned - game_state.enemies.size()
-			var ratio: float = float(maxi(0, killed)) / float(spawn_total)
+			var ratio := float(resolved) / float(maxi(1, total))
 			_wave_progress_bar.value = ratio
 			_apply_wave_progress_style(ratio)
 
@@ -1425,7 +1422,8 @@ func _update_hud(now_ms: int) -> void:
 	_update_placement_confirm_bar()
 
 	# Toast / message. Warning toasts read as warnings, not routine status.
-	_msg_label.text = toast if toast != "" else game_state.last_message
+	var status: String = _BRAND.BOSS_NAMES.get(game_state.wave, "") if in_wave else "Ready to deploy"
+	_msg_label.text = toast if toast != "" else status
 	var warning_toast: bool = toast.begins_with("Integrity") or toast.contains("Need ") \
 		or toast.contains("Cannot") or toast.contains("INVALID") or toast.contains("failed")
 	_msg_label.add_theme_color_override("font_color",

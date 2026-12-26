@@ -173,6 +173,7 @@ func _apply_layout() -> void:
 	_map_btn.custom_minimum_size = Vector2(150.0, _LAYOUT.TOUCH_HEIGHT)
 	_menu_btn.custom_minimum_size = Vector2(0.0, _LAYOUT.TOUCH_HEIGHT)
 	_stats_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	$Panel/VBox/StatsScroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	var font_size: int = 12 if compact else 14
 	for child in _stats_box.get_children():
 		if child is HBoxContainer:
