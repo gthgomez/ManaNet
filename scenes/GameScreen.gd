@@ -2187,7 +2187,6 @@ func _restart_current_run() -> void:
 	game_state = GameState.new(map_data["path"], run_config, map_id)
 	_RUN_SETUP.apply_variant_stats(game_state)
 	_RUN_SETUP.place_starting_tower(game_state, run_config)
-	_backdrop_texture = load(_MAP_BG_PATHS.get(map_id, ""))
 	input_ctrl.game_state = game_state
 	renderer.game_state = game_state
 	renderer.view_state = view_state

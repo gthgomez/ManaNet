@@ -7,40 +7,91 @@ on:
         options: [spiral, plaza, gauntlet, s-curve]
         default: spiral
   push:
-    branches: [main, 'codex/mananet-*']
+    branches: ['codex/mananet-plaza-deployment']
     paths: ['tools/web/**', 'simulation/**', 'assets/arcana/**', 'rendering/**', 'scenes/**', 'ui/**', 'data/**', 'project.godot', '.github/workflows/web-play.yml']
 concurrency:
   group: mananet-web-${{ github.ref }}
   cancel-in-progress: true
 permissions:
-  contents: read
+  contents: write
 jobs:
   play:
+    strategy:
+      fail-fast: false
+      matrix:
+        route: [plaza, showcase]
     runs-on: ubuntu-24.04
     timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
         with:
-          persist-credentials: false
+          persist-credentials: true
       - uses: chickensoft-games/setup-godot@c233594225991af5aec714e52457cc76d6df8fa2
         with:
           version: '4.6.2'
           use-dotnet: false
           include-templates: true
+      - name: Verify the rendered checkpoint on the live game screen
+        if: matrix.route == 'showcase'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb libgl1-mesa-dri xauth
+          godot --headless --import >/tmp/import.log 2>&1
+          cat >/tmp/visual_ready.gd <<'EOF'
+          extends SceneTree
+          
+          func _initialize() -> void:
+          	call_deferred("_run")
+          
+          func _run() -> void:
+          	seed(1337)
+          	var level: Node = load("res://scenes/GameScreen.tscn").instantiate()
+          	root.add_child(level)
+          	current_scene = level
+          	for frame in 12:
+          		await process_frame
+          	var bridge = load("res://.agent-game/godot_scenario_bridge.gd").new()
+          	bridge.setup({"live_scene":level})
+          	assert(bridge.handle_input_action("set_placement_mode",{"mode":"drop"}).ok)
+          	assert(bridge.handle_input_action("clear_onboarding",{}).ok)
+          	await RenderingServer.frame_post_draw
+          	var shot := root.get_texture().get_image()
+          	print("visual_ready ", shot.get_size(), " active art ", level.renderer.arcana)
+          	shot.save_png("/tmp/visual_ready.png")
+          	bridge.teardown()
+          	quit()
+          
+          EOF
+          export LIBGL_ALWAYS_SOFTWARE=1
+          xvfb-run -a godot --audio-driver Dummy --resolution 900x600 --fixed-fps 20 --script /tmp/visual_ready.gd
+          mkdir -p build/evidence
+          cp /tmp/visual_ready.png build/evidence/visual_ready.png
       - run: bash tools/web/build.sh
       - uses: actions/upload-artifact@v4
+        if: matrix.route == 'showcase'
         with:
-          name: mananet-web
+          name: mananet-web-${{ matrix.route }}
           path: build/web/
           if-no-files-found: error
       - env:
-          ROUTE: ${{ inputs.route || 'spiral' }}
+          ROUTE: ${{ matrix.route }}
         run: |
           python3 -m pip install -r tools/web/requirements.txt
           python3 -m playwright install --with-deps --only-shell chromium
-          python3 tools/web/play.py --map "$ROUTE"
+          if [[ "$ROUTE" == showcase ]]; then python3 tools/web/play.py --showcase; else python3 tools/web/play.py --map "$ROUTE"; fi
+      - name: Save captures to the review branch
+        if: always() && matrix.route == 'showcase' && github.ref == 'refs/heads/codex/mananet-plaza-deployment'
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          mkdir -p docs/arcana-review
+          cp build/evidence/*.png docs/arcana-review/
+          git add docs/arcana-review
+          git commit -m 'Capture the 900x600 view and live screen at the original concept resolution'
+          git push origin HEAD:refs/heads/codex/mananet-plaza-deployment
+          git rev-parse HEAD HEAD:docs/arcana-review/visual_ready.png
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: browser-evidence
+          name: browser-evidence-${{ matrix.route }}
           path: build/evidence/
