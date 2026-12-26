@@ -5,6 +5,10 @@ class_name GameScreen
 # Owns GameState, ViewState, GameRenderer, InputController.
 # Wires the simulation → render → input pipeline each frame.
 
+const _DECK := preload("res://ui/ArcanaDeck.gd")
+var _dock_caption: TextureRect
+var _wordmark: TextureRect
+var _faces := {}
 const _MAPS := preload("res://data/maps.gd")
 const _TT   := preload("res://data/tower_types.gd")
 const _LAYOUT := preload("res://ui/layout/ResponsiveLayout.gd")
@@ -92,7 +96,6 @@ var _placement_confirm_btn: Button = null
 var _placement_cancel_btn: Button = null
 var _top_bar: HBoxContainer = null
 var _top_bar_bg: ColorRect = null
-var _hud_brand_lbl: Label = null
 var _hud_sentinel_lbl: Label = null
 var _dock_panel: PanelContainer = null
 var _speed_strip: HBoxContainer = null
@@ -240,28 +243,25 @@ func _build_hud() -> void:
 
 	# ---- Top bar ----
 	_top_bar_bg = ColorRect.new()
-	_top_bar_bg.color = Color(0.02, 0.04, 0.08, 0.88)
+	_top_bar_bg.color = Color("0b1422")
 	_top_bar_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud_layer.add_child(_top_bar_bg)
 	_top_bar = HBoxContainer.new()
 	_top_bar.add_theme_constant_override("separation", 12)
 	hud_layer.add_child(_top_bar)
 
+	_wordmark = _DECK.stencil(Rect2(27,16,236,36))
+	_wordmark.custom_minimum_size = Vector2(141,24)
+	_top_bar.add_child(_wordmark)
 	var brand_col := VBoxContainer.new()
-	brand_col.add_theme_constant_override("separation", 0)
+	brand_col.add_theme_constant_override("separation",0)
+	brand_col.alignment = BoxContainer.ALIGNMENT_CENTER
 	brand_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	brand_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_hud_brand_lbl = Label.new()
-	_hud_brand_lbl.text = _BRAND.PRODUCT_NAME
-	_hud_brand_lbl.add_theme_font_size_override("font_size", 16)
-	_hud_brand_lbl.add_theme_color_override("font_color", Color(0.92, 0.95, 1.0))
-	brand_col.add_child(_hud_brand_lbl)
 	_hud_sentinel_lbl = Label.new()
-	_hud_sentinel_lbl.text = _BRAND.sentinel_hud_line()
-	_hud_sentinel_lbl.clip_text = true
-	_hud_sentinel_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_hud_sentinel_lbl.add_theme_font_size_override("font_size", 10)
-	_hud_sentinel_lbl.add_theme_color_override("font_color", Color(0.35, 0.95, 0.55, 0.9))
+	_hud_sentinel_lbl.text = "▼  " + _BRAND.sentinel_hud_line()
+	_hud_sentinel_lbl.add_theme_font_size_override("font_size",12)
+	_hud_sentinel_lbl.add_theme_color_override("font_color",Color("66fff1"))
 	brand_col.add_child(_hud_sentinel_lbl)
 	_top_bar.add_child(brand_col)
 
@@ -272,15 +272,12 @@ func _build_hud() -> void:
 
 	var integrity_col := VBoxContainer.new()
 	integrity_col.add_theme_constant_override("separation", 2)
-	integrity_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	integrity_col.alignment = BoxContainer.ALIGNMENT_CENTER
 	integrity_col.custom_minimum_size.x = 88.0
 	var integrity_header := HBoxContainer.new()
 	integrity_header.add_theme_constant_override("separation", 4)
-	var integrity_icon := TextureRect.new()
-	integrity_icon.texture = _ui_icon("integrity")
-	integrity_icon.custom_minimum_size = Vector2(14.0, 14.0)
-	integrity_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	integrity_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	var integrity_icon := _DECK.stencil(Rect2(861,18,34,38))
+	integrity_icon.custom_minimum_size = Vector2(20,20)
 	integrity_header.add_child(integrity_icon)
 	_lives_label = Label.new()
 	_lives_label.text = _BRAND.integrity_percent(10, 10)
@@ -300,7 +297,42 @@ func _build_hud() -> void:
 	_gold_label = Label.new()
 	_gold_label.text = _BRAND.credits_hud(300)
 	_THEME.apply_label(_gold_label, "currency")
-	_top_bar.add_child(_gold_label)
+	var credits := HBoxContainer.new()
+	var coin := _DECK.stencil(Rect2(1146,20,33,34))
+	coin.custom_minimum_size = Vector2(19,20)
+	credits.add_child(coin)
+	credits.add_child(_gold_label)
+	_top_bar.add_child(credits)
+	_gold_label.add_theme_color_override("font_color",Color("ffebad"))
+	for metric: Control in [_wave_label,integrity_col,credits]:
+		var rim := _DECK.new()
+		metric.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		metric.custom_minimum_size.y = 35.
+		metric.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if metric is HBoxContainer:
+			metric.alignment = BoxContainer.ALIGNMENT_CENTER
+		if metric is Label:
+			metric.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			metric.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		# Frame the group as a unit so its icon and text share a common inset.
+		var index := metric.get_index()
+		_top_bar.remove_child(metric)
+		var wrapper := MarginContainer.new()
+		wrapper.add_theme_constant_override("margin_left",9)
+		wrapper.add_theme_constant_override("margin_right",9)
+		wrapper.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		wrapper.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		wrapper.add_child(metric)
+		_top_bar.add_child(wrapper)
+		_top_bar.move_child(wrapper,index)
+		var host := Control.new()
+		host.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		host.show_behind_parent = true
+		wrapper.add_child(host)
+		wrapper.move_child(host,0)
+		rim.fit(host)
+		rim.offset_left = -9.
+		rim.offset_right = 9.
 
 	_msg_label = Label.new()
 	_msg_label.text = ""
@@ -308,7 +340,7 @@ func _build_hud() -> void:
 	_msg_label.clip_text = true
 	_msg_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_THEME.apply_label(_msg_label, "muted")
-	_top_bar.add_child(_msg_label)
+	brand_col.add_child(_msg_label)
 
 	_speed_strip = HBoxContainer.new()
 	_speed_strip.add_theme_constant_override("separation", 4)
@@ -323,6 +355,7 @@ func _build_hud() -> void:
 		btn.custom_minimum_size = Vector2(44.0, _LAYOUT.min_touch_height(false))
 		_THEME.apply_button(btn, "tab")
 		btn.pressed.connect(_on_speed_pressed.bind(mult))
+		_DECK.new().frame(btn)
 		_speed_strip.add_child(btn)
 		_speed_btns.append(btn)
 	_speed_btns[0].button_pressed = true
@@ -333,6 +366,7 @@ func _build_hud() -> void:
 	_pause_btn.custom_minimum_size = Vector2(48.0, _LAYOUT.min_touch_height(false))
 	_THEME.apply_button(_pause_btn, "secondary")
 	_pause_btn.pressed.connect(_on_pause_pressed)
+	_DECK.new().frame(_pause_btn)
 	_top_bar.add_child(_pause_btn)
 
 	# ---- Wave button ----
@@ -346,7 +380,11 @@ func _build_hud() -> void:
 	_wave_btn.z_index = _Z_WAVE_BUTTON
 	_THEME.apply_button(_wave_btn, "primary")
 	_wave_btn.pressed.connect(_on_wave_btn_pressed)
+	_DECK.new().frame(_wave_btn,true)
 	hud_layer.add_child(_wave_btn)
+	_dock_caption = _DECK.stencil(Rect2(30,821,261,72))
+	_dock_caption.z_index = _Z_SHOP_BAR
+	hud_layer.add_child(_dock_caption)
 
 	# ---- Tower selection panel ----
 	_tower_panel = PanelContainer.new()
@@ -354,6 +392,7 @@ func _build_hud() -> void:
 	_tower_panel.visible = false
 	_tower_panel.z_index = _Z_TOWER_PANEL
 	_THEME.apply_glass_panel(_tower_panel)
+	_tower_panel.add_theme_stylebox_override("panel",_THEME.style_box(Color("0e1b2bf9"), Color("ddc17c"),1,6,6))
 	hud_layer.add_child(_tower_panel)
 
 	var panel_margin := MarginContainer.new()
@@ -429,6 +468,7 @@ func _build_hud() -> void:
 	_base_upg_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_apply_button_readability(_base_upg_btn)
 	_base_upg_btn.pressed.connect(_on_base_upgrade_pressed)
+	_DECK.new().frame(_base_upg_btn,true)
 	panel_vbox.add_child(_base_upg_btn)
 
 	var path_row := HBoxContainer.new()
@@ -468,10 +508,10 @@ func _build_hud() -> void:
 	_dock_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_dock_panel.z_index = _Z_SHOP_BAR - 1
 	var dock_bg := StyleBoxFlat.new()
-	dock_bg.bg_color = Color(0.04, 0.06, 0.10, 0.92)
-	dock_bg.border_color = Color(0.12, 0.18, 0.28, 0.85)
+	dock_bg.bg_color = Color("0b1524")
+	dock_bg.border_color = Color("4e748e")
 	dock_bg.set_border_width_all(1)
-	dock_bg.set_corner_radius_all(10)
+	dock_bg.set_corner_radius_all(3)
 	dock_bg.shadow_color = Color(0, 0, 0, 0.35)
 	dock_bg.shadow_size = 8
 	_dock_panel.add_theme_stylebox_override("panel", dock_bg)
@@ -497,24 +537,16 @@ func _build_hud() -> void:
 		sbtn.text = ""
 		sbtn.custom_minimum_size = Vector2(126.0, 124.0)
 		_THEME.apply_button(sbtn, "shop")
-		var shop_vbox := VBoxContainer.new()
+		var face := _DECK.new()
+		face.frame(sbtn)
+		_faces[ttype] = face
+		sbtn.accessibility_name = info["name"]
+		var shop_vbox := Control.new()
 		shop_vbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		shop_vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-		shop_vbox.add_theme_constant_override("separation", 2)
 		shop_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var icon := TextureRect.new()
-		var prod_path: String = str(_TOWER_SPRITE_PATHS.get(ttype, ""))
-		if prod_path != "" and ResourceLoader.exists(prod_path, "Texture2D"):
-			icon.texture = load(prod_path)
-		else:
-			icon.texture = load("res://assets/sprites/towers/%s_icon.png" % ttype)
-		if icon.texture:
-			icon.custom_minimum_size = Vector2(40, 40)
-			icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			shop_vbox.add_child(icon)
-			_shop_icons[ttype] = icon
+		var icon := _DECK.stencil(_DECK.HEADS[ttype])
+		shop_vbox.add_child(icon)
+		_shop_icons[ttype] = icon
 		var name_lbl := Label.new()
 		name_lbl.text = info["name"]
 		name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -523,6 +555,10 @@ func _build_hud() -> void:
 		name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_THEME.apply_label(name_lbl, "body")
 		name_lbl.add_theme_font_size_override("font_size", 13)
+		name_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		name_lbl.clip_text = true
+		name_lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
+		name_lbl.add_theme_constant_override("line_spacing",-2)
 		shop_vbox.add_child(name_lbl)
 		_shop_name_labels[ttype] = name_lbl
 		var cost_lbl := Label.new()
@@ -531,6 +567,10 @@ func _build_hud() -> void:
 		cost_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_THEME.apply_label(cost_lbl, "currency")
 		cost_lbl.add_theme_font_size_override("font_size", 14)
+		cost_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		var currency := _DECK.stencil(Rect2(1146,20,33,34))
+		currency.name = "Coin"
+		cost_lbl.add_child(currency)
 		shop_vbox.add_child(cost_lbl)
 		sbtn.add_child(shop_vbox)
 		sbtn.button_down.connect(_on_shop_btn_down.bind(ttype))
@@ -581,7 +621,7 @@ func _build_hud() -> void:
 	_instruction_banner.clip_contents = true
 	_instruction_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_instruction_banner.z_index = _Z_INSTRUCTION
-	_THEME.apply_panel(_instruction_banner, "default")
+	_instruction_banner.add_theme_stylebox_override("panel",_THEME.style_box(Color("0c1625e0"), Color("6d9cbd"),1,4,1))
 	hud_layer.add_child(_instruction_banner)
 	
 	_instruction_label = Label.new()
@@ -605,7 +645,7 @@ func _build_hud() -> void:
 	_wave_progress_bar.max_value = 1.0
 	_wave_progress_bar.value = 0.0
 	_wave_progress_bar.show_percentage = false
-	_wave_progress_bar.custom_minimum_size = Vector2(210.0, 5.0)
+	_wave_progress_bar.custom_minimum_size = Vector2(0., 4.)
 	_wave_progress_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_apply_wave_progress_style(1.0)
 	hud_layer.add_child(_wave_progress_bar)
@@ -944,69 +984,52 @@ func _apply_responsive_layout() -> void:
 	var top_bar_h: float = maxf(_LAYOUT.min_touch_height(false), viewport.y * 0.074)
 	if _LAYOUT.is_short_height(viewport):
 		top_bar_h = maxf(_LAYOUT.min_touch_height(false), minf(top_bar_h, 44.0))
-	var top_bar_rect := Rect2(Vector2(margin_l, top), Vector2(maxf(0.0, viewport.x - margin_l - margin_r), top_bar_h))
+	var safe := _LAYOUT.compute_safe_insets(self,viewport)
+	var edge := maxf(12.,viewport.x*.015)
+	margin_l = maxf(edge,safe.x)
+	margin_r = maxf(edge,safe.z)
+	top = maxf(2.,safe.y)
+	bottom = maxf(9.,safe.w)
+	_top_bar.add_theme_constant_override("separation", 9 if viewport.x >= 900 else 5)
+	var top_bar_rect := Rect2(Vector2(margin_l,top),Vector2(maxf(0.,viewport.x-margin_l-margin_r),top_bar_h))
 	if _top_bar_bg != null:
-		_LAYOUT.apply_rect(_top_bar_bg, top_bar_rect)
+		_LAYOUT.apply_rect(_top_bar_bg,Rect2(0,0,viewport.x,top_bar_rect.end.y+3.))
 	_LAYOUT.apply_rect(_top_bar, top_bar_rect)
 
-	var brand_col: Node = _hud_brand_lbl.get_parent() if _hud_brand_lbl != null else null
-	if brand_col is CanvasItem:
-		(brand_col as CanvasItem).visible = viewport.x >= 700.0 and viewport.x > viewport.y
-
-	# Scale font sizes with viewport height so they stay readable at all sizes
-	var top_font: int = int(clampf(viewport.y * 0.026, 13.0, 18.0))
-	for lbl in [_wave_label, _lives_label, _gold_label, _msg_label]:
-		if lbl:
-			lbl.add_theme_font_size_override("font_size", top_font)
-	# A 58-character contextual line cannot fit beside three resource readouts
-	# on a phone landscape; small layouts surface toasts in the banner instead.
-	_msg_label.visible = not (viewport.x < 700.0 or viewport.y < 430.0)
+	_wordmark.visible = viewport.x>=840.
+	_wordmark.custom_minimum_size.x = clampf(viewport.x*.137,99.,220.)
+	(_hud_sentinel_lbl.get_parent() as Control).visible = viewport.x >= 780.
+	var top_font := clampi(int(viewport.x*.014),12,18)
+	for lbl in [_wave_label, _lives_label, _gold_label]:
+		lbl.add_theme_font_size_override("font_size",top_font)
+	_msg_label.add_theme_font_size_override("font_size",11)
+	_msg_label.visible = true
+	for button: Button in _speed_btns + [_pause_btn]:
+		button.custom_minimum_size.y = top_bar_h
+	if renderer.arcana:
+		renderer.district.walls.size = viewport
 
 	# Shop strip: fit within viewport; horizontal scroll when 6 towers exceed width
 	var tower_count: int = max(1, _shop_btns.size())
 	var gap_count: int = max(0, tower_count - 1)
-	var shop_sep: float = 6.0
-	var compact_shop: bool = viewport.y < 620.0 or _LAYOUT.shop_strip_needs_compaction(viewport, tower_count)
-	var preferred_card_w: float = 100.0 if compact_shop else 120.0
-	var min_card_w: float = 72.0 if compact_shop else 88.0
-	var shop_h: float = 88.0 if viewport.y < 430.0 else (104.0 if compact_shop else 124.0)
-	# The shop is HUD, not world geometry: it can use the full viewport width
-	# instead of being boxed into a letterboxed 4:3 playfield.
-	var shop_max_w: float = maxf(0.0, viewport.x - margin_l - margin_r)
-	var preferred_content_w: float = float(tower_count) * preferred_card_w + float(gap_count) * shop_sep
-	var min_content_w: float = float(tower_count) * min_card_w + float(gap_count) * shop_sep
-	var needs_scroll: bool = min_content_w > shop_max_w + 1.0
-	var shop_w: float = shop_max_w if needs_scroll else minf(preferred_content_w, shop_max_w)
-	var card_w: float
-	if needs_scroll:
-		card_w = min_card_w
-	else:
-		card_w = floor((shop_w - float(gap_count) * shop_sep) / float(tower_count))
-		card_w = maxf(card_w, min_card_w)
-	var card_h: float = shop_h
-	var shop_x: float = margin_l + (viewport.x - margin_l - margin_r - shop_w) * 0.5
-	var shop_y: float = viewport.y - bottom - shop_h
-	var dock_pad: float = 10.0
-	# Keep the backdrop inside the shop so it cannot obscure Start Wave.
-	if _dock_panel != null:
-		_LAYOUT.apply_rect(_dock_panel, Rect2(
-			Vector2(shop_x - dock_pad, shop_y - 5.0),
-			Vector2(shop_w + dock_pad * 2.0, shop_h + 10.0)))
+	var shop_sep := 8. if viewport.x>=960. else 4.
+	var compact_shop := viewport.y<500. or viewport.x<850.
+	var docked := viewport.x>=790. and viewport.y>=460.
+	var dock_w := clampf(viewport.x*.179,145.,275.) if docked else 0.
+	var shop_x := margin_l+dock_w
+	var shop_w := viewport.x-shop_x-margin_r
+	var needs_scroll := shop_w < tower_count*83.+gap_count*shop_sep
+	var card_w := maxf(83.,floorf((shop_w-gap_count*shop_sep)/tower_count))
+	var shop_h := clampf(viewport.y*.125,70.,115.) if card_w>=112. else 85.
+	var shop_y := viewport.y-bottom-shop_h-5.
+	var card_h := shop_h
+	_LAYOUT.apply_rect(_dock_panel,Rect2(2.,shop_y-8.,viewport.x-4.,viewport.y-shop_y+6.))
 	_shop_bar.add_theme_constant_override("separation", int(shop_sep))
 	for ttype in _shop_btns.keys():
 		var shop_btn: Button = _shop_btns[ttype]
 		shop_btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN if needs_scroll else Control.SIZE_FILL
 		shop_btn.custom_minimum_size = Vector2(card_w, card_h)
-		if ttype in _shop_name_labels:
-			var name_lbl: Label = _shop_name_labels[ttype]
-			name_lbl.add_theme_font_size_override("font_size", 11 if card_w >= 96.0 and compact_shop else (10 if compact_shop or needs_scroll else 13))
-		if ttype in _shop_cost_labels:
-			var cost_lbl: Label = _shop_cost_labels[ttype]
-			cost_lbl.add_theme_font_size_override("font_size", 12 if compact_shop or needs_scroll else 14)
-		if ttype in _shop_icons:
-			var shop_icon: TextureRect = _shop_icons[ttype]
-			var icon_px: float = 32.0 if compact_shop or needs_scroll else 40.0
-			shop_icon.custom_minimum_size = Vector2(icon_px, icon_px)
+		_DECK.card_layout(_shop_icons[ttype],_shop_name_labels[ttype],_shop_cost_labels[ttype],card_w,card_h)
 	var content_w: float = float(tower_count) * card_w + float(gap_count) * shop_sep
 	_shop_bar.custom_minimum_size = Vector2(content_w if needs_scroll else shop_w, shop_h)
 	if _shop_scroll != null:
@@ -1018,14 +1041,16 @@ func _apply_responsive_layout() -> void:
 		_LAYOUT.apply_rect(_shop_bar, Rect2(Vector2(shop_x, shop_y), Vector2(shop_w, shop_h)))
 
 	# Wave button: docked flush to top of shop strip, visually grouped
-	var wave_h: float = _wave_btn.get_combined_minimum_size().y
-	var wave_size: Vector2 = Vector2(clampf(viewport.x * 0.23, _wave_btn.custom_minimum_size.x, 240.0), wave_h)
-	var wave_y: float = shop_y - wave_size.y - (12.0 if compact_shop else 10.0)
-	_LAYOUT.apply_rect(_wave_btn, Rect2(Vector2((viewport.x - wave_size.x) * 0.5, wave_y), wave_size))
-
-	# Wave progress bar: directly below the wave button
+	var wave_h := _LAYOUT.min_touch_height(true)
+	var wave_size := Vector2(dock_w-12. if docked else 210.,wave_h)
+	_wave_btn.custom_minimum_size = wave_size
+	_wave_btn.add_theme_font_size_override("font_size",13 if wave_size.x<170. else 16)
+	var wave_y := shop_y+(shop_h-wave_h)*.5 if docked else shop_y-wave_h-12.
+	var wave_x := margin_l if docked else (viewport.x-wave_size.x)*.5
+	_LAYOUT.apply_rect(_wave_btn,Rect2(Vector2(wave_x,wave_y),wave_size))
+	_LAYOUT.apply_rect(_dock_caption,Rect2(wave_x,shop_y+6.,wave_size.x,shop_h-19.))
 	if _wave_progress_bar != null:
-		_LAYOUT.apply_rect(_wave_progress_bar, Rect2(Vector2((viewport.x - wave_size.x) * 0.5, wave_y + wave_size.y + 2.0), Vector2(wave_size.x, 5.0)))
+		_LAYOUT.apply_rect(_wave_progress_bar,Rect2(wave_x,shop_y+shop_h-6. if docked else shop_y-11.,wave_size.x,4.))
 
 	if _modifier_badge != null:
 		var badge_x: float = maxf(margin_l, viewport.x - margin_r - 200.0)
@@ -1034,16 +1059,16 @@ func _apply_responsive_layout() -> void:
 
 	# Instruction banner below top bar; speed controls live in the bar on wide layouts.
 	if _instruction_banner != null:
-		var banner_w: float = minf(560.0, maxf(280.0, viewport.x - margin_l - margin_r))
+		var banner_w: float = minf(426.0, maxf(280.0, viewport.x - margin_l - margin_r))
 		var short_ui: bool = _LAYOUT.is_small(viewport) or _LAYOUT.is_short_height(viewport)
-		var banner_h: float = 46.0 if short_ui else 52.0
-		var banner_font: int = 12 if short_ui else int(clampf(viewport.y * 0.032, 14.0, 20.0))
+		var banner_h: float = 35.0 if short_ui else 37.0
+		var banner_font: int = 12 if short_ui else int(clampf(viewport.y * 0.023, 12.0, 15.0))
 		if not short_ui:
 			if banner_w < 340.0:
 				banner_font = 12
 			elif banner_w < 420.0:
 				banner_font = 13
-		var speed_bottom: float = top + top_bar_h + 6.0 + _LAYOUT.min_touch_height(false)
+		var speed_bottom: float = top + top_bar_h + 1.
 		var banner_y: float = minf(speed_bottom + 8.0, wave_y - banner_h - 4.0)
 		banner_y = maxf(banner_y, speed_bottom + 2.0)
 		_instruction_label.add_theme_font_size_override("font_size", banner_font)
@@ -1327,7 +1352,7 @@ func _update_hud(now_ms: int) -> void:
 	if in_wave:
 		_wave_label.text = "Wave %d/%d  ·  %d/%d" % [
 			game_state.wave, _MAPS.MAX_WAVE, resolved, total]
-	_wave_btn.icon = _ui_icon("boss_warning" if game_state.wave % 5 == 0 else "patch")
+	_wave_btn.icon = null
 	_wave_btn.text = "Start Boss Wave" if game_state.wave % 5 == 0 else _BRAND.START_WAVE
 
 	if _wave_progress_bar != null:
@@ -1365,7 +1390,7 @@ func _update_hud(now_ms: int) -> void:
 	var menu_overlay_visible: bool = wave_shop_visible or promo_visible or pause_visible or details_visible
 	var toast: String = view_state.get_toast(now_ms)
 	var vp_now: Vector2 = _LAYOUT.viewport_size(self)
-	var compact_hud: bool = vp_now.x < 700.0 or vp_now.y < 430.0
+	var compact_hud: bool = vp_now.x < 780.0 or vp_now.y < 430.0
 	if _integrity_bar != null:
 		_integrity_bar.visible = not compact_hud
 
@@ -1400,7 +1425,7 @@ func _update_hud(now_ms: int) -> void:
 
 	# Toast / message. Warning toasts read as warnings, not routine status.
 	var status: String = _BRAND.BOSS_NAMES.get(game_state.wave, "") if in_wave else "Build phase"
-	_msg_label.text = toast if toast != "" else status
+	_msg_label.text = toast if toast != "" else (status if status != "" else "Network defense")
 	var warning_toast: bool = toast.begins_with("Integrity") or toast.contains("Need ") \
 		or toast.contains("Cannot") or toast.contains("INVALID") or toast.contains("failed")
 	_msg_label.add_theme_color_override("font_color",
@@ -1428,6 +1453,8 @@ func _update_hud(now_ms: int) -> void:
 	_wave_btn.visible = game_state.wave_ready and game_state.game_state == "playing" \
 		and not blocking_menu_visible and not _compact_tower_panel
 
+	_dock_caption.visible = not _wave_btn.visible and _dock_panel.visible and vp_now.x>=790. and vp_now.y>=460.
+
 	# Pause button
 	_pause_btn.text = ">" if game_state.paused else "II"
 
@@ -1437,8 +1464,7 @@ func _update_hud(now_ms: int) -> void:
 		for i in _speed_btns.size():
 			var mult: float = [1.0, 2.0, 3.0][i]
 			_speed_btns[i].button_pressed = (game_state.speed_multiplier == mult)
-			_THEME.apply_button(_speed_btns[i],
-				"primary" if game_state.speed_multiplier == mult else "tab")
+
 
 	# Tower panel
 	var was_panel_hidden: bool = not _tower_panel.visible
@@ -1577,7 +1603,8 @@ func _update_hud(now_ms: int) -> void:
 			_shop_visual_state[ttype] = visual_state
 			_shop_btns[ttype].disabled = hard_disabled
 			_shop_btns[ttype].modulate.a = 0.4 if hard_disabled else (0.85 if not can_afford else 1.0)
-			_THEME.set_button_glow(_shop_btns[ttype], visual_state == "glow")
+			_faces[ttype].dim = not can_afford
+			_faces[ttype].queue_redraw()
 		if ttype in _shop_cost_labels:
 			var cost_lbl: Label = _shop_cost_labels[ttype]
 			var cost_text: String = _BRAND.credits_amount_suffix(cost)
