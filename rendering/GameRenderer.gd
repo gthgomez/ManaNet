@@ -59,6 +59,9 @@ const PROJECTILE_SPRITE_PATHS: Dictionary = {
 }
 
 # References set by GameScreen after scene is ready
+var district := preload("res://rendering/arcana/District.gd").new()
+var units := preload("res://rendering/arcana/Units.gd").new()
+var arcana := false
 var game_state: GameState = null
 var view_state: Object = null
 var _overlay_node: Node2D = null
@@ -112,6 +115,7 @@ var _map_bg_textures: Dictionary = {}
 # ---------------------------------------------------------------------------
 
 func _ready() -> void:
+	arcana = units.provision(TOWER_SPRITE_PATHS.keys()+ENEMY_SPRITE_PATHS.keys())
 	z_index = 0
 	if _THEME.shader_effects_enabled():
 		_tower_cutout_material = ShaderMaterial.new()
@@ -273,8 +277,9 @@ func _update_multimeshes(now_ms: int) -> void:
 	if game_state == null:
 		return
 
-	_update_enemy_meshes(now_ms)
-	_update_tower_meshes(now_ms)
+	if not arcana:
+		_update_enemy_meshes(now_ms)
+		_update_tower_meshes(now_ms)
 	_update_projectile_meshes()
 
 func _update_enemy_meshes(now_ms: int) -> void:
@@ -425,16 +430,21 @@ func _draw() -> void:
 	var now_ms: int = Time.get_ticks_msec()
 	var shake: Vector2 = view_state.get_screen_shake_offset(now_ms) if view_state else Vector2.ZERO
 
-	_draw_background(shake)
-	var reduce_motion: bool = bool(Progression.get_settings().get("reduce_motion", false))
-	_CORP_SCENERY.draw_playfield_decor(self, shake, now_ms, reduce_motion)
-	_draw_path(shake)
+	var motion := not bool(Progression.get_settings().get("reduce_motion",false))
+	if arcana:
+		district.draw(self,game_state,shake,motion)
+	else:
+		_draw_background(shake)
+		_CORP_SCENERY.draw_playfield_decor(self,shake,now_ms,not motion)
+		_draw_path(shake)
 	_draw_range_circle(now_ms, shake)
 	_draw_projectile_trails(shake)
-	_draw_tower_base_glow(shake)
-	_draw_portals(now_ms, shake)
+	if arcana:
+		units.draw(self,game_state,shake,motion,_enemy_base_color)
+	else:
+		_draw_tower_base_glow(shake)
+		_draw_portals(now_ms, shake)
 	_draw_effects(now_ms, shake)
-	# Enemies and towers are drawn by MultiMeshInstance2D nodes (no _draw needed)
 	_draw_particles(now_ms, shake)
 	if view_state and view_state.placement_active and view_state.placement_tower_type != "":
 		draw_placement_ghost(
@@ -534,6 +544,9 @@ func _draw_range_circle(now_ms: int, shake: Vector2) -> void:
 		return
 	var p: Vector2 = tower.pos + shake
 	var r: float = tower.effective_range()
+	if arcana:
+		units.highlight(self,p,r)
+		return
 	var col := tower.color
 
 	# Premium Pulsing Glow
@@ -686,12 +699,21 @@ func _draw_single_effect(effect: Effect, now_ms: int, shake: Vector2) -> void:
 		"lightning_bolt":
 			if effect.has_target_pos:
 				var tp: Vector2 = effect.target_pos + shake
-				_draw_lightning_bolt(p, tp, effect.color, alpha, now_ms)
+				if arcana:
+					p.y -= 58.
+					tp.y -= 10.
+					units.glow(self,tp,Vector2(40,40),Color(.18,.6,1.,alpha*.76))
+				_draw_lightning_bolt(p,tp,Color("5599ff") if arcana else effect.color,alpha,now_ms)
 
 		"sniper_shot":
 			if effect.has_target_pos:
 				var tp: Vector2 = effect.target_pos + shake
-				draw_line(p, tp, Color(effect.color.r, effect.color.g, effect.color.b, alpha), 2.0)
+				if arcana:
+					p.y -= 41.
+					tp.y -= 10.
+					draw_line(p,tp,Color(1.,.65,.21,alpha*.28),5.,true)
+					units.glow(self,tp,Vector2(46.,46.),Color(1.,.56,.15,alpha))
+				draw_line(p,tp,Color(1.,.87,.61,alpha),1.5,true)
 				draw_circle(tp, 5.0 * alpha, Color(1.0, 1.0, 1.0, alpha * 0.8))
 
 		"radar_pulse":
@@ -772,8 +794,8 @@ func _draw_particles(now_ms: int, shake: Vector2) -> void:
 func _draw_health_bars(canvas: CanvasItem, shake: Vector2) -> void:
 	if game_state == null:
 		return
-	const BAR_W: float = 34.0
-	const BAR_H: float = 6.0
+	const BAR_W: float = 29.0
+	const BAR_H: float = 3.4
 	# Health-bar visibility depends on sim-time activity (damage age, statuses),
 	# so it reads the simulation clock rather than wall time.
 	var now_ms: int = game_state.sim_now()
@@ -789,18 +811,19 @@ func _draw_health_bars(canvas: CanvasItem, shake: Vector2) -> void:
 
 		var hp_frac: float = clampf(float(enemy.health) / float(enemy.max_health), 0.0, 1.0)
 		var bar_x: float = enemy.pos.x - BAR_W * 0.5 + shake.x
-		var bar_y: float = enemy.pos.y - float(enemy.radius) - 12.0 + shake.y
+		var lift: float = float(enemy.radius)*(2.28 if is_boss else 1.48)
+		var bar_y: float = enemy.pos.y - lift - (16.0 if enemy.flying else 6.0) + shake.y
 
 		# High-contrast background container
 		canvas.draw_rect(Rect2(bar_x - 2, bar_y - 2, BAR_W + 4, BAR_H + 4), Color(0.01, 0.02, 0.04, 0.82))
 		canvas.draw_rect(Rect2(bar_x, bar_y, BAR_W, BAR_H), Color(0.05, 0.08, 0.12, 0.9))
 
 		# Dynamic health color based on thresholds
-		var fill_color: Color = _THEME.GREEN
+		var fill_color: Color = Color("f75476")
 		if hp_frac <= 0.35:
 			fill_color = _THEME.RED
 		elif hp_frac <= 0.65:
-			fill_color = _THEME.ORANGE
+			fill_color = Color("ff8055")
 		if enemy is Enemy.BossRegenerator and enemy.health < enemy.max_health:
 			fill_color = fill_color.lerp(Color(0.4, 1.0, 0.55), 0.35)
 
@@ -929,9 +952,9 @@ func _draw_tower_badges(canvas: CanvasItem, now_ms: int, shake: Vector2) -> void
 		var p: Vector2 = tower.pos + shake
 		# Level pip dots below the tower
 		var pip_color: Color = Color(1.0, 0.9, 0.3) if tower.level >= 5 else Color(0.8, 0.8, 0.8)
-		for lvl in range(tower.level):
+		for lvl in range(tower.level if tower.level > 1 else 0):
 			var pip_x: float = p.x - float(tower.level - 1) * 3.5 + float(lvl) * 7.0
-			canvas.draw_circle(Vector2(pip_x, p.y + float(tower.radius) + 6.0), 2.5, pip_color)
+			canvas.draw_circle(Vector2(pip_x, p.y + 17.0), 1.8, pip_color)
 		# Variant badge
 		if tower.variant_badge != "":
 			_draw_text_centered(tower.variant_badge,
@@ -957,6 +980,9 @@ func _draw_text_centered(text: String, pos: Vector2, color: Color, size: int, ca
 
 func draw_placement_ghost(pos: Vector2, tower_type: String, valid: bool, now_ms: int) -> void:
 	var col: Color = _TT.TOWER_TYPES[tower_type]["color"] if tower_type in _TT.TOWER_TYPES else Color.WHITE
+	if arcana and units.textures.has(tower_type):
+		units.ghost(self,tower_type,pos,float(_TT.TOWER_TYPES[tower_type].get("range",110.)),valid)
+		return
 	var ghost_color: Color = col if valid else _THEME.RED
 	var pulse := (sin(float(now_ms) * 0.008) + 1.0) * 0.5
 	ghost_color.a = 0.45 + pulse * 0.15

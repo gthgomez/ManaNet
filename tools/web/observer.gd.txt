@@ -31,6 +31,7 @@ func _process(delta: float) -> void:
 			if menu:
 				show_control(out, "play", menu._play_btn)
 		"MapSelectScreen":
+			show_control(out, "map3", scene._plaza)
 			for i in scene._play_btns.size():
 				show_control(out, "map%d" % i, scene._play_btns[i])
 		"GameScreen":

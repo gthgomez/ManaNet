@@ -39,6 +39,20 @@ const MAPS: Array = [
 			Vector2(600, 390), Vector2(450, 390), Vector2(450, 310), Vector2(940, 310),
 		],
 	},
+	{
+		"id": 3,
+		"name": "Arcana Plaza",
+		"subtitle": "NETWORK DIVISION",
+		"desc": "A short route across the plaza. Cover both sides of the central bend.",
+		"difficulty": 3,
+		"path": [
+			Vector2(-40, 312), Vector2(4, 340), Vector2(31, 342), Vector2(178, 296),
+			Vector2(192, 284), Vector2(204, 256), Vector2(219, 242), Vector2(250, 233),
+			Vector2(284, 233), Vector2(366, 253), Vector2(401, 253), Vector2(583, 208),
+			Vector2(615, 208), Vector2(643, 213), Vector2(897, 302), Vector2(921, 304),
+			Vector2(940, 291),
+		],
+	},
 ]
 
 const WIDTH: int = 900

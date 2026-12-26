@@ -1,0 +1,147 @@
+extends RefCounted
+## Orthographic, pre-lit Blender renders. All state is visual and disposable.
+## The simulation owns position, heading target, cooldown, health and reach.
+const TURNS := ["archer", "sniper", "cannon"]
+const SIZES := {"archer": 88., "mage": 95., "sniper": 100., "cannon": 99., "frost": 96., "lightning": 100.}
+const FOCUS := Color("ffd574")
+const EDGE := Color("65eeff")
+var textures := {}
+var headings := {}
+var halo: GradientTexture2D
+
+func _init() -> void:
+	halo = GradientTexture2D.new()
+	halo.width = 96
+	halo.height = 96
+	halo.fill = GradientTexture2D.FILL_RADIAL
+	halo.fill_from = Vector2(.5,.5)
+	halo.fill_to = Vector2(1.,.5)
+	halo.gradient = Gradient.new()
+	halo.gradient.offsets = PackedFloat32Array([0.,.2,.53,1.])
+	halo.gradient.colors = PackedColorArray([Color.WHITE, Color(1,1,1,.74), Color(1,1,1,.25), Color(1,1,1,0)])
+
+func provision(names: Array) -> bool:
+	for key in names:
+		var path := "res://assets/arcana/%s.png" % key
+		if not ResourceLoader.exists(path):
+			textures.clear()
+			return false
+		var atlas: Texture2D = load(path)
+		if not atlas:
+			textures.clear()
+			return false
+		textures[key] = atlas
+	return true
+
+func glow(c: CanvasItem, p: Vector2, size: Vector2, color: Color) -> void:
+	c.draw_texture_rect(halo,Rect2(p-size*.5,size),false,color)
+
+func _cell(c: Node2D, key: String, n: int, foot: Vector2, size: float, pivot: float, tint: Color, flip := false) -> void:
+	var tex: Texture2D = textures[key]
+	var px := 384 if key.begins_with("Boss") else 256
+	var region := Rect2((n%4)*px,floori(n/4.)*px,px,px)
+	var dst := Rect2(foot-Vector2(.5,pivot)*size,Vector2(size,size))
+	if flip:
+		dst.size.x = -size
+	c.draw_texture_rect_region(tex,dst,region,tint,false,true)
+
+func highlight(c: Node2D, pos: Vector2, radius: float, valid := true) -> void:
+	var accent := EDGE if valid else Color("ff5264")
+	c.draw_circle(pos,radius,Color(accent,.066))
+	c.draw_arc(pos,radius,0.,TAU,96,Color(accent,.14),4.,true)
+	var count := maxi(24,roundi(radius*.36))
+	for i in count:
+		var theta := TAU * i/count
+		c.draw_arc(pos,radius,theta,theta+TAU*.66/count,4,accent,1.15,true)
+	for x: int in [-1,1]:
+		for y: int in [-1,1]:
+			var p := pos+Vector2(35*x,16*y)
+			glow(c,p,Vector2(34,34),Color(FOCUS,.6))
+			var pts := PackedVector2Array([p-Vector2(9*x,0),p-Vector2(2*x,0),p-Vector2(0,2*y),p-Vector2(0,8*y)])
+			c.draw_polyline(pts,FOCUS if valid else accent,2.,true)
+
+func ghost(c: Node2D, key: String, pos: Vector2, radius: float, valid: bool) -> void:
+	highlight(c,pos,radius,valid)
+	_cell(c,key,15 if key in TURNS else 0,pos,SIZES[key],.77,Color(.68,1,1,.81) if valid else Color(1,.35,.4,.62))
+	if not valid:
+		for sign_y: float in [-1.,1.]:
+			var delta := Vector2(8.,8.*sign_y)
+			c.draw_line(pos-delta,pos+delta,Color("ff566a"),3.,true)
+
+func _sentry(c: Node2D, t: Tower, p: Vector2, ms: int, motion: bool) -> void:
+	var key := t.ttype
+	var size: float = SIZES[key]
+	var frame := 0
+	var aim := Vector2.RIGHT
+	var recoil := 0.
+	if key in TURNS:
+		var id := t.get_instance_id()
+		# Correct screen-space angles for the 25-degree orthographic camera.
+		var angle: float = headings.get(id,-PI*.125 if p.x<540 else -PI*.875)
+		if is_instance_valid(t.last_target_ref):
+			var bearing: Vector2 = t.last_target_ref.pos-t.pos
+			angle = atan2(bearing.y/.42262,bearing.x)
+			headings[id] = angle
+		frame = posmod(roundi(angle*8./PI),16)
+		aim = Vector2(cos(angle),sin(angle)*.42262)
+		if motion:
+			recoil = clampf(1.-float(ms-t.last_shot_ms)/140.,0.,1.)
+	glow(c,p+Vector2(4,1),Vector2(size*1.14,size*.52),Color(.002,.009,.04,.89))
+	glow(c,p,Vector2(size*.88,size*.34),Color(0,0,.02,.76))
+	_cell(c,key,frame,p-aim*recoil*2.4,size,.77,Color.WHITE)
+	if key in TURNS:
+		if ms < t.muzzle_flash_until:
+			var tip := p+aim*size*.387-Vector2(0,size*.403)
+			var color := EDGE if key=="archer" else FOCUS
+			glow(c,tip,Vector2(33,33),Color(color,.86))
+			c.draw_line(tip-aim*4.,tip+aim*5.,Color.WHITE,1.7,true)
+	else:
+		var phase := .5+.5*sin(ms*.0038+p.x) if motion else .45
+		var tint := FOCUS if key=="mage" else (EDGE if key=="frost" else Color("498eff"))
+		var lens := p-Vector2(0,size*(.405 if key=="mage" else .523))
+		glow(c,lens,Vector2(46,57),Color(tint,.13+.12*phase))
+		if ms<t.muzzle_flash_until:
+			glow(c,lens,Vector2(61,60),Color(tint,.53))
+
+func _walker(c: Node2D, e: Enemy, p: Vector2, ms: int, motion: bool, tint: Color) -> void:
+	var key := e.type_name if textures.has(e.type_name) else "Enemy"
+	var size := float(e.radius)*(4.25 if key.begins_with("Boss") else 3.16)
+	var index := mini(e.path_index+1,e.path.size()-1)
+	var heading: Vector2 = e.path[index]-e.path[maxi(0,index-1)]
+	var row := 0
+	if absf(heading.y)>absf(heading.x):
+		row = 1 if heading.y>0 else 2
+	var step := 0
+	var hover := 0.
+	if motion and ms>=e.frozen_until and ms>=e.rooted_until:
+		var clock := ms * (.007 if ms<e.chilled_until else .014) + float(e.get_instance_id()%31)
+		step = floori(clock)%4
+		if e.flying:
+			hover = 2.2*sin(clock*.31)
+	glow(c,p+Vector2(1,1),Vector2(size,size*.42),Color(.008,.012,.041,.78))
+	if e.flying:
+		p.y -= 10.+hover
+	if ms<e.flash_until:
+		tint *= Color(1.9,1.75,1.65)
+	if ms<e.frozen_until:
+		tint *= Color(.57,1.,1.55)
+	_cell(c,key,step+4*row,p,size,.675,tint,row==0 and heading.x<0)
+	glow(c,p-Vector2(0,size*.247),Vector2(size*.61,size*.29),Color(1,.07,.23,.2*tint.a))
+
+static func _depth(a: Object,b: Object) -> bool:
+	return a.pos.y < b.pos.y
+
+func draw(c: Node2D, state: GameState, shift: Vector2, motion: bool, colors: Callable) -> void:
+	var ms := state.sim_now()
+	var all: Array = []
+	all.append_array(state.towers)
+	all.append_array(state.enemies)
+	all.sort_custom(_depth)
+	if headings.size()>state.towers.size()+8:
+		headings.clear()
+	for item in all:
+		var p: Vector2 = item.pos + shift
+		if item is Tower:
+			_sentry(c,item,p,ms,motion)
+		else:
+			_walker(c,item,p,ms,motion,colors.call(item,ms,ms))

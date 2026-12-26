@@ -174,7 +174,10 @@ func _ready() -> void:
 	_RUN_SETUP.apply_variant_stats(game_state)
 	_RUN_SETUP.place_starting_tower(game_state, run_config)
 	_active_modifier_id = run_config.get("modifier_id", "")
-	_backdrop_texture = load(_MAP_BG_PATHS.get(map_id, ""))
+	if renderer.arcana:
+		renderer.district.install(self,renderer,game_state.path)
+	else:
+		_backdrop_texture = load(_MAP_BG_PATHS.get(map_id, _MAP_BG_PATHS[0]))
 
 	# Wire renderer
 	renderer.game_state = game_state
@@ -1595,6 +1598,9 @@ func _update_hud(now_ms: int) -> void:
 
 func _update_selection_ring() -> void:
 	if _selection_ring == null: return
+	if renderer.arcana:
+		_selection_ring.visible = false
+		return
 	var sel: Tower = game_state.get_tower_by_id(view_state.selected_tower_id) if view_state.selected_tower_id >= 0 else null
 	if sel == null:
 		_selection_ring.visible = false

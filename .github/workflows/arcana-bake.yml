@@ -1,17 +1,16 @@
 name: Arcana 3D
 on:
   workflow_dispatch:
-  push:
-    branches: [codex/arcana-3d]
-    paths: [tools/arcana/foundry.py, .github/workflows/arcana-bake.yml]
 permissions:
-  contents: write
+  contents: read
 jobs:
   bake:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
@@ -27,12 +26,3 @@ jobs:
             ${{ runner.temp }}/masters/*.blend
             assets/arcana/*.png
           retention-days: 30
-      - name: Stage the first renders on the art branch
-        if: github.event_name == 'push' && github.ref == 'refs/heads/codex/arcana-3d'
-        run: |
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add assets/arcana/*.png
-          git commit -m 'Bake directional sentries and animated intruders with Blender Cycles'
-          git push origin HEAD:refs/heads/codex/arcana-3d
-          git rev-parse HEAD HEAD^{tree}
