@@ -90,6 +90,8 @@ func _ready() -> void:
 	_add_stat("Defenders Built",   str(towers),                         Color.WHITE)
 	_add_stat("Intrusions Cleared", str(kills),                         Color.WHITE)
 	_add_stat("%s Earned" % _BRAND.CURRENCY_RUN, str(gold),             Color(1.0, 0.82, 0.2))
+	if stats.has("credits_left"):
+		_add_stat("Unspent Credits", str(stats["credits_left"]), _THEME.GOLD)
 	_add_stat("%s Remaining" % _BRAND.CORE_RESOURCE, str(lives),        Color.WHITE)
 	_add_stat("Perfect Waves",     "%d / %d" % [perfect_waves, waves],  Color(0.2, 0.8, 1.0))
 	if save_failed:

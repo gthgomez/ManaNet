@@ -23,7 +23,8 @@ evidence.mkdir(parents=True, exist_ok=True)
 # Normal map coordinates, in purchase order.
 spots = {
     "spiral": [(360, 240), (520, 245), (380, 370), (655, 250),
-               (245, 365), (590, 445), (140, 230), (665, 400), (350, 325), (830, 245)],
+               (245, 365), (590, 445), (140, 230), (665, 400), (350, 325), (830, 245),
+               (455, 240), (655, 155), (125, 385)],
     "s-curve": [(330, 220), (375, 270), (525, 315), (575, 245),
                 (315, 155), (170, 225), (730, 265)],
     "gauntlet": [(290, 260), (450, 255), (610, 405), (270, 410),
@@ -96,6 +97,10 @@ def play():
         target = len(spots[args.map])
         if args.map == "spiral" and (args.hold or wave < 11):
             target = 7
+        elif args.map == "spiral" and wave < 13:
+            target = 10
+        if "closePanel" in hud():
+            click("closePanel")
         armed = False
         while len(built) < target and balance() >= 150:
             pos = spots[args.map][len(built)]
@@ -110,6 +115,8 @@ def play():
             armed = balance() >= 150
         if armed:
             click("sniper")
+        if "closePanel" in hud():
+            click("closePanel")
         if len(built) == target:
             for pos in built:
                 if pos in maxed:
@@ -128,7 +135,9 @@ def play():
                         break
                 if "MAX" in hud().get("upgrade", {}).get("text", ""):
                     maxed.add(pos)
-                board((850, 130))
+                if "closePanel" in hud():
+                    click("closePanel")
+        print(f"Wave {wave}: {len(built)} built, {len(maxed)} at max base level", flush=True)
         capture(f"{wave:02}-ready")
         click("start")
         wait("!h.start || h.result")

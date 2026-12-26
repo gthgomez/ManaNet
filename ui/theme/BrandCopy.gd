@@ -89,7 +89,8 @@ static func wave_briefing(wave: int) -> String:
 		8: return "More stealth units ahead. Cover the exit with a detector."
 		10: return "Detect the Carrier, then stop the four units it releases."
 		11: return "Reinforce the last bend before the heavier waves."
-		14: return "Peak spawn rate. Spread damage across the group."
+		13: return "Two heavy waves ahead. Spend spare Credits on upgrades."
+		14: return "Fastest spawns yet. Add splash damage at a busy bend."
 		15: return "Healing boss. Focus fire to beat 45 HP of healing per second."
 	return WAVE_SHOP_HELP
 

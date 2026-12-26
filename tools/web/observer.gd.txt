@@ -39,6 +39,7 @@ func _process(delta: float) -> void:
 			show_control(out, "integrity", scene._lives_label)
 			show_control(out, "start", scene._wave_btn)
 			show_control(out, "upgrade", scene._base_upg_btn)
+			show_control(out, "closePanel", scene._close_panel_btn)
 			show_control(out, "confirm", scene._confirm_placement_btn)
 			for i in scene._speed_btns.size():
 				show_control(out, "speed%d" % (i + 1), scene._speed_btns[i])
