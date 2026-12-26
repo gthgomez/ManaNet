@@ -1,0 +1,56 @@
+extends Node
+# Opt-in, one-way accessibility view of the rendered HUD. Never dispatch input.
+var window
+var elapsed := 0.0
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	window = JavaScriptBridge.get_interface("window")
+	set_process(window.location.hash == "#playtest")
+
+func show_control(out: Dictionary, key: String, control: Control) -> void:
+	if not is_instance_valid(control) or not control.is_visible_in_tree():
+		return
+	var pos := control.get_global_transform_with_canvas() * (control.size * 0.5)
+	out[key] = {"x": pos.x, "y": pos.y, "text": control.get("text"),
+		"disabled": control is BaseButton and control.disabled}
+
+func _process(delta: float) -> void:
+	elapsed += delta
+	if elapsed < 0.10:
+		return
+	elapsed = 0
+	var scene = get_tree().current_scene
+	if scene == null or not scene.is_node_ready():
+		return
+	var view := get_viewport().get_visible_rect().size
+	var out := {"scene": str(scene.name), "width": view.x, "height": view.y}
+	match str(scene.name):
+		"Main", "MenuScreen":
+			var menu = scene.get_node_or_null("MenuScreen") if scene.name == &"Main" else scene
+			if menu:
+				show_control(out, "play", menu._play_btn)
+		"MapSelectScreen":
+			for i in scene._play_btns.size():
+				show_control(out, "map%d" % i, scene._play_btns[i])
+		"GameScreen":
+			show_control(out, "wave", scene._wave_label)
+			show_control(out, "credits", scene._gold_label)
+			show_control(out, "integrity", scene._lives_label)
+			show_control(out, "start", scene._wave_btn)
+			show_control(out, "upgrade", scene._base_upg_btn)
+			show_control(out, "confirm", scene._confirm_placement_btn)
+			for i in scene._speed_btns.size():
+				show_control(out, "speed%d" % (i + 1), scene._speed_btns[i])
+			for key in scene._shop_btns:
+				show_control(out, key, scene._shop_btns[key])
+			if scene._wave_shop_modal.visible:
+				for i in scene._wave_shop._card_btns.size():
+					show_control(out, "patch%d" % i, scene._wave_shop._card_btns[i])
+			var rect: Rect2 = scene._world_rect
+			out.board = [rect.position.x, rect.position.y, rect.size.x / 900.0]
+		"EndScreen":
+			show_control(out, "result", scene._title_lbl)
+			show_control(out, "summary", scene._sub_lbl)
+			show_control(out, "menu", scene._menu_btn)
+	window.manaHUD = JSON.stringify(out)

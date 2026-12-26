@@ -11,7 +11,7 @@ var texture: Texture2D = null
 ## the imported texture and pass it here for device builds.
 static func texture_for_plate(source_path: String, packed: Texture2D) -> Texture2D:
 	var image := Image.new()
-	if image.load(source_path) == OK:
+	if OS.has_feature("editor") and image.load(source_path) == OK:
 		return ImageTexture.create_from_image(image)
 	return packed
 
