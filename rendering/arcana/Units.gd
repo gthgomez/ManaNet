@@ -98,6 +98,24 @@ func shot_position(proj: Projectile, at: Vector2) -> Vector2:
 		offset.y -= sin(PI*fraction)*14.
 	return at+offset
 
+func _idle_angle(t: Tower) -> float:
+	return -PI*.125 if t.pos.x < 540. else -PI*.875
+
+# The original ground hit radius is still authoritative for placement.
+# For inspection, also accept the pixels of the visible weapon above its base.
+func hit(t: Tower, point: Vector2) -> bool:
+	if not textures.has(t.ttype):
+		return false
+	var uv := (point-t.pos)/extent_at(t.ttype,t.pos.y)+Vector2(.5,.77)
+	if not Rect2(0,0,1,1).has_point(uv):
+		return false
+	var frame := 0
+	if t.ttype in TURNS:
+		var angle: float = headings.get(t.get_instance_id(),_idle_angle(t))
+		frame = posmod(roundi(angle*8./PI),16)
+	var atlas: Texture2D = textures[t.ttype]
+	return atlas.is_pixel_opaque((frame%4)*256+floori(uv.x*256.),floori(frame/4.)*256+floori(uv.y*256.))
+
 func _sentry(c: Node2D, t: Tower, p: Vector2, ms: int, motion: bool) -> void:
 	var key := t.ttype
 	var size := extent_at(key,t.pos.y)
@@ -107,7 +125,7 @@ func _sentry(c: Node2D, t: Tower, p: Vector2, ms: int, motion: bool) -> void:
 	if key in TURNS:
 		var id := t.get_instance_id()
 		# Correct screen-space angles for the 25-degree orthographic camera.
-		var angle: float = headings.get(id,-PI*.125 if p.x<540 else -PI*.875)
+		var angle: float = headings.get(id,_idle_angle(t))
 		if is_instance_valid(t.last_target_ref):
 			var bearing: Vector2 = t.last_target_ref.pos-t.pos
 			angle = angle_to_body(bearing,size)

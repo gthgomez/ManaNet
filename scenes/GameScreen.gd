@@ -200,6 +200,8 @@ func _ready() -> void:
 	# Wire input
 	input_ctrl.game_state = game_state
 	input_ctrl.view_state = view_state
+	if renderer.arcana:
+		input_ctrl.weapon_hit_test = renderer.units.hit
 
 	_prev_lives = game_state.lives
 	_integrity_max = maxi(1, game_state.lives)

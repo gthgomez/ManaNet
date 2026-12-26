@@ -139,6 +139,11 @@ func _test_game_screen_clicks() -> void:
 	await get_tree().process_frame
 	game._update_hud(Time.get_ticks_msec())
 	await get_tree().process_frame
+	_check(game.renderer.arcana, "the complete Blender roster loads in the real scene")
+	await _click_control(game._close_panel_btn)
+	await _click_at(game._world_to_screen(tower.pos + Vector2(0,-40)))
+	_check(game.view_state.selected_tower_id == tower.id, "the visible weapon selects its tower above the base")
+	await get_tree().process_frame
 	var level_before: int = tower.level
 	await _click_control(game._base_upg_btn)
 	_check(tower.level > level_before, "clicking the upgrade button raises the tower level")

@@ -103,11 +103,11 @@ func draw(c: Node2D, state: GameState, shift: Vector2, motion: bool) -> void:
 		Vector2(1672,347),Vector2(1672,492),Vector2(1644,505),Vector2(1626,480),
 		Vector2(1604,464),Vector2(1580,454)]))
 	# The terrace plants are movable scenery, independent of the road.
-	_cutout(c,Vector2(543,138 if state.map_id==PLAZA else 55)+shift,Vector2(980,218),PackedVector2Array([
-		Vector2(915,216),Vector2(939,207),Vector2(951,190),Vector2(968,188),
-		Vector2(977,166),Vector2(1002,176),Vector2(1021,199),Vector2(1050,210),
-		Vector2(1050,228),Vector2(944,247),Vector2(915,234)]))
 	if state.map_id == PLAZA:
+		_cutout(c,Vector2(543,138)+shift,Vector2(980,218),PackedVector2Array([
+			Vector2(915,216),Vector2(939,207),Vector2(951,190),Vector2(968,188),
+			Vector2(977,166),Vector2(1002,176),Vector2(1021,199),Vector2(1050,210),
+			Vector2(1050,228),Vector2(944,247),Vector2(915,234)]))
 		_cutout(c,Vector2(34,271)+shift,Vector2(188,425),PackedVector2Array([
 			Vector2(124,409),Vector2(149,394),Vector2(155,379),Vector2(184,389),
 			Vector2(213,374),Vector2(222,400),Vector2(249,412),Vector2(249,435),Vector2(174,458),Vector2(132,437)]))
