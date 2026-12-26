@@ -1,0 +1,166 @@
+"""Run the shipped game with browser clicks. No simulation or save APIs."""
+import argparse
+import json
+import re
+import threading
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+root = Path(__file__).resolve().parents[2]
+parser = argparse.ArgumentParser()
+parser.add_argument("--url", help="Use an existing web export instead of localhost")
+parser.add_argument("--headed", action="store_true")
+parser.add_argument("--manual", action="store_true", help="Play yourself in Chromium")
+parser.add_argument("--speed", type=int, default=3, choices=[1, 2, 3])
+parser.add_argument("--map", choices=["spiral", "gauntlet", "s-curve"], default="spiral")
+args = parser.parse_args()
+evidence = root / "build" / "evidence"
+evidence.mkdir(parents=True, exist_ok=True)
+
+# Normal map coordinates, in purchase order.
+spots = {
+    "spiral": [(360, 240), (520, 245), (380, 370), (655, 250),
+               (245, 365), (590, 445), (140, 230)],
+    "s-curve": [(330, 220), (375, 270), (525, 315), (575, 245),
+                (315, 155), (170, 225), (730, 265)],
+    "gauntlet": [(290, 260), (450, 255), (610, 405), (270, 410),
+                 (480, 385), (130, 290), (640, 260)],
+}
+
+
+def hud():
+    return page.evaluate("JSON.parse(window.manaHUD || '{}')")
+
+
+def wait(condition, seconds=20):
+    page.wait_for_function("() => { const h=JSON.parse(window.manaHUD||'{}'); return " +
+                           condition + " }", timeout=seconds * 1000)
+    page.wait_for_timeout(300)
+
+
+def point(x, y):
+    h = hud()
+    box = page.locator("#canvas").bounding_box()
+    page.mouse.click(box["x"] + x * box["width"] / h["width"],
+                     box["y"] + y * box["height"] / h["height"], delay=70)
+    page.wait_for_timeout(550)
+
+
+def click(key):
+    c = hud()[key]
+    if c["disabled"]:
+        raise RuntimeError(f"Disabled button: {key}")
+    point(c["x"], c["y"])
+
+
+def board(pos):
+    x, y, scale = hud()["board"]
+    point(x + pos[0] * scale, y + pos[1] * scale)
+
+
+def capture(name):
+    print(name, json.dumps({k: c["text"] for k, c in hud().items()
+                           if k in ("wave", "integrity", "credits", "result", "summary")}),
+          flush=True)
+    page.screenshot(path=evidence / f"{name}.png", timeout=60000)
+
+
+def balance():
+    return int(re.sub(r"\D", "", hud()["credits"]["text"]))
+
+
+def play():
+    wait("h.play", 90)
+    capture("menu")
+    click("play")
+    wait("h.map2")
+    capture("maps")
+    click("map" + str(["spiral", "gauntlet", "s-curve"].index(args.map)))
+    wait("h.start && h.sniper", 45)
+    click(f"speed{args.speed}")
+    built = []
+    maxed = set()
+    for wave in range(1, 16):
+        wait("h.start && !h.patch0")
+        if int(re.search(r"\d+", hud()["wave"]["text"])[0]) != wave:
+            raise RuntimeError("Unexpected wave")
+        armed = False
+        while len(built) < len(spots[args.map]) and balance() >= 150:
+            pos = spots[args.map][len(built)]
+            before = balance()
+            if not armed:
+                click("sniper")
+            board(pos)
+            if "confirm" in hud():
+                click("confirm")
+            wait(f"h.credits && Number(h.credits.text.replace(/[^0-9]/g,'')) < {before}", 5)
+            built.append(pos)
+            armed = balance() >= 150
+        if armed:
+            click("sniper")
+        if len(built) == len(spots[args.map]):
+            for pos in built:
+                if pos in maxed:
+                    continue
+                if balance() < 45:
+                    break
+                board(pos)
+                if "upgrade" not in hud():
+                    continue
+                for _ in range(4):
+                    if hud()["upgrade"]["disabled"]:
+                        break
+                    before = balance()
+                    click("upgrade")
+                    if balance() >= before:
+                        break
+                if "MAX" in hud().get("upgrade", {}).get("text", ""):
+                    maxed.add(pos)
+                board((850, 130))
+        capture(f"{wave:02}-ready")
+        click("start")
+        wait("!h.start || h.result")
+        capture(f"{wave:02}-combat")
+        wait("h.patch0 || h.result", 240)
+        if "result" in hud():
+            capture("result")
+            if wave != 15 or "VICTORY" not in hud()["result"]["text"].upper():
+                raise RuntimeError(f"Defeat on wave {wave}")
+            click("menu")
+            wait("h.play")
+            capture("returned")
+            return
+        capture(f"{wave:02}-patch")
+        click("patch0")
+    raise RuntimeError("Missing results screen")
+
+
+server = None
+if not args.url:
+    handler = partial(SimpleHTTPRequestHandler, directory=str(root / "build/web"))
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    args.url = f"http://127.0.0.1:{server.server_port}/"
+
+with sync_playwright() as pw:
+    browser = pw.chromium.launch(headless=not (args.headed or args.manual),
+                                 args=["--enable-unsafe-swiftshader", "--use-angle=swiftshader"])
+    page = browser.new_page(viewport={"width": 720, "height": 480})
+    page.on("pageerror", lambda e: print("Browser error", e, flush=True))
+    page.on("console", lambda m: print(m.text, flush=True) if m.type == "error" else None)
+    try:
+        page.goto(args.url.split("#")[0] + ("" if args.manual else "#playtest"))
+        if args.manual:
+            input("Play in the browser. Press Enter here to close.")
+        else:
+            play()
+    except Exception:
+        print(hud())
+        page.screenshot(path=evidence / "failure.png")
+        raise
+    finally:
+        browser.close()
+        if server:
+            server.shutdown()
