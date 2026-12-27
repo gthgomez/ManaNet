@@ -28,6 +28,9 @@ var flash_until: int
 var rooted_until: int = 0
 var transmute_until: int = 0
 var disrupt_until: int = 0
+var plates := 0
+var phase_until := 0
+var pulses := 0
 var summoned := false
 var pulse_due := 0
 var cue_start := 0
@@ -145,6 +148,9 @@ func move(now_ms: int, sim_dt_ms: float) -> bool:
 	return path_index >= path.size() - 1
 
 func take_damage(dmg: int) -> bool:
+	if plates > 0 and dmg > 0:
+		plates -= 1
+		armor = 0.05 * plates
 	var rem: int = dmg
 	if ward_hp > 0:
 		var absorbed := mini(rem, ward_hp)
