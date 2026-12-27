@@ -40,6 +40,8 @@ func _process(delta: float) -> void:
 				show_control(out, "play", menu._play_btn)
 				show_control(out, "deck", menu._base_btn)
 				show_control(out, "archive", menu._archive)
+				show_control(out, "record", menu._record)
+				show_control(out, "bank", menu._rp_pill_label)
 				if is_instance_valid(menu._library):
 					show_control(out, "intel", menu._summary)
 					show_control(out, "back", menu._close)
@@ -111,6 +113,7 @@ func _process(delta: float) -> void:
 			show_control(out, "next", scene._next_btn)
 			show_control(out, "endless", scene._endless_btn)
 			show_control(out, "result", scene._title_lbl)
+			show_control(out, "reward", scene._reward_lbl)
 			show_control(out, "summary", scene._sub_lbl)
 			show_control(out, "menu", scene._menu_btn)
 	window.manaHUD = JSON.stringify(out)
