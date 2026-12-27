@@ -184,3 +184,33 @@ jobs:
           name: godot-logs
           path: "*.log"
           if-no-files-found: ignore
+
+  campaign-verification:
+    if: github.head_ref == 'codex/mananet-p0-foundations'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: chickensoft-games/setup-godot@c233594225991af5aec714e52457cc76d6df8fa2
+        with:
+          version: '4.6.2'
+          use-dotnet: false
+          include-templates: false
+      - name: Verify game and capture P0 balance evidence
+        run: |
+          set -eo pipefail
+          mkdir -p build/p0
+          export MANANET_PROFILE_PATH="$(mktemp -d)/profile.json"
+          godot --headless --import
+          python3 tools/verify_game.py --all | tee build/p0/verify.log
+          for script in economy_probe strategy_benchmark; do
+            MANANET_PROFILE_PATH="$(mktemp -d)/profile.json" godot --headless -s "tests/simulation/$script.gd" | tee "build/p0/$script.log"
+          done
+          MANANET_PROFILE_PATH="$(mktemp -d)/profile.json" QA_SIZES="568x320 900x600 1280x720" xvfb-run -a bash tools/qa/capture_matrix.sh build/p0/captures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p0-evidence
+          path: build/p0/
