@@ -817,7 +817,7 @@ func _refresh_pause(now_ms: int) -> void:
 	var sector: String = _MAPS.MAPS[game_state.map_id]["name"]
 	_pause_sector.text = sector.to_upper()
 	_pause_status_lbl.text = "Wave %d/%d   ·   %s   ·   %s" % [
-		game_state.wave, _MAPS.MAX_WAVE, _BRAND.integrity_percent(game_state.lives, _integrity_max),
+		game_state.wave, game_state.goal, _BRAND.integrity_percent(game_state.lives, _integrity_max),
 		_BRAND.credits_hud(game_state.gold)]
 	_restart_btn.text = ("Restart?  %ds" % seconds) if view_state.confirm_restart else "Restart Run"
 	_quit_btn.text = ("Quit?  %ds" % seconds) if view_state.confirm_quit else "Quit to Menu"
@@ -1336,6 +1336,7 @@ func _refresh_hud_rects() -> void:
 
 var _world_frozen := false
 var _preview_wave := -1
+var _preview_hint := ""
 var _preview_icon := TextureRect.new()
 var _path_signature := []
 var _base_projection: Tower
@@ -1406,35 +1407,29 @@ func _ui_icon(name: String) -> Texture2D:
 		_ui_icon_cache[name] = load(_UI_ICON_PATHS[name])
 	return _ui_icon_cache[name]
 
-# Only the first boss spawn is guaranteed. Never roll a second enemy
-# to illustrate the random groups.
 func _show_incoming(wave: int) -> void:
-	var key := "ArmoredTank"
-	var hint := "Armor possible · Try Kernel Pierce"
-	match wave:
-		5:
-			key = "BossShieldBrute"
-			hint = "Hit shield · Use rapid fire"
-		10:
-			key = "BossSwarmCarrier"
-			hint = "Swarm on death · Add splash"
-		15:
-			key = "BossRegenerator"
-			hint = "Self-healing · Use EMP Surge"
-		_:
-			if wave >= 3:
-				key = "FastScout"
-				hint = "Stealth possible · Use Laser Focus"
-	_instruction_label.text = hint
+	var id: String = GameState.Director.FEATURE[wave - 1]
+	var entry: Array = GameState.Director.ROSTER[id]
 	if _preview_wave != wave:
 		_preview_wave = wave
+		var count := 0
+		var lines := PackedStringArray()
+		for group in game_state.schedule():
+			var name: String = GameState.Director.ROSTER[group.id][0]
+			lines.append("%d × %s" % [group.count, name])
+			if group.id == id:
+				count += group.count
 		_preview_icon.texture = null
+		var key: String = entry[3]
 		if renderer.arcana and renderer.units.textures.has(key):
 			var icon := AtlasTexture.new()
 			icon.atlas = renderer.units.textures[key]
 			var side := 384 if key.begins_with("Boss") else 256
 			icon.region = Rect2(0, 0, side, side)
 			_preview_icon.texture = icon
+		_wave_btn.tooltip_text = " → ".join(lines)
+		_preview_hint = "%d × %s · %s" % [count, entry[0], entry[1]]
+	_instruction_label.text = _preview_hint
 	_preview_icon.visible = _preview_icon.texture != null
 
 func _update_hud(now_ms: int) -> void:
@@ -1454,11 +1449,11 @@ func _update_hud(now_ms: int) -> void:
 	if in_wave:
 		var divider := "\n" if _hud_bounds.size.x < 640 else "  ·  "
 		_wave_label.text = "Wave %d/%d%s%d/%d" % [
-			game_state.wave, _MAPS.MAX_WAVE, divider, resolved, total]
+			game_state.wave, game_state.goal, divider, resolved, total]
 	else:
-		_wave_label.text = "Wave %d / %d" % [game_state.wave, _MAPS.MAX_WAVE]
+		_wave_label.text = "Wave %d / %d" % [game_state.wave, game_state.goal]
 	_wave_btn.icon = null
-	_wave_btn.text = "Start Boss Wave" if game_state.wave % 5 == 0 else _BRAND.START_WAVE
+	_wave_btn.text = "Start Boss Wave" if game_state._is_boss_wave() else _BRAND.START_WAVE
 
 	if _wave_progress_bar != null:
 		_wave_progress_bar.visible = in_wave
@@ -2260,6 +2255,7 @@ func _on_promotion_cancel_pressed() -> void:
 				  Time.get_ticks_msec())
 
 func _restart_current_run() -> void:
+	_preview_wave = -1
 	var map_id: int = game_state.map_id
 	var map_data: Dictionary = _MAPS.MAPS[map_id]
 	var run_config: Dictionary = Progression.get_run_config()
@@ -2347,6 +2343,7 @@ func _on_run_ended() -> void:
 	Progression.pending_end_stats = {
 		"rp_earned":               rp,
 		"waves":                   game_state.stat_waves_survived,
+		"goal":                    game_state.goal,
 		"perfect_waves":           game_state.stat_perfect_waves,
 		"lives":                   game_state.lives,
 		"won":                     game_state.game_state == "won",
