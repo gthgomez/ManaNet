@@ -171,7 +171,9 @@ func _sentry(c: Node2D, t: Tower, p: Vector2, ms: int, motion: bool) -> void:
 			glow(c,lens,Vector2(61,60),Color(tint,.53))
 
 func _walker(c: Node2D, e: Enemy, p: Vector2, ms: int, motion: bool, tint: Color) -> void:
-	var key := e.type_name if textures.has(e.type_name) else "Enemy"
+	var key := e.type_name
+	if not textures.has(key):
+		key = GameState.Director.ROSTER.get(key, ["", "", 0, "Enemy"])[3]
 	var size := float(e.radius)*(4.25 if key.begins_with("Boss") else 3.45)
 	var index := mini(e.path_index+1,e.path.size()-1)
 	var heading: Vector2 = e.path[index]-e.path[maxi(0,index-1)]
@@ -193,6 +195,17 @@ func _walker(c: Node2D, e: Enemy, p: Vector2, ms: int, motion: bool, tint: Color
 	if ms<e.frozen_until:
 		tint *= Color(.57,1.,1.55)
 	_cell(c,key,step+4*row,p,size,.675,tint,row==0 and heading.x<0)
+	var center := p - Vector2(0, size * .26)
+	if e.ward_hp > 0:
+		c.draw_arc(center, size * .4, 0, TAU, 6, EDGE, 2., true)
+	if ms >= e.disrupt_until:
+		if e.type_name == "Splitter":
+			for i in [-1, 0, 1]:
+				c.draw_circle(center + Vector2(5 * i, -15), 2., FOCUS)
+		if e.pulse_due > ms and ms >= e.cue_start:
+			c.draw_arc(center, 17., -PI/2., TAU - PI/2., 16, FOCUS, 2., true)
+		if e.link_target != null and ms < e.link_until:
+			c.draw_line(center, center + e.link_target.pos - e.pos, EDGE, 2., true)
 	glow(c,p-Vector2(0,size*.247),Vector2(size*.61,size*.29),Color(1,.07,.23,.2*tint.a))
 
 static func _depth(a: Object,b: Object) -> bool:
