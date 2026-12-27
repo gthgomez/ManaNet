@@ -20,11 +20,13 @@ var _reward_lbl: Label = null
 
 var _next_btn: Button
 
-func _next_chapter() -> void:
+var _endless_btn: Button
+
+func _next_chapter(destination := "next") -> void:
 	var saved := Progression.checkpoint()
 	if saved.is_empty() or saved.id != Progression.pending_end_stats.get("run_id"):
 		return
-	Progression.pending_resume = "next"
+	Progression.pending_resume = destination
 	Progression.pending_map_id = int(saved.map)
 	_fade_to("res://scenes/GameScreen.tscn")
 
@@ -57,8 +59,14 @@ func _ready() -> void:
 	var banked_rp: int = profile.get("banked_rp", 0)
 	var save_failed: bool = bool(stats.get("save_failed", false)) or Progression.has_pending_run()
 
-	if won and goal < GameState.Director.CHAPTERS.back() and stats.has("run_id"):
+	if won and stats.has("run_id"):
 		deck_btn.hide()
+		_endless_btn = UI.button("Endless", _next_chapter.bind("endless"), "nav", 14)
+		_endless_btn.tooltip_text = "Keep your defense. Earn 6 Shards per five waves."
+		_endless_btn.disabled = save_failed
+		$Panel/VBox/BtnRow.add_child(_endless_btn)
+		_apply_layout()
+	if won and goal < GameState.Director.CHAPTERS.back() and stats.has("run_id"):
 		var following: int = GameState.Director.CHAPTERS[GameState.Director.CHAPTERS.find(goal) + 1]
 		_next_btn = UI.button("Continue · %d" % following, _next_chapter, "gold", 13)
 		_next_btn.disabled = save_failed
@@ -76,6 +84,8 @@ func _ready() -> void:
 		_sub_lbl.text = _BRAND.SAVE_FAILED_BODY
 		_sub_lbl.add_theme_color_override("font_color", UI.SUN)
 		_add_retry_save_button()
+	elif stats.get("endless", false):
+		_sub_lbl.text = "%s   ·   Endless   ·   %d cleared" % [map_name, waves]
 	elif won:
 		_sub_lbl.text = "%s   ·   All %d waves cleared" % [map_name, goal]
 	else:
@@ -173,7 +183,7 @@ func _apply_layout() -> void:
 	if _reward_lbl:
 		_reward_lbl.add_theme_font_size_override("font_size", 14 if compact else 17)
 
-	var actions := $Panel/VBox/BtnRow.get_children()
+	var actions := $Panel/VBox/BtnRow.get_children().filter(func(item): return item.visible)
 	$Panel/VBox/BtnRow.columns = 1 if narrow else actions.size()
 	for action in actions:
 		action.custom_minimum_size = Vector2(0, 48)
@@ -234,6 +244,8 @@ func _on_retry_save() -> void:
 	_sub_lbl.add_theme_color_override("font_color", UI.MINT)
 	Progression.pending_end_stats["save_failed"] = false
 	Progression.pending_end_stats["persisted"] = true
+	if _endless_btn:
+		_endless_btn.disabled = false
 	if _next_btn:
 		_next_btn.disabled = false
 	if retry_save is Button:
