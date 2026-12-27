@@ -1316,7 +1316,10 @@ func _advance_combat(now_ms: int, sim_dt_ms: float) -> void:
 			var dot: int = int(floor(enemy.burn_accum))
 			if dot > 0:
 				enemy.burn_accum -= float(dot)
-				enemy.health -= dot
+				if enemy.type_name == "BossSingularity":
+					enemy.take_damage(dot)
+				else:
+					enemy.health -= dot
 				# A killing burn tick is still a mage kill, not an unattributed
 				# death picked up by whichever tower's attack ran later.
 				if enemy.health <= 0 and not enemy.death_processed:
