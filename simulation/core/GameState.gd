@@ -885,7 +885,7 @@ func spawn_enemy(now_ms: int) -> void:
 	var wave_hp_mult: float    = _current_enemy_hp_multiplier()
 	var wave_speed_mult: float = _current_enemy_speed_multiplier()
 	enemy.health     = maxi(1, int(round(float(enemy.health) * wave_hp_mult * _enemy_hp_mult)))
-	if spawned_boss:
+	if spawned_boss and wave <= 15:
 		enemy.health = int(round(enemy.health * (1.0 + 0.5 * _late_wave_pressure())))
 	enemy.max_health = enemy.health
 	enemy.speed      = enemy.speed * wave_speed_mult * _enemy_speed_mult * _ws_next_spawn_speed_mult
