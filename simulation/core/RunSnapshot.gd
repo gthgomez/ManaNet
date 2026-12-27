@@ -7,7 +7,7 @@ const VERSION := 1
 const FIELDS := [
 	"wave", "wave_enemy_total", "spawn_interval_ms", "enemies_spawned", "wave_summons",
 	"wave_shop_pending", "wave_ready", "_wave_shop_offers", "game_state", "tower_id_counter",
-	"goal", "continued", "starting_capacity", "gold", "lives", "_sim_ms", "speed_multiplier",
+	"goal", "endless", "entry_goal", "continued", "starting_capacity", "gold", "lives", "_sim_ms", "speed_multiplier",
 	"_ws_damage_boost", "_ws_cost_discount", "_ws_next_spawn_speed_mult", "_ws_kill_reward_bonus",
 	"_ws_armor_ignore", "_ws_spawn_interval_mult", "_ws_frost_vanguard_remaining", "_ws_expose_active",
 	"_perm_cd_mult", "_perm_range_mult", "_perm_kill_bonus", "_variant_deltas",
@@ -39,11 +39,13 @@ static func encode(gs: GameState) -> Dictionary:
 		towers.append(data)
 	var payload := Marshalls.variant_to_base64([config, gs.map_id, state, towers, gs.rng.state,
 		gs._offer_rng.state, gs._fx_rng.state], false)
-	return {"version": VERSION, "id": gs.run_id, "wave": gs.wave, "map": gs.map_id, "mode": gs.mode,
+	return {"version": VERSION, "rules": GameState.Director.RULES, "seed": str(gs.run_seed), "endless": gs.endless, "id": gs.run_id, "wave": gs.wave, "map": gs.map_id, "mode": gs.mode,
 		"checkpoint": "%s/%d/%s" % [gs.run_id, gs.wave, "pick" if gs.wave_shop_pending else gs.game_state],
 		"payload": payload, "checksum": payload.sha256_text()}
 
 static func decode(record: Dictionary) -> GameState:
+	if record.get("rules", 1) != GameState.Director.RULES:
+		return null
 	if record.get("version") != VERSION or not record.get("payload") is String:
 		return null
 	var payload: String = record.payload
@@ -65,14 +67,16 @@ static func decode(record: Dictionary) -> GameState:
 	var state: Dictionary = data[2]
 	var gs := GameState.new(Maps.MAPS[map_id].path, config, map_id)
 	for key in FIELDS:
-		if key == "encounters" and not state.has(key):
+		if key in ["encounters", "endless", "entry_goal"] and not state.has(key):
 			continue
 		if not state.has(key) or typeof(state[key]) != typeof(gs.get(key)):
 			return null
 		gs.set(key, state[key])
-	if gs.wave != record.get("wave") or gs.wave < 1 or gs.wave > gs.goal or gs.lives < 1 or gs.gold < 0:
+	if gs.wave != record.get("wave") or gs.wave < 1 or (not gs.endless and gs.wave > gs.goal) or gs.lives < 1 or gs.gold < 0:
 		return null
 	if not GameState.Director.CHAPTERS.has(gs.goal) or gs.speed_multiplier not in gs.SUPPORTED_SPEEDS:
+		return null
+	if gs.endless and (gs.entry_goal != gs.goal or gs.wave <= gs.entry_goal or gs.game_state == "won"):
 		return null
 	if gs.game_state == "won":
 		if gs.wave != gs.goal or gs.stat_waves_survived != gs.goal:
