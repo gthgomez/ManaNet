@@ -302,13 +302,18 @@ def measure_pause():
         print(label, "rAF ms p50/p95", intervals[len(intervals)//2],
               intervals[int(.95*len(intervals))], flush=True)
         (evidence / (label + ".json")).write_text(json.dumps(frames))
-    page.set_viewport_size({"width": 900, "height": 600})
-    wait("h.resume && h.width === 900")
+    before = hud()["mode"]["text"]
+    click("mode")
+    wait(f"h.mode.text !== {json.dumps(before)}")
+    click("mode")
+    wait(f"h.mode.text === {json.dumps(before)}")
+    page.set_viewport_size({"width": 1280, "height": 720})
+    wait("h.resume && h.width / h.height > 1.7")
     capture("paused-resized")
     click("resume")
     wait("!h.resume")
     page.set_viewport_size({"width": 720, "height": 480})
-    wait("h.width === 720")
+    wait("h.width / h.height < 1.6")
 
 
 def play():
