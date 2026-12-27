@@ -6,7 +6,12 @@ var elapsed := 0.0
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	window = JavaScriptBridge.get_interface("window")
+	# Keep the launch surface until the lobby actually has a rendered frame.
+	RenderingServer.frame_post_draw.connect(_first_frame, CONNECT_ONE_SHOT)
 	set_process(window.location.hash == "#playtest")
+
+func _first_frame() -> void:
+	window.manaFirstFrame = true
 
 func show_control(out: Dictionary, key: String, control: Control) -> void:
 	if not is_instance_valid(control) or not control.is_visible_in_tree():
