@@ -59,6 +59,13 @@ func _process(delta: float) -> void:
 				show_control(out, key, scene._buttons[key])
 		"GameScreen":
 			show_control(out, "wave", scene._wave_label)
+			show_control(out, "preview", scene._instruction_label)
+			out.battlefield = [scene.renderer.battlefield_frames, scene.renderer.battlefield_draws]
+			out.sim_ms = scene.game_state.sim_now()
+			out.frames_drawn = Engine.get_frames_drawn()
+			out.draw_calls = Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
+			for i in scene._path_upg_btns.size():
+				show_control(out, "path%d" % i, scene._path_upg_btns[i])
 			show_control(out, "credits", scene._gold_label)
 			show_control(out, "integrity", scene._lives_label)
 			show_control(out, "start", scene._wave_btn)
