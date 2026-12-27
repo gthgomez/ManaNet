@@ -57,6 +57,7 @@ func _init() -> void:
 	_test_early_sell_refunds_paid_not_list_price()
 	_test_restart_does_not_bank_progress()
 	_test_sell_disabled_is_enforced_authoritatively()
+	_test_summoned_units_scale_with_run_hp_multiplier()
 	print("--- RESULTS ---")
 	print("PASS: %d" % _pass_count)
 	print("FAIL: %d" % _fail_count)
@@ -1152,3 +1153,71 @@ func _test_endless() -> void:
 	print("ENDLESS SOAK wave=%d sim_ms=%d steps=%d elapsed_us=%d mean_us=%d max_us=%d memory_delta=%d peak_live=%d max_children=%d leaks=%d" % [gs.wave,gs.sim_now(),steps,elapsed,elapsed/maxi(steps,1),max_tick,OS.get_static_memory_usage()-memory,gs.peak_live,max_children,5000-gs.lives])
 	_check(gs.wave == 86 and gs.peak_live <= D.LIMIT and max_children <= D.SUMMON_LIMIT,"25 generated combat waves including five bosses")
 	gs.dispose()
+
+# --- Hardened HP multiplier on summoned units -------------------------------
+
+func _test_summoned_units_scale_with_run_hp_multiplier() -> void:
+	# mod_hardened sets hp_mult_enemies to 1.40. Every unit summoned during
+	# combat must apply the run multiplier together with the wave HP curve
+	# exactly once, and start with health == max_health.
+	var prog := ProgressionScript.new()
+	var cfg := prog.get_run_config()
+	prog._apply_modifier_to_config("mod_hardened", cfg)
+	prog.free()
+	var run_mult: float = float(cfg["hp_mult_enemies"])
+	_check(is_equal_approx(run_mult, 1.40), "Hardened configures 1.40x enemy HP")
+	cfg = {"hp_mult_enemies": run_mult, "rng_seed": 4242}
+
+	var state := GameStateScript.new(_MAPS.MAPS[0]["path"], cfg, 0)
+	state.wave = 10
+	var wave_mult: float = state._current_enemy_hp_multiplier()
+	var minion_base: int = EnemyScript.SwarmMinion.new(state.path).health
+	var escort_base: int = GameState.Director.create("Restorer", state.path).health
+	var expected_minion_hp: int = maxi(1, roundi(float(minion_base) * wave_mult * run_mult))
+	var expected_escort_hp: int = maxi(1, roundi(float(escort_base) * wave_mult * run_mult))
+	_check(expected_minion_hp != maxi(1, roundi(float(minion_base) * wave_mult)),
+		"Hardened run multiplier changes summoned minion HP (expect %d)" % expected_minion_hp)
+
+	# Brood pods (BroodEngine / BossBrood) and BossSingularity finale use _summon_pod.
+	var pods: Array = []
+	state._summon_pod(GameState.Director.create("BossBrood", state.path), 4, pods)
+	_check(pods.size() == 4, "brood pod pulse spawns four minions")
+	for child in pods:
+		_check(child.health == expected_minion_hp and child.max_health == expected_minion_hp,
+			"brood pod minion scales by run HP multiplier once (%d/%d, want %d)"
+				% [child.health, child.max_health, expected_minion_hp])
+
+	# BossArchon reinforcements (Restorer and WardWeaver, both 110 base HP).
+	var archon := GameState.Director.create("BossArchon", state.path)
+	var escorts: Array = []
+	state._chapter_ability(archon, 0, escorts)
+	state._chapter_ability(archon, 1600, escorts)
+	_check(escorts.size() == 2, "Archon pulse spawns two escorts")
+	for escort in escorts:
+		_check(escort.health == expected_escort_hp and escort.max_health == expected_escort_hp,
+			"Archon escort scales by run HP multiplier once (%d/%d, want %d)"
+				% [escort.health, escort.max_health, expected_escort_hp])
+
+	# Other summon paths must satisfy the same contract.
+	state._release_fragments(GameState.Director.create("Splitter", state.path), 3)
+	var after_fragments: int = state.enemies.size()
+	for fragment in state.enemies.slice(0, after_fragments):
+		_check(fragment.health == expected_minion_hp and fragment.max_health == expected_minion_hp,
+			"Splitter/Volatile fragment scales by run HP multiplier once (%d/%d)"
+				% [fragment.health, fragment.max_health])
+
+	var carrier := EnemyScript.BossSwarmCarrier.new(state.path)
+	carrier.health = 0
+	state.enemies.append(carrier)
+	state.wave_ready = false
+	state.enemies_spawned = state.get_wave_spawn_total()
+	state.next_spawn_ms = 999999999
+	state.update_simulation(1000)
+	state.update_simulation(1016)
+	var carrier_minions: Array = state.enemies.slice(after_fragments)
+	_check(carrier_minions.size() == 4, "Carrier death spawns four minions")
+	for minion in carrier_minions:
+		_check(minion.health == expected_minion_hp and minion.max_health == expected_minion_hp,
+			"BossSwarmCarrier minion scales by run HP multiplier once (%d/%d)"
+				% [minion.health, minion.max_health])
+	state.dispose()
