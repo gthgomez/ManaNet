@@ -664,14 +664,25 @@ func get_wave_shop_offers() -> Array:
 ## pool; otherwise the standard pool filtered by active modifiers. Healing is
 ## excluded under Sudden Death from BOTH pools (see C2).
 func _draw_wave_shop_offers() -> Array:
-	var is_milestone: bool = _is_boss_wave()
-	if is_milestone:
-		var pool: Array = _WAVE_CARDS_DATA.milestone_pool(_active_modifier_ids)
-		_shuffle_with(pool, _offer_rng)
-		return pool.slice(0, mini(WAVE_SHOP_OFFER_COUNT, pool.size()))
-	var filtered: Array = _WAVE_CARDS_DATA.filtered_pool(_active_modifier_ids)
-	_shuffle_with(filtered, _offer_rng)
-	return filtered.slice(0, mini(WAVE_SHOP_OFFER_COUNT, filtered.size()))
+	var ordinary: Array = _WAVE_CARDS_DATA.filtered_pool(_active_modifier_ids)
+	var pool: Array = _WAVE_CARDS_DATA.milestone_pool(_active_modifier_ids) if _is_boss_wave() else ordinary
+	var capped := {
+		"life_recover": lives >= starting_capacity + 2,
+		"emergency_protocol": lives > starting_capacity,
+		"adrenaline": _perm_cd_mult <= .66,
+		"targeting_matrix": _perm_range_mult >= 1.28,
+		"bounty_contract": _perm_kill_bonus >= 8
+	}
+	pool = pool.filter(func(card): return not capped.get(card.id, false))
+	_shuffle_with(pool, _offer_rng)
+	if pool.size() < WAVE_SHOP_OFFER_COUNT:
+		_shuffle_with(ordinary, _offer_rng)
+		for card in ordinary:
+			if not capped.get(card.id, false):
+				pool.append(card)
+			if pool.size() >= WAVE_SHOP_OFFER_COUNT:
+				break
+	return pool.slice(0, WAVE_SHOP_OFFER_COUNT)
 
 func _shuffle_with(pool: Array, stream: RandomNumberGenerator) -> void:
 	for i in range(pool.size() - 1, 0, -1):
@@ -1110,7 +1121,7 @@ func apply_hit(tower: Tower, target: Enemy, damage: int, now_ms: int) -> void:
 
 	if target.type_name == "PrismGuardian":
 		if target.resist_type == tower.ttype and now_ms < target.resist_until and now_ms >= target.disrupt_until:
-			damage = maxi(1, roundi(damage * .77))
+			damage = maxi(1, roundi(damage * .57))
 		target.resist_type = tower.ttype
 		target.resist_until = now_ms + 1000
 	if target.type_name == "BossSingularity" and target.stage == 3:
