@@ -96,6 +96,31 @@ func _run() -> void:
 		if bool(vp[3]):
 			await _check_settings_and_deck(vp[0], int(vp[1]), int(vp[2]))
 	await _check_map_rotation()
+	await _check_patch_rotation()
+
+func _check_patch_rotation() -> void:
+	await _set_viewport(900, 600)
+	var game := await _mount("res://scenes/GameScreen.tscn")
+	game.game_state.wave = 10
+	game.game_state.wave_shop_pending = true
+	game.game_state.wave_ready = false
+	game._show_wave_shop(Time.get_ticks_msec())
+	await get_tree().process_frame
+	var shop = game._wave_shop
+	var choice: Button = shop._card_btns.back()
+	choice.grab_focus()
+	for dims in [Vector2i(320,568), Vector2i(568,320), Vector2i(1280,720), Vector2i(390,844)]:
+		await _set_viewport(dims.x, dims.y)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var area := game.get_viewport_rect().grow(1)
+		_check(shop._card_btns.back() == choice and choice.has_focus(),
+			"%s: rotation preserves the same focused Patch" % str(dims))
+		_check(area.encloses(shop.modal.get_global_rect()) and area.encloses(shop._skip_btn.get_global_rect()),
+			"%s: boss Patch choices and Skip fit the viewport" % str(dims))
+		_check(shop.scroll.get_global_rect().grow(2).encloses(choice.get_global_rect()),
+			"%s: focused Patch remains visible after rotation" % str(dims))
+	await _unmount(game)
 
 # Keep the same instance alive through rotations. Fresh mounts alone miss
 # stale scroll ranges and the previous layout's minimum card height.

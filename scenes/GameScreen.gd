@@ -129,6 +129,7 @@ var _wave_shop_modal: PanelContainer = null
 var _wave_shop = null   # WaveShopModalController
 var _restart_confirm_start_ms: int = 0
 var _sell_confirm_start_ms: int = 0
+var _sell_confirm_tower_id: int = -1
 var _quit_confirm_start_ms: int = 0
 var _quit_leave_unsaved: bool = false
 var _run_recorded: bool = false
@@ -167,6 +168,7 @@ const _Z_OVERLAY: int = 120
 # Previous lives count to detect leaks for screen shake
 var _prev_lives: int = 10
 var _prev_wave: int = 0
+var _wave_banner := preload("res://ui/widgets/WaveBanner.gd").new()
 var _prev_kills: int = 0
 var _prev_wave_shop_pending: bool = false
 
@@ -209,7 +211,7 @@ func _ready() -> void:
 
 	_prev_lives = game_state.lives
 	_integrity_max = maxi(1, game_state.lives)
-	_prev_wave = game_state.wave
+	_prev_wave = 0
 	_prev_kills = game_state.stat_enemies_killed
 	_prev_wave_shop_pending = game_state.wave_shop_pending
 
@@ -291,7 +293,7 @@ func _build_hud() -> void:
 	integrity_icon.custom_minimum_size = Vector2(20,20)
 	integrity_header.add_child(integrity_icon)
 	_lives_label = Label.new()
-	_lives_label.text = _BRAND.integrity_percent(10, 10)
+	_lives_label.text = _BRAND.integrity_percent(game_state.lives, _integrity_max)
 	_THEME.apply_label(_lives_label, "body")
 	integrity_header.add_child(_lives_label)
 	integrity_col.add_child(integrity_header)
@@ -306,7 +308,7 @@ func _build_hud() -> void:
 	_top_bar.add_child(integrity_col)
 
 	_gold_label = Label.new()
-	_gold_label.text = _BRAND.credits_hud(300)
+	_gold_label.text = _BRAND.credits_hud(game_state.gold)
 	_THEME.apply_label(_gold_label, "currency")
 	var credits := HBoxContainer.new()
 	var coin := _DECK.stencil(Rect2(1146,20,33,34))
@@ -404,7 +406,7 @@ func _build_hud() -> void:
 	_tower_panel.custom_minimum_size = Vector2(286.0, 178.0)
 	_tower_panel.visible = false
 	_tower_panel.z_index = _Z_TOWER_PANEL
-	var bezel := _THEME.style_box(Color("0e1b2bf9"), Color("ddc17c"),1,6,0,6)
+	var bezel := UI.plate(Color("0e1b2bf9"), UI.EDGE, 1, 0, 10)
 	bezel.set_content_margin_all(0.)
 	_tower_panel.add_theme_stylebox_override("panel",bezel)
 	hud_layer.add_child(_tower_panel)
@@ -635,9 +637,9 @@ func _build_hud() -> void:
 		_modifier_badge = Label.new()
 		_modifier_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_modifier_badge.add_theme_font_size_override("font_size", 11)
-		_modifier_badge.add_theme_color_override("font_color", _THEME.ORANGE)
+		_modifier_badge.add_theme_color_override("font_color", UI.SUN)
 		_modifier_badge.add_theme_stylebox_override("normal",
-			_THEME.style_box(_THEME.BG, _THEME.ORANGE, 1, 4, 0))
+			UI.plate(UI.INK, UI.EDGE, 1, 4, 4))
 		var badge_labels: Array = badge_mod_ids.map(func(m): return _mod_short_name(m))
 		_modifier_badge.text = " + ".join(badge_labels)
 		hud_layer.add_child(_modifier_badge)
@@ -648,8 +650,10 @@ func _build_hud() -> void:
 	_instruction_banner.clip_contents = true
 	_instruction_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_instruction_banner.z_index = _Z_INSTRUCTION
-	_instruction_banner.add_theme_stylebox_override("panel",_THEME.style_box(Color("0c1625e0"), Color("6d9cbd"),1,4,1))
+	_instruction_banner.add_theme_stylebox_override("panel",UI.plate(Color("0c1625e0"), UI.EDGE, 1, 2, 7))
 	hud_layer.add_child(_instruction_banner)
+	_wave_banner.z_index = _Z_INSTRUCTION
+	hud_layer.add_child(_wave_banner)
 	
 	_instruction_label = Label.new()
 	_instruction_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1060,9 +1064,8 @@ func _apply_responsive_layout() -> void:
 		_LAYOUT.apply_rect(_wave_progress_bar,Rect2(wave_x,shop_y+shop_h-6. if docked else shop_y-11.,wave_size.x,4.))
 
 	if _modifier_badge != null:
-		var badge_x: float = maxf(margin_l, viewport.x - margin_r - 200.0)
-		var badge_y: float = top + (top_bar_h - _modifier_badge.size.y) * 0.5
-		_modifier_badge.position = Vector2(badge_x, badge_y)
+		# Keep the modifier off the speed and pause hit targets.
+		_modifier_badge.position = Vector2(margin_l, top_bar_rect.end.y + 6.)
 
 	# Instruction banner below top bar; speed controls live in the bar on wide layouts.
 	if _instruction_banner != null:
@@ -1307,7 +1310,8 @@ func _process(_delta: float) -> void:
 
 	# Confirmation windows expire so an armed destructive action cannot fire
 	# seconds later on an unrelated tap.
-	if view_state.confirm_sell and now_ms - _sell_confirm_start_ms > 3000:
+	if view_state.confirm_sell and (now_ms - _sell_confirm_start_ms >= 3000 \
+			or _sell_confirm_tower_id != view_state.selected_tower_id or game_state.paused):
 		view_state.confirm_sell = false
 	if view_state.confirm_restart and now_ms - _restart_confirm_start_ms >= 4000:
 		view_state.confirm_restart = false
@@ -1351,13 +1355,15 @@ func _ui_icon(name: String) -> Texture2D:
 	return _ui_icon_cache[name]
 
 func _update_hud(now_ms: int) -> void:
-	if game_state.wave > _prev_wave:
-		_show_wave_banner(game_state.wave)
-		_prev_wave = game_state.wave
-		
 	# Live clear count in the persistent top bar; the only old progress cue was
 	# a 5px bar near the shop.
 	var in_wave: bool = not game_state.wave_ready and not game_state.wave_shop_pending
+	# The wave counter advances *before* the Patch screen. Wait for combat.
+	if in_wave and game_state.wave > _prev_wave:
+		_prev_wave = game_state.wave
+		_wave_banner.announce(_prev_wave, now_ms)
+		var boss := _BRAND.BOSS_NAMES.has(_prev_wave)
+		JuiceManager.play(JuiceManager.SFX.BOSS_APPEAR if boss else JuiceManager.SFX.WAVE_START)
 	var total: int = game_state.wave_target_count()
 	var resolved: int = game_state.wave_resolved_count()
 	if in_wave:
@@ -1434,6 +1440,8 @@ func _update_hud(now_ms: int) -> void:
 		else:
 			_instruction_banner.visible = false
 
+	_wave_banner.update_cue(now_ms, _instruction_banner,
+		in_wave and not blocking_menu_visible and sel == null and not _instruction_banner.visible)
 	_update_placement_confirm_bar()
 
 	# Toast / message. Warning toasts read as warnings, not routine status.
@@ -1462,6 +1470,9 @@ func _update_hud(now_ms: int) -> void:
 		_shop_bar.visible = not blocking_menu_visible
 	if _speed_strip != null:
 		_speed_strip.visible = not _compact_tower_panel
+
+	if _modifier_badge:
+		_modifier_badge.visible = not blocking_menu_visible and not _instruction_banner.visible and not _wave_banner.visible
 
 	# Wave button visibility
 	_wave_btn.visible = game_state.wave_ready and game_state.game_state == "playing" \
@@ -1541,6 +1552,9 @@ func _update_hud(now_ms: int) -> void:
 		var sell_val: int = sel.sell_value(game_state.wave)
 		_sell_btn.text = ("Sell +%s" % _BRAND.credits_amount_suffix(sell_val)) if not view_state.confirm_sell else "Confirm Sell?"
 		_sell_btn.disabled = game_state.sell_disabled
+		var sell_kind := "warn" if view_state.confirm_sell else "quiet"
+		if _sell_btn.get_meta("finish") != sell_kind:
+			UI.style(_sell_btn, sell_kind, 13)
 
 	if _promotion_modal:
 		_promotion_modal.visible = promo_visible
@@ -1689,16 +1703,6 @@ func _juice_label(label: Label) -> void:
 	label.pivot_offset = label.size * 0.5
 	tween.tween_property(label, "scale", Vector2(1.2, 1.2), 0.05).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tween.tween_property(label, "scale", Vector2.ONE, 0.15).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-
-func _show_wave_banner(wave_num: int) -> void:
-	var banner := preload("res://ui/widgets/WaveBanner.gd").new()
-	hud_layer.add_child(banner)
-	if wave_num in [5, 10, 15]:
-		banner.display("BOSS WAVE %d INBOUND" % wave_num)
-	else:
-		banner.display("WAVE %d INBOUND" % wave_num)
-	var sfx := JuiceManager.SFX.BOSS_APPEAR if wave_num in [5, 10, 15] else JuiceManager.SFX.WAVE_START
-	JuiceManager.play(sfx)
 
 func _placement_check(pos: Vector2, tower_type: String) -> Array:
 	if game_state == null or tower_type == "":
@@ -2055,14 +2059,15 @@ func _on_sell_pressed() -> void:
 		_dispatch({"type": "sell_tower", "tower_id": view_state.selected_tower_id},
 				  Time.get_ticks_msec())
 		return
-	if view_state.confirm_sell:
+	if view_state.confirm_sell and _sell_confirm_tower_id == view_state.selected_tower_id \
+			and Time.get_ticks_msec() - _sell_confirm_start_ms < 3000:
 		_dispatch({"type": "sell_tower", "tower_id": view_state.selected_tower_id},
 				  Time.get_ticks_msec())
 		view_state.confirm_sell = false
 	else:
 		view_state.confirm_sell = true
+		_sell_confirm_tower_id = view_state.selected_tower_id
 		_sell_confirm_start_ms = Time.get_ticks_msec()
-		_THEME.apply_button(_sell_btn, "danger")
 		view_state.show_toast("Tap Sell again to confirm.", _sell_confirm_start_ms, 1200)
 
 func _shop_cost(ttype: String) -> int:
@@ -2176,7 +2181,7 @@ func _restart_current_run() -> void:
 
 	_prev_lives = game_state.lives
 	_integrity_max = maxi(1, game_state.lives)
-	_prev_wave = game_state.wave
+	_prev_wave = 0
 	_prev_kills = game_state.stat_enemies_killed
 	_prev_wave_shop_pending = game_state.wave_shop_pending
 	_hud_rects_ready = false

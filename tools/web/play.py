@@ -147,7 +147,7 @@ def swipe_to_plaza():
 def launch_with_evidence(url):
     """Hold the actual pack request to inspect the shell even on fast localhost."""
     pending = []
-    page.route("**/index.pck", pending.append, times=1)
+    page.route("**/index.pck", lambda route: pending.append(route), times=1)
     page.goto(url, wait_until="domcontentloaded")
     try:
         page.wait_for_selector("#launch .track[aria-valuenow]", timeout=30000)
