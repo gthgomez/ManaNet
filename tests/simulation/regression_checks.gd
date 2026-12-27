@@ -57,6 +57,7 @@ func _init() -> void:
 	_test_early_sell_refunds_paid_not_list_price()
 	_test_restart_does_not_bank_progress()
 	_test_sell_disabled_is_enforced_authoritatively()
+	_test_summoned_enemies_use_run_hp_multiplier()
 	print("--- RESULTS ---")
 	print("PASS: %d" % _pass_count)
 	print("FAIL: %d" % _fail_count)
@@ -1023,6 +1024,50 @@ func _test_sell_disabled_is_enforced_authoritatively() -> void:
 	_check(sold.get("reason", "") == "sell_disabled", "rejection reason is sell_disabled")
 	_check(state.towers.size() == 1, "rejected sell leaves the tower in place")
 	state.dispose()
+
+func _test_summoned_enemies_use_run_hp_multiplier() -> void:
+	# Hardened (hp_mult_enemies > 1) must scale summoned units exactly once,
+	# like regular spawns, fragments, and swarm-carrier minions. Brood pods
+	# and Archon escorts previously omitted _enemy_hp_mult.
+	const D := preload("res://simulation/core/WaveDirector.gd")
+	for run_mult in [1.0, 2.5]:
+		var state := GameStateScript.new(_MAPS.MAPS[0]["path"], {"hp_mult_enemies": run_mult, "rng_seed": 4242}, 0)
+		state.wave = 8
+		var wave_mult := state._current_enemy_hp_multiplier()
+		# Brood pod via BroodEngine ability.
+		var brood := D.create("BroodEngine", state.path)
+		state.enemies.append(brood)
+		brood.pulse_due = 1
+		var pending: Array = []
+		state._chapter_ability(brood, 1000, pending)
+		var pod_base: int = EnemyScript.SwarmMinion.new(state.path).health
+		var pod_expected: int = maxi(1, roundi(float(pod_base) * wave_mult * run_mult))
+		_check(pending.size() == 2, "BroodEngine summons two pod minions (run_mult %.1f)" % run_mult)
+		for child in pending:
+			_check(child.health == pod_expected and child.max_health == pod_expected and child.summoned,
+				"pod minion HP uses wave*run multiplier exactly once (run_mult %.1f, got %d/%d want %d)"
+					% [run_mult, child.health, child.max_health, pod_expected])
+		# Archon reinforcements.
+		var archon := D.create("BossArchon", state.path)
+		archon.pulse_due = 1
+		var escorts: Array = []
+		state._chapter_ability(archon, 1000, escorts)
+		_check(escorts.size() == 2, "BossArchon summons two escorts (run_mult %.1f)" % run_mult)
+		for escort in escorts:
+			var base: int = D.create(escort.type_name, state.path).health
+			var expected: int = maxi(1, roundi(float(base) * wave_mult * run_mult))
+			_check(escort.health == expected and escort.max_health == expected and escort.summoned,
+				"Archon escort %s HP uses wave*run multiplier exactly once (run_mult %.1f, got %d/%d want %d)"
+					% [escort.type_name, run_mult, escort.health, escort.max_health, expected])
+		# Control: fragments already scaled correctly (guards against double-scaling).
+		var before: int = state.enemies.size()
+		var splitter := D.create("Splitter", state.path)
+		state._release_fragments(splitter, 1)
+		var frag: Enemy = state.enemies.back()
+		_check(state.enemies.size() == before + 1 and frag.health == pod_expected and frag.max_health == pod_expected and frag.summoned,
+			"fragment HP uses wave*run multiplier exactly once (run_mult %.1f, got %d want %d)"
+				% [run_mult, frag.health, pod_expected])
+		state.dispose()
 
 func _test_late_pressure() -> void:
 	var state: GameState = _make_state()
