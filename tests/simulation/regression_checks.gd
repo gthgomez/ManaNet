@@ -31,6 +31,7 @@ func _init() -> void:
 	_test_emp_regeneration()
 	_test_campaign_schedule()
 	_test_support_units()
+	_test_hardened_summon_hp()
 	_test_standard_campaign()
 	_test_upgrade_projections()
 	_test_pause_rebase()
@@ -484,6 +485,50 @@ func _test_support_units() -> void:
 	state.update_simulation(100016)
 	_check(state.enemies.is_empty() and state.gold == credits, "Summons cannot farm Credits")
 	state.dispose()
+
+func _test_hardened_summon_hp() -> void:
+	const Director = preload("res://simulation/core/WaveDirector.gd")
+	# Hardened (hp_mult_enemies = 1.40) must scale summoned units exactly once,
+	# on top of wave scaling, with current HP starting at max HP.
+	var state := GameStateScript.new(_MAPS.MAPS[0].path, {"hp_mult_enemies": 1.4, "rng_seed": 4242}, 0)
+	state.wave = 10
+	var wave_mult: float = state._current_enemy_hp_multiplier()
+	var swarm_base: int = EnemyScript.SwarmMinion.new(state.path).health
+	var expected_swarm: int = maxi(1, roundi(swarm_base * wave_mult * 1.4))
+	# Brood pods: BroodEngine/BossBrood pulses and the BossSingularity finale
+	# both spawn through _summon_pod.
+	var pods: Array = []
+	state._summon_pod(Director.create("BroodEngine", state.path), 2, pods)
+	_check(pods.size() == 2, "Hardened brood pod spawned 2 minions (got %d)" % pods.size())
+	for child in pods:
+		_check(child.health == expected_swarm and child.max_health == expected_swarm,
+			"Hardened brood pod HP is wave x run multiplier exactly once (got %d/%d, want %d)"
+				% [child.health, child.max_health, expected_swarm])
+	# Archon reinforcements arrive through _chapter_ability.
+	var archon := Director.create("BossArchon", state.path)
+	archon.pulse_due = 1000
+	var escorts: Array = []
+	state._chapter_ability(archon, 1000, escorts)
+	_check(escorts.size() == 2, "Hardened Archon summoned 2 reinforcements (got %d)" % escorts.size())
+	for escort in escorts:
+		var expected_escort: int = roundi(Director.create(escort.type_name, state.path).health * wave_mult * 1.4)
+		_check(escort.health == expected_escort and escort.max_health == expected_escort,
+			"Hardened %s HP is wave x run multiplier exactly once (got %d/%d, want %d)"
+				% [escort.type_name, escort.health, escort.max_health, expected_escort])
+	_check(state.wave_summons == 4, "Hardened summons still count once each (got %d)" % state.wave_summons)
+	state.dispose()
+
+	# Default run (multiplier 1.0) keeps wave-only scaling.
+	var plain := _make_state()
+	plain.wave = 10
+	var plain_pods: Array = []
+	plain._summon_pod(Director.create("BroodEngine", plain.path), 1, plain_pods)
+	var expected_plain: int = maxi(1, roundi(swarm_base * plain._current_enemy_hp_multiplier()))
+	_check(plain_pods.size() == 1 and plain_pods[0].health == expected_plain
+		and plain_pods[0].max_health == expected_plain,
+		"default brood pod HP is wave scaling only (got %d/%d, want %d)"
+			% [plain_pods[0].health, plain_pods[0].max_health, expected_plain])
+	plain.dispose()
 
 func _test_emp_regeneration() -> void:
 	for speed in [1, 2, 3]:
