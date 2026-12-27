@@ -93,7 +93,7 @@ const UPGRADE_PATHS: Dictionary = {
 		{
 			"path": "Top", "name": "Static Charge", "tiers": [1.1, 1.15, 1.2, 1.25, 1.35],
 			"special": "voltage",
-			"desc": "Static charge builds up on sustained discharge against the same entity.\n+5% damage for each consecutive discharge on the same target (unlimited stacking). Range bonus: +2% per level (+10% at L5).\nDamage multiplier: ×1.10 (L1) → ×1.35 (L5).",
+			"desc": "Static charge builds up on sustained discharge against the same entity.\n+5% damage for each consecutive discharge on the same target (up to ten stacks). Range bonus: +2% per level (+10% at L5).\nDamage multiplier: ×1.10 (L1) → ×1.35 (L5).",
 		},
 		{
 			"path": "Middle", "name": "Coil Supercharge", "tiers": [1.18, 1.24, 1.3, 1.38, 1.5],
