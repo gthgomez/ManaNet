@@ -375,9 +375,16 @@ func _run() -> void:
 
 	await _activate(game._pause_btn, func() -> bool: return game.game_state.paused)
 	_check(game.game_state.paused, "pause control pauses the run")
+	await _activate(game._quit_btn, func() -> bool: return game.view_state.confirm_quit)
+	game._update_hud(Time.get_ticks_msec())
+	_check(game._quit_btn.text.contains("?"), "quit confirmation is visible on the action")
+	await _activate(game._restart_btn, func() -> bool: return game.view_state.confirm_restart)
+	_check(not game.view_state.confirm_quit, "starting a restart disarms quit")
 	game._update_hud(Time.get_ticks_msec())
 	await _activate(game._resume_btn, func() -> bool: return not game.game_state.paused)
 	_check(not game.game_state.paused, "resume control leaves the run unpaused")
+	_check(not game.view_state.confirm_restart and not game.view_state.confirm_quit,
+		"resume clears both confirmations")
 
 	var towers_now: int = game.game_state.towers.size()
 	await _activate(game._shop_btns["archer"], func() -> bool:
@@ -535,6 +542,7 @@ func _save_failure(game: Node) -> void:
 	var failed_toast: String = str(game._msg_label.text)
 	_check(failed_toast.find("not saved") >= 0, "a failed abandon says rewards were not saved (%s)" % failed_toast)
 	_check(Progression.has_pending_run(), "the unsaved run is kept")
+	_check(game._quit_btn.text.contains("unsaved"), "the final quit action clearly indicates unsaved rewards")
 	_check(FileAccess.get_file_as_string(blocked) == original, "the future-version profile was not replaced")
 	await _mouse_click(game._quit_btn)
 	if get_tree().current_scene == game:

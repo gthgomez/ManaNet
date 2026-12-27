@@ -485,7 +485,7 @@ func _build_hud() -> void:
 	_base_upg_btn.text = "Upgrade (45g)"
 	_base_upg_btn.custom_minimum_size = Vector2(0.0, _LAYOUT.min_touch_height(false))
 	_base_upg_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_apply_button_readability(_base_upg_btn)
+	_base_upg_btn.clip_text = true
 	_base_upg_btn.pressed.connect(_on_base_upgrade_pressed)
 	UI.style(_base_upg_btn, "gold", 14)
 	panel_vbox.add_child(_base_upg_btn)
@@ -498,7 +498,7 @@ func _build_hud() -> void:
 		pbtn.text = path_name
 		pbtn.custom_minimum_size = Vector2(0.0, _LAYOUT.min_touch_height(false))
 		pbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_apply_button_readability(pbtn)
+		pbtn.clip_text = true
 		UI.style(pbtn, "nav", 12)
 		pbtn.pressed.connect(_on_path_upgrade_pressed.bind(path_name))
 		path_row.add_child(pbtn)
@@ -512,7 +512,7 @@ func _build_hud() -> void:
 	_sell_btn.text = "Sell"
 	_sell_btn.custom_minimum_size = Vector2(0.0, _LAYOUT.min_touch_height(false))
 	_sell_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_apply_button_readability(_sell_btn)
+	_sell_btn.clip_text = true
 	UI.style(_sell_btn, "quiet", 13)
 	_sell_btn.pressed.connect(_on_sell_pressed)
 	act_row.add_child(_sell_btn)
@@ -521,7 +521,7 @@ func _build_hud() -> void:
 	_target_btn.text = "Target: First"
 	_target_btn.custom_minimum_size = Vector2(0.0, _LAYOUT.min_touch_height(false))
 	_target_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_apply_button_readability(_target_btn)
+	_target_btn.clip_text = true
 	UI.style(_target_btn, "selected", 13)
 	_target_btn.pressed.connect(_on_target_pressed)
 	act_row.add_child(_target_btn)
