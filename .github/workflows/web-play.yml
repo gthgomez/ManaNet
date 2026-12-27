@@ -40,11 +40,12 @@ jobs:
         run: |
           python3 -m pip install -r tools/web/requirements.txt
           python3 -m playwright install --with-deps --only-shell chromium
-          python3 tools/web/play.py --menus
-          python3 tools/web/play.py --touch-menus
+          python3 tools/web/play.py --menus --evidence-dir build/evidence/menus
+          python3 tools/web/play.py --touch-menus --evidence-dir build/evidence/touch
           if [[ "${{ github.event_name }}" == pull_request ]]; then
             if [[ "$GITHUB_HEAD_REF" == codex/mananet-p0-foundations ]]; then
-              python3 tools/web/play.py --map spiral --hold --pause-probe
+              python3 tools/web/play.py --map spiral --undefended --evidence-dir build/evidence/defeat
+              python3 tools/web/play.py --map spiral --pause-probe --evidence-dir build/evidence/reinforce
             fi
             exit 0
           fi
