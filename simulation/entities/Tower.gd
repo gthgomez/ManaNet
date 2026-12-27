@@ -17,6 +17,7 @@ var base_cost: int
 var base_range: float
 var base_damage: float
 var base_cooldown: int
+var drained_until := 0
 var last_shot_ms: int
 var level: int
 var target_mode: String
@@ -300,7 +301,7 @@ func burn_duration_ms() -> int:
 ## now_ms is the authoritative *simulation* clock, so cooldown comparisons need
 ## no speed correction: 1x/2x/3x advance that clock at different wall rates.
 func can_shoot(now_ms: int) -> bool:
-	return float(now_ms - last_shot_ms) >= float(effective_cooldown())
+	return float(now_ms - last_shot_ms) >= float(effective_cooldown()) * (1.25 if now_ms < drained_until else 1.0)
 
 func select_target(enemies: Array, now_ms: int) -> Enemy:
 	var in_range: Array = []
@@ -308,6 +309,8 @@ func select_target(enemies: Array, now_ms: int) -> Enemy:
 	var sees_stealth: bool = can_see_stealth()
 	
 	for enemy in enemies:
+		if now_ms < enemy.phase_until:
+			continue
 		if enemy.stealthed and not sees_stealth and enemy.revealed_until < now_ms:
 			continue
 		if pos.distance_to(enemy.pos) <= er:
