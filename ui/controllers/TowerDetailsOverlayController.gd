@@ -12,6 +12,10 @@ const _MAPS := preload("res://data/maps.gd")
 const UI := preload("res://ui/theme/MenuTheme.gd")
 const Layout := preload("res://ui/layout/ResponsiveLayout.gd")
 const Deck := preload("res://ui/ArcanaDeck.gd")
+var buy_path: Callable
+var _purchases := {}
+var _tier_text: Label
+var _expanded := ""
 var close_btn: Button
 var _return_to: Control
 
@@ -66,7 +70,7 @@ func open(tower: Tower, game_state: GameState) -> void:
 
 	# Keep the close button and defender identity visible when scrolling.
 	var body := VBoxContainer.new()
-	body.add_theme_constant_override("separation", 8)
+	body.add_theme_constant_override("separation", 3)
 	overlay.add_child(body)
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation", 8)
@@ -88,63 +92,72 @@ func open(tower: Tower, game_state: GameState) -> void:
 	close_btn.tooltip_text = "Close upgrade paths"
 	header.add_child(close_btn)
 
+	var focus_order := [close_btn]
+	for path in _MAPS.PATH_KEYS:
+		var row := HBoxContainer.new()
+		body.add_child(row)
+		var data := _UP.get_path_data(tower.ttype, path)
+		var level: int = tower.tracker.path_levels[path]
+		var tier := "%d → %d" % [level, level + 1] if level < 5 else "5 / 5"
+		var summary := "%s  ·  %s   %s\n%s" % [path, data.name, tier, _UP.change(tower, path)]
+		var expand := UI.button(summary, _expand.bind(tower, path), "nav", 12)
+		expand.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		expand.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		expand.clip_text = true
+		row.add_child(expand)
+		var buy := UI.button("", _buy.bind(path), "gold", 12)
+		buy.custom_minimum_size.x = 136
+		row.add_child(buy)
+		_purchases[path] = buy
+		focus_order.append_array([expand, buy])
+	refresh_prices(tower, game_state.gold)
 	var scroll := ScrollContainer.new()
 	UI.list(scroll)
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(scroll)
-	var list := VBoxContainer.new()
-	list.add_theme_constant_override("separation", 8)
-	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(list)
-	var stats := BrandCopy.tower_stats(tower.get_effective_damage(game_state.sim_now()),
-		tower.effective_cooldown(), tower.effective_range())
-	list.add_child(UI.label(stats, 14, UI.BODY, true, true))
-	var focus_order := [close_btn]
-	for path in _MAPS.PATH_KEYS:
-		var card := _path_card(tower, path)
-		list.add_child(card)
-		focus_order.append(card)
+	_tier_text = UI.label("Tap a path for all tiers", 13, UI.BODY, false, true)
+	_tier_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(_tier_text)
 	FocusManager.setup_dpad_neighbors(focus_order, true)
 	reflow()
 	close_btn.grab_focus()
+
+func refresh_prices(tower: Tower, credits: int) -> void:
+	for path in _purchases:
+		var button: Button = _purchases[path]
+		var reason := _UP.restriction(tower, path)
+		button.disabled = true
+		if reason != "":
+			button.text = reason
+			continue
+		var price := tower.path_upgrade_cost(path)
+		button.disabled = credits < price
+		button.text = "%d Credits\nNeed %d more" % [price, price - credits] if button.disabled else "Buy · %d Credits" % price
+
+func _expand(tower: Tower, path: String) -> void:
+	_expanded = "" if _expanded == path else path
+	if _expanded == "":
+		_tier_text.text = "Tap a path for all tiers"
+		return
+	var data := _UP.get_path_data(tower.ttype, path)
+	var projection := tower.preview_copy()
+	var tiers := PackedStringArray()
+	for tier in range(1, 6):
+		projection.tracker.path_levels[path] = tier
+		tiers.append("%d · %s" % [tier, _UP.effect_value(projection, data.special)])
+	_tier_text.text = "%s   %s\n%s" % [_UP.EFFECT_NAMES[data.special], "    ".join(tiers), data.desc]
+	(_tier_text.get_parent() as ScrollContainer).scroll_vertical = 0
+
+func _buy(path: String) -> void:
+	if buy_path.is_valid() and resolve_game_state.is_valid():
+		close(resolve_game_state.call())
+		buy_path.call(path)
 
 func reflow() -> void:
 	if overlay == null:
 		return
 	var vp := Layout.viewport_size(_hud_layer)
 	Layout.apply_modal(overlay, Layout.modal_rect(vp, Vector2(692, 640), _hud_layer))
-
-func _path_card(tower: Tower, path: String) -> PanelContainer:
-	var data := _UP.get_path_data(tower.ttype, path)
-	var level: int = tower.tracker.path_levels[path]
-	var card := PanelContainer.new()
-	card.mouse_filter = Control.MOUSE_FILTER_PASS
-	card.focus_mode = Control.FOCUS_ALL
-	card.add_theme_stylebox_override("panel", UI.plate(UI.SURFACE, UI.EDGE, 1, 10))
-	card.focus_entered.connect(_highlight.bind(card, UI.CYAN))
-	card.focus_exited.connect(_highlight.bind(card, UI.EDGE))
-	var rows := VBoxContainer.new()
-	rows.add_theme_constant_override("separation", 4)
-	card.add_child(rows)
-	var top := HBoxContainer.new()
-	rows.add_child(top)
-	var name := UI.label(path + "  ·  " + data["name"], 16, UI.ICE, true, true)
-	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(name)
-	top.add_child(UI.label("%d / 5" % level, 14, UI.MINT if level else UI.DIM, true))
-	rows.add_child(UI.label(data["desc"], 14, UI.BODY, false, true))
-	var status := "Maximum level"
-	if level < 5:
-		var last: float = data["tiers"][level-1] if level else 1.0
-		var power := roundi((float(data["tiers"][level])-last)*100)
-		status = "Next  +%d%% power  ·  %d Credits" % [power, tower.path_upgrade_cost(path)]
-		if not tower.tracker.can_attempt_upgrade(path):
-			status = "Path locked"
-	rows.add_child(UI.label(status, 14, UI.MINT if level == 5 else UI.SUN, true, true))
-	return card
-
-func _highlight(card: Control, edge: Color) -> void:
-	card.add_theme_stylebox_override("panel", UI.plate(UI.SURFACE, edge, 1, 10))
 
 func close(game_state: GameState) -> void:
 	if overlay == null:
@@ -153,6 +166,9 @@ func close(game_state: GameState) -> void:
 		var bd: Node = overlay.get_meta("backdrop")
 		if is_instance_valid(bd):
 			bd.queue_free()
+	_purchases.clear()
+	_expanded = ""
+	_tier_text = null
 	overlay.queue_free()
 	overlay = null
 	close_btn = null
