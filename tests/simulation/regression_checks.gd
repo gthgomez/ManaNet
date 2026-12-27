@@ -12,6 +12,7 @@ var _fail_count: int = 0
 
 func _init() -> void:
 	print("--- SIMULATION REGRESSION CHECKS ---")
+	_test_endless()
 	_test_expert()
 	_test_late_pressure()
 	_test_event_queue()
@@ -1089,3 +1090,65 @@ func _test_expert() -> void:
 	for child in pending:
 		_check(child.summoned and child.modifiers.is_empty(), "No recursive modifiers")
 	state.dispose()
+
+func _test_endless() -> void:
+	const D := preload("res://simulation/core/WaveDirector.gd")
+	var valid := true
+	var varied := {}
+	var peak := 0
+	for seed_value in range(8):
+		for index in range(160):
+			var wave := 61 + index if index < 159 else 9000000000000000000
+			var groups := D.generate(seed_value,2,"expert",wave)
+			if groups.is_empty() or groups != D.generate(seed_value,2,"expert",wave) or not groups.is_read_only():
+				valid = false
+				continue
+			if index == 0:
+				varied[hash(groups)] = true
+			var start := 0
+			var supports := 0
+			var count := 0
+			for g in groups:
+				valid = valid and g.start == start and g.interval > 0 and g.count > 0 and D.compatible(g.id,g.modifiers)
+				start += g.interval*g.count
+				count += g.count
+				if g.id in D.SUPPORT:
+					supports += g.count
+			peak = maxi(peak,start)
+			valid = valid and groups[0].boss == (wave%5 == 0) and D.spend(groups) <= D.budget(wave)
+			valid = valid and supports <= 2 and count <= 64 and start <= 27000 and is_finite(D.pressure(wave)) and D.pressure(wave) < 102.0
+	_check(valid and varied.size() > 1,"1280 bounded schedules, eight seeds and extreme indices. Longest spawn window %d ms" % peak)
+	# Independent combat fixture, from the end-of-Expert boundary. Oversized
+	# reserve lets the soak finish even if the fixture leaks every attacker.
+	var gs := GameStateScript.new(_MAPS.MAPS[0].path, {"mode":"expert","rng_seed":912},0)
+	gs.wave = 60
+	gs.stat_waves_survived = 60
+	gs.game_state = "won"
+	gs.lives = 5000
+	_check(gs.begin_endless() and gs.wave == 61, "Endless follows the authored finale")
+	for point in [Vector2(360,240),Vector2(520,245),Vector2(380,370),Vector2(655,250),Vector2(245,365),Vector2(590,445),Vector2(140,230),Vector2(665,400)]:
+		var t := gs._configure_tower(Tower.new(point,"sniper",gs.towers.size()+1))
+		t.level = 5
+		t.tracker.path_levels.Top = 5
+		gs.towers.append(t)
+	var memory := OS.get_static_memory_usage()
+	var started := Time.get_ticks_usec()
+	var steps := 0
+	var max_tick := 0
+	var max_children := 0
+	gs.speed_multiplier = 3.0
+	while gs.wave <= 85 and steps < 60000 and gs.game_state == "playing":
+		if gs.wave_shop_pending:
+			gs.apply_action({"type":"wave_shop_skip"},steps*16)
+		if gs.wave_ready:
+			gs.start_wave()
+		steps += 1
+		var before := Time.get_ticks_usec()
+		gs.update_simulation(steps*16)
+		max_tick = maxi(max_tick,Time.get_ticks_usec()-before)
+		max_children = maxi(max_children,gs.wave_summons)
+		gs.drain_events()
+	var elapsed := Time.get_ticks_usec()-started
+	print("ENDLESS SOAK wave=%d sim_ms=%d steps=%d elapsed_us=%d mean_us=%d max_us=%d memory_delta=%d peak_live=%d max_children=%d leaks=%d" % [gs.wave,gs.sim_now(),steps,elapsed,elapsed/maxi(steps,1),max_tick,OS.get_static_memory_usage()-memory,gs.peak_live,max_children,5000-gs.lives])
+	_check(gs.wave == 86 and gs.peak_live <= D.LIMIT and max_children <= D.SUMMON_LIMIT,"25 generated combat waves including five bosses")
+	gs.dispose()
