@@ -19,6 +19,25 @@ A check marks code pushed. Exit evidence is tracked separately. Nothing released
 - [x] [Full verifier, strategy, economy and captures](https://github.com/gthgomez/ManaNet/actions/runs/52051742276/artifacts/17953006185). Both Spiral seeds cleared with mage and economy strategies. Archer lost on 7 and 8. No physical-device check or manual inspection of zipped captures in this environment.
 - [ ] Next, check P1 schedules against all existing regression gates and repeat four-map browser runs.
 
+## P1 — Beginner verification
+
+- [x] Scheduled groups cbed23c, temporary shields 84432c7, support and spawn logic 6f703d2, preview and goal integration 94e1aa0/95d326f/d189308/d6ad3d7. Regression coverage ce18ce8. Browser player 1606d40 and comparison workflow 6753cc9.
+- [x] Reproduced speed divergence (15 vs 3 cleared) and fixed fast-forward steps in 46961e3. S-Curve lost on 14 in the next check. c611a43 separated consecutive stealth groups. [Headless CI](https://github.com/gthgomez/ManaNet/actions/runs/52053691510) passed unchanged. Economy-first seed 4242 had 3, 5 and 11 lives left on S-Curve, Gauntlet and Spiral.
+- [x] [First four-map browser comparison](https://github.com/gthgomez/ManaNet/actions/runs/52053691540). Values below are the last observed build balances. Holds lost on all routes. Direct counters and reinforcements changed together, with random offers. No causal claim for a single upgrade.
+
+| Map / approach | First leak | Last wave | Seconds | Credits | Integrity | Result |
+|---|---:|---:|---:|---:|---|---|
+| Spiral hold | 15 | 15 | 259 | 8454 | 14/10 | Loss |
+| Spiral adaptive | none observed | 15 | 349 | 3744 | 11/10 | Win, Pierce 4 and EMP 11/13/15 |
+| Plaza hold | 10 | 10 | 174 | 2609 | 100% | Loss |
+| Plaza adaptive | none observed | 15 | 514 | 60 | 13/10 | Win, Focus 6/7/9 and EMP 11/13/15 |
+| S-Curve hold | 11 | 13 | 202 | 5676 | 20% | Loss |
+| S-Curve adaptive | 12 | 13 | 242 | 5708 | 12/10 | Loss |
+| Gauntlet hold | 13 | 13 | 234 | 6477 | 13/10 | Loss |
+| Gauntlet adaptive | 12 | 13 | 230 | 5638 | 13/10 | Loss |
+
+- [ ] Next, rerun S-Curve and Gauntlet with more than seven legal placement options. Both initially left the Spire unbuilt. Use python3 tools/web/play.py --map gauntlet --adaptive and repeat with --map s-curve.
+
 ## Remaining phases
 
 - [ ] P1 — deterministic schedules and shared rules, authored 1–15, three support enemies, browser routes and hold versus adaptive comparisons on all maps.
