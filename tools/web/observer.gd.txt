@@ -106,6 +106,7 @@ func _process(delta: float) -> void:
 			var rect: Rect2 = scene._world_rect
 			out.board = [rect.position.x, rect.position.y, rect.size.x / 900.0]
 		"EndScreen":
+			show_control(out, "retry", scene._retry_btn)
 			show_control(out, "next", scene._next_btn)
 			show_control(out, "result", scene._title_lbl)
 			show_control(out, "summary", scene._sub_lbl)
