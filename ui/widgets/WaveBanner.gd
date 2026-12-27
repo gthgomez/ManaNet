@@ -12,8 +12,8 @@ func _ready() -> void:
 	add_child(_caption)
 	hide()
 
-func announce(wave: int, now_ms: int) -> void:
-	var boss: String = BrandCopy.BOSS_NAMES.get(wave, "")
+func announce(wave: int, now_ms: int, scheduled := "") -> void:
+	var boss: String = scheduled if scheduled else BrandCopy.BOSS_NAMES.get(wave, "")
 	var accent := UI.SUN if boss else UI.MINT
 	_caption.text = "WAVE %02d   /   %s" % [wave, boss.to_upper() if boss else "INBOUND"]
 	_caption.add_theme_color_override("font_color", accent)
