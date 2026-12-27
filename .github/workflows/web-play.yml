@@ -6,6 +6,8 @@ on:
         type: choice
         options: [spiral, plaza, gauntlet, s-curve, showcase]
         default: spiral
+  pull_request:
+    paths: ['tools/web/**', 'simulation/**', 'rendering/**', 'scenes/**', 'ui/**', 'data/**', '.github/workflows/web-play.yml']
   push:
     branches: [main, 'codex/mananet-*']
     paths: ['tools/web/**', 'simulation/**', 'assets/arcana/**', 'rendering/**', 'scenes/**', 'ui/**', 'data/**', 'project.godot', '.github/workflows/web-play.yml']
@@ -40,6 +42,10 @@ jobs:
           python3 -m playwright install --with-deps --only-shell chromium
           python3 tools/web/play.py --menus
           python3 tools/web/play.py --touch-menus
+          if [[ "${{ github.event_name }}" == pull_request ]]; then
+            python3 tools/web/play.py --map spiral --hold --pause-probe
+            exit 0
+          fi
           if [[ "$ROUTE" == showcase ]]; then
             python3 tools/web/play.py --showcase
           else
