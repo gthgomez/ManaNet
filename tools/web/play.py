@@ -452,6 +452,7 @@ def play():
     wave = 0
     continuation = args.continue_to
     decisions = []
+    finished_paths = set()
     while True:
         wave += 1
         wait("h.start && !h.patch0")
@@ -575,20 +576,23 @@ def play():
                 if "closePanel" in hud():
                     click("closePanel")
         if args.adaptive and wave >= 16 and balance() >= 80:
-            # Reinvest surplus in the longest-covered sightlines before the convoy.
-            for index, pos in enumerate(built[:min(len(built), wave - 13)]):
-                if balance() < 80 or purchase(index) != "sniper":
+            # Work through each sightline once. Avoid re-opening every capped
+            # tower late in the run. Only buy while the HUD permits it.
+            for index, pos in enumerate(built):
+                if pos in finished_paths or purchase(index) != "sniper":
                     continue
                 board(pos)
-                if "path0" in hud() and not hud()["path0"]["disabled"]:
+                for _ in range(5):
+                    if "path0" not in hud() or hud()["path0"]["disabled"]:
+                        if balance() >= 320:
+                            finished_paths.add(pos)
+                        break
                     before = balance()
                     buy_path("path0")
-                    if balance() < before:
-                        decisions.append([wave, warning, "sniper", pos, "Top", before - balance()])
+                    decisions.append([wave, warning, "sniper", pos, "Top", before - balance()])
                 if "closePanel" in hud():
                     click("closePanel")
-                if decisions and decisions[-1][0] == wave:
-                    break
+                break
         print(f"Wave {wave}: {len(built)} built, {len(maxed)} at max base level", flush=True)
         capture(f"{wave:02}-ready")
         wait("h.start && !h.promote")
