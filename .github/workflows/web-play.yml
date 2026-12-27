@@ -141,14 +141,14 @@ jobs:
 
   advanced:
     needs: play
-    if: github.head_ref == 'codex/campaign-expert'
+    if: github.head_ref == 'codex/campaign-expert' || github.head_ref == 'codex/campaign-endless'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
         route: [spiral, gauntlet, s-curve, plaza]
-        start: [hard, expert]
+        start: [beginner, standard, hard, expert]
         include:
           - route: spiral
             start: continue
