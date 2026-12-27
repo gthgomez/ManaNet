@@ -10,7 +10,12 @@ const _UP   := preload("res://data/upgrade_paths.gd")
 const Director := preload("res://simulation/core/WaveDirector.gd")
 var mode := "beginner"
 var goal: int = Director.GOALS.beginner
+var run_id := ""
 var run_seed: int
+var starting_capacity := 10
+var continued := false
+var peak_live := 0
+var first_leak := 0
 var _groups := []
 var _planned_wave := 0
 var _planned_count := 0
@@ -155,6 +160,15 @@ func _init(p_path: Array = [], run_config: Dictionary = {}, p_map_id: int = 0) -
 	pending_events = []
 
 	var cfg := run_config
+	mode = cfg.get("mode", "beginner")
+	if not Director.GOALS.has(mode):
+		mode = "beginner"
+	goal = Director.GOALS[mode]
+	continued = false
+	peak_live = 0
+	first_leak = 0
+	_planned_wave = 0
+	run_id = str(cfg.get("run_id", ""))
 	var extra_gold: int   = cfg.get("extra_gold", 0)
 	var extra_lives: int  = cfg.get("extra_lives", 0)
 	var lives_override: int = cfg.get("starting_lives_override", -1)
@@ -165,7 +179,8 @@ func _init(p_path: Array = [], run_config: Dictionary = {}, p_map_id: int = 0) -
 	if map_id >= 0 and map_id < _MAPS.MAPS.size():
 		deployment_bonus = int(_MAPS.MAPS[map_id].get("deployment_bonus",0))
 	gold  = maxi(0, 300 + extra_gold + deployment_bonus)
-	lives = lives_override if lives_override >= 0 else (10 + extra_lives)
+	lives = lives_override if lives_override >= 0 else (int(Director.LIVES[mode]) + extra_lives)
+	starting_capacity = maxi(1, lives)
 
 	_enemy_hp_mult       = cfg.get("hp_mult_enemies",    1.0)
 	_enemy_speed_mult    = cfg.get("speed_mult_enemies",  1.0)
@@ -277,14 +292,17 @@ func _late_wave_pressure() -> float:
 	return clampf(float(wave - 6) / 8.0, 0.0, 1.0)
 
 func _current_enemy_hp_multiplier() -> float:
-	var idx: float = float(_wave_index())
+	var idx: float = float(mini(_wave_index(), 14))
 	var base := 1.0 + 0.05 * idx + 0.0035 * (idx * idx)
-	return base * (1.0 + 1.18 * _late_wave_pressure())
+	var chapter_scale := 1.0 + 0.035 * clampi(wave - 15, 0, 45)
+	return base * (1.0 + 1.18 * _late_wave_pressure()) * chapter_scale
 
 func _current_enemy_speed_multiplier() -> float:
-	return 1.0 + 0.006 * float(_wave_index()) + 0.10 * _late_wave_pressure()
+	return 1.0 + 0.006 * float(mini(28, _wave_index())) + 0.10 * _late_wave_pressure()
 
 func _current_spawn_interval_ms() -> int:
+	if wave > 15:
+		return maxi(395, 480 - 2 * (wave - 16))
 	var idx: int = _wave_index()
 	var interval: int = 700 - 9 * idx - int(0.3 * float(idx * idx))
 	return int(maxi(500, interval) * (1.0 - 0.13 * _late_wave_pressure()))
@@ -704,7 +722,7 @@ func _apply_wave_shop_card(card_id: String, now_ms: int) -> void:
 			add_effect("banner", mid, now_ms, 900, -1, 26, Color(0.9, 0.9, 0.4), "PREP TIME")
 		# ── Milestone cards (boss waves 5 / 10 / 15) ─────────────────────────
 		"adrenaline":
-			_perm_cd_mult *= 0.92
+			_perm_cd_mult = maxf(0.66, _perm_cd_mult * 0.92)
 			for t in towers:
 				t.perm_cd_mult = _perm_cd_mult
 			add_effect("banner", mid, now_ms, 1100, -1, 28, Color(1.0, 0.6, 0.2), "ADRENALINE!")
@@ -716,12 +734,12 @@ func _apply_wave_shop_card(card_id: String, now_ms: int) -> void:
 			lives += 2
 			add_effect("banner", mid, now_ms, 900, -1, 26, Color(0.4, 1.0, 0.4), "+2 INTEGRITY")
 		"targeting_matrix":
-			_perm_range_mult *= 1.05
+			_perm_range_mult = minf(1.28, _perm_range_mult * 1.05)
 			for t in towers:
 				t.perm_range_mult = _perm_range_mult
 			add_effect("banner", mid, now_ms, 1100, -1, 28, Color(0.3, 0.9, 1.0), "TARGETING MATRIX!")
 		"bounty_contract":
-			_perm_kill_bonus += 2
+			_perm_kill_bonus = mini(8, _perm_kill_bonus + 2)
 			add_effect("banner", mid, now_ms, 1100, -1, 28, Color(1.0, 0.843, 0.0), "BOUNTY +2C/KILL!")
 
 # ---------------------------------------------------------------------------
@@ -777,6 +795,44 @@ func _release_fragments(source: Enemy, amount: int) -> void:
 		child.max_health = child.health
 		enemies.append(child)
 		wave_summons += 1
+
+func _chapter_ability(unit: Enemy, now: int, pending: Array) -> void:
+	if unit.type_name not in ["PhaseRunner", "ManaLeech", "BossArchon", "BossPhantom"]:
+		return
+	if unit.type_name == "BossPhantom":
+		unit.stealthed = now < unit.link_until and now >= unit.disrupt_until
+	if now < unit.disrupt_until or unit.pulse_due == 0:
+		unit.phase_until = 0
+		unit.pulse_due = maxi(unit.disrupt_until, now) + 1600
+		unit.cue_start = unit.pulse_due - 750
+		return
+	if now < unit.pulse_due:
+		return
+	unit.pulse_due = now + 3300
+	unit.cue_start = unit.pulse_due - 750
+	unit.pulses += 1
+	match unit.type_name:
+		"PhaseRunner":
+			unit.phase_until = now + 450
+		"ManaLeech":
+			for tower: Tower in towers:
+				if tower.pos.distance_squared_to(unit.pos) <= 125.0 * 125.0:
+					tower.drained_until = now + 1200
+		"BossPhantom":
+			unit.link_until = now + 1500
+		"BossArchon":
+			if unit.pulses <= 3:
+				for id in ["Restorer", "WardWeaver"]:
+					if enemies.size() + pending.size() >= 80:
+						break
+					var escort := Director.create(id, path)
+					escort.pos = unit.pos
+					escort.path_index = unit.path_index
+					escort.health = roundi(escort.health * _current_enemy_hp_multiplier())
+					escort.max_health = escort.health
+					escort.summoned = true
+					pending.append(escort)
+					wave_summons += 1
 
 func _tick_support(unit: Enemy, now: int) -> void:
 	if unit.ward_hp > 0 and now >= unit.ward_until:
@@ -1167,6 +1223,8 @@ func _advance_combat(now_ms: int, sim_dt_ms: float) -> void:
 		spawn_enemy(sim_ms)
 
 	# Step 2: move enemies, detect leaks
+	peak_live = maxi(peak_live, enemies.size())
+	var reinforcements := []
 	var leaked_enemies: Array = []
 	for enemy in enemies:
 		# Apply DOT effects. Carry the fractional remainder on the enemy so the
@@ -1206,10 +1264,14 @@ func _advance_combat(now_ms: int, sim_dt_ms: float) -> void:
 			continue
 
 		_tick_support(enemy, sim_ms)
+		_chapter_ability(enemy, sim_ms, reinforcements)
 		var leaked: bool = enemy.move(sim_ms, sim_dt_ms)
 		if leaked:
 			leaked_enemies.append(enemy)
+	enemies.append_array(reinforcements)
 	for enemy in leaked_enemies:
+		if first_leak == 0:
+			first_leak = wave
 		enemies.erase(enemy)
 		lives -= 1
 		wave_perfect = false
@@ -1274,6 +1336,8 @@ func _advance_combat(now_ms: int, sim_dt_ms: float) -> void:
 		# Wave-shop Prospector bonus + permanent Bounty Contract
 		reward += _ws_kill_reward_bonus + _perm_kill_bonus
 
+		if wave > 15:
+			reward = mini(24, ceili(reward * 0.55))
 		if enemy.summoned:
 			reward = 0
 		gold += reward
@@ -1331,7 +1395,7 @@ func _advance_combat(now_ms: int, sim_dt_ms: float) -> void:
 
 	# Step 8: wave completion check (skip if wave shop is already pending)
 	if not wave_shop_pending and enemies_spawned >= get_wave_spawn_total() and enemies.is_empty() and game_state == "playing":
-		var wave_bonus: int = int(round(float(50 + wave * 15) * _wave_bonus_mult))
+		var wave_bonus: int = int(round(float(50 + mini(wave, 15) * 15) * _wave_bonus_mult))
 		gold += wave_bonus
 		stat_gold_earned += wave_bonus
 		stat_waves_survived += 1
@@ -1346,28 +1410,42 @@ func _advance_combat(now_ms: int, sim_dt_ms: float) -> void:
 			game_state = "won"
 			last_message = "All %d waves cleared." % goal
 			return
-		wave += 1
-		enemies_spawned = 0
-		wave_summons = 0
-		# Smooth early scaling: +2 for waves 2-3, +4 thereafter
-		var jump = 2 if wave <= 3 else 4
-		wave_enemy_total += jump
-		spawn_interval_ms = _current_spawn_interval_ms()
-		next_spawn_ms = sim_ms + 1200
-		wave_started = false
-		wave_perfect = true
-		# Clear per-wave shop bonuses before offering next wave shop
-		_ws_damage_boost = 1.0
-		_ws_cost_discount = 1.0
-		_ws_kill_reward_bonus = 0
-		_ws_armor_ignore = 0.0
-		_ws_spawn_interval_mult = 1.0
-		_ws_frost_vanguard_remaining = 0
-		_ws_expose_active = false
-		# Show wave shop instead of immediately readying
-		wave_shop_pending = true
-		_wave_shop_offers = _draw_wave_shop_offers()
-		last_message = "Wave %d ready — choose a bonus!" % wave
+		_prepare_next_wave()
+
+func continue_chapter() -> bool:
+	if game_state != "won" or not Director.CHAPTERS.has(goal) or goal == Director.CHAPTERS.back():
+		return false
+	goal = Director.CHAPTERS[Director.CHAPTERS.find(goal) + 1]
+	continued = true
+	game_state = "playing"
+	_prepare_next_wave()
+	return true
+
+func _prepare_next_wave() -> void:
+	wave += 1
+	enemies_spawned = 0
+	wave_summons = 0
+	# Smooth early scaling: +2 for waves 2-3, +4 thereafter
+	var jump = 2 if wave <= 3 else 4
+	wave_enemy_total = wave_enemy_total + jump if wave <= 15 else 38 + 2 * ((wave - 16) % 5) + mini(12, (wave - 16) / 5 * 2)
+	spawn_interval_ms = _current_spawn_interval_ms()
+	next_spawn_ms = sim_now() + 1200
+	wave_ready = false
+	wave_started = false
+	_ws_next_spawn_speed_mult = 1.0
+	wave_perfect = true
+	# Clear per-wave shop bonuses before offering next wave shop
+	_ws_damage_boost = 1.0
+	_ws_cost_discount = 1.0
+	_ws_kill_reward_bonus = 0
+	_ws_armor_ignore = 0.0
+	_ws_spawn_interval_mult = 1.0
+	_ws_frost_vanguard_remaining = 0
+	_ws_expose_active = false
+	# Show wave shop instead of immediately readying
+	wave_shop_pending = true
+	_wave_shop_offers = _draw_wave_shop_offers()
+	last_message = "Wave %d ready — choose a bonus!" % wave
 
 # ---------------------------------------------------------------------------
 # Particle burst helper
