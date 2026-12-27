@@ -12,6 +12,7 @@ var _fail_count: int = 0
 
 func _init() -> void:
 	print("--- SIMULATION REGRESSION CHECKS ---")
+	_test_expert()
 	_test_late_pressure()
 	_test_event_queue()
 	_test_wave_shop_gate()
@@ -1044,4 +1045,37 @@ func _test_late_pressure() -> void:
 	state.update_simulation(16)
 	_check(state.wave_summons == 4 and state.wave_resolved_count() == 1, "Carrier death advances the HUD count")
 	_check(state.wave_target_count() == state.get_wave_spawn_total() + 4, "summons never extend the spawn queue")
+	state.dispose()
+
+func _test_expert() -> void:
+	const D := preload("res://simulation/core/WaveDirector.gd")
+	var seen := {}
+	_check(D.FORMATIONS.size() == 60 and D.BOSSES.size() == 12, "Campaign length")
+	for wave in range(1,61):
+		var groups := D.build(913, 2, "expert", wave, 65, 470)
+		_check(groups == D.build(913, 2, "expert", wave, 65, 470), "Expert replay")
+		var tags := []
+		var preview := false
+		for entry in groups:
+			preview = preview or entry.id == D.FEATURE[wave-1]
+			seen[entry.id] = true
+			tags.append_array(entry.modifiers)
+			_check(D.compatible(entry.id, entry.modifiers), "Legal modifier")
+		_check(preview, "Featured enemy present %d" % wave)
+		if wave >= 31 and wave <= 36:
+			_check(tags == [D.MODIFIERS[wave-31]], "Single introduction")
+	_check(seen.size() == 30 and D.ROSTER.size() == 30, "All 18 units and 12 bosses")
+	_check(not D.compatible("Enemy", ["Volatile","Veiled"]), "No invisible brood")
+	var state := _make_state()
+	var core := D.create("BossSingularity",state.path)
+	var pending := []
+	core.shields = 0
+	core.health = roundi(core.max_health * .66)
+	state._chapter_ability(core,0,pending)
+	_check(core.stage == 2 and pending.is_empty(), "Warn before swarm")
+	for ms in [700,1600,3100]:
+		state._chapter_ability(core,ms,pending)
+	_check(core.stage == 3 and pending.size() == 8, "Two pods then exposed core")
+	for child in pending:
+		_check(child.summoned and child.modifiers.is_empty(), "No recursive modifiers")
 	state.dispose()
