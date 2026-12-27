@@ -36,11 +36,11 @@ A check marks code pushed. Exit evidence is tracked separately. Nothing released
 | Gauntlet hold | 13 | 13 | 234 | 6477 | 13/10 | Loss |
 | Gauntlet adaptive | 12 | 13 | 230 | 5638 | 13/10 | Loss |
 
-- [ ] Next, rerun S-Curve and Gauntlet with more than seven legal placement options. Both initially left the Spire unbuilt. Use python3 tools/web/play.py --map gauntlet --adaptive and repeat with --map s-curve.
+- [x] [Replay at 52a0c93](https://github.com/gthgomez/ManaNet/actions/runs/52055208576). Four adaptive wins with no observed leak. S-Curve 346 s, 2807 Credits, 15/10. Gauntlet 359 s, 2351, 13/10. Both deployed 20 defenders including EMP at (390,345) and (205,400) respectively. Spiral 362 s, 3805, 14/10. Plaza 454 s, 112, 12/10. Values are at wave 15 launch. All four holds lost. [Full CI](https://github.com/gthgomez/ManaNet/actions/runs/52055208601) passed. Browser instructions 2d5efe8.
 
 ## Remaining phases
 
-- [ ] P1 — deterministic schedules and shared rules, authored 1–15, three support enemies, browser routes and hold versus adaptive comparisons on all maps.
+- [x] P1 — deterministic schedules and shared rules, authored 1–15, three support enemies, browser routes and hold versus adaptive comparisons on all maps.
 - [ ] P2 — Standard 16–30, convoy and burst tuning, transactional checkpoint ledger, migration and save-failure recovery, Blender candidates and human review.
 - [ ] P3 — Hard and Expert through 60, 18 regular types, 12 bosses, six modifiers, Archive and finale. Check every direct goal and continuation.
 - [ ] P4 — bounded Endless, 1,000+ generated schedules, combat soaks, provenance and retirement, browser continuation through 65 and reload.
