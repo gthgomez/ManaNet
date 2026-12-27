@@ -4,6 +4,9 @@ var window
 var elapsed := 0.0
 
 func _ready() -> void:
+	if not OS.has_feature("web"):
+		set_process(false)
+		return
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	window = JavaScriptBridge.get_interface("window")
 	# Keep the launch surface until the lobby actually has a rendered frame.

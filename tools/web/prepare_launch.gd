@@ -28,11 +28,17 @@ func _initialize() -> void:
 
 	# Only the four scenery strips used by LobbyArt are needed before the pack loads.
 	# Store them in one small WebP so the menu illustration itself is never visible.
-	var city := Image.load_from_file("res://art/references/authoritative/nov-2026/reference_a_main_menu.png")
+	var city := Image.new()
+	var read_error := city.load_png_from_buffer(FileAccess.get_file_as_bytes(
+		"res://art/references/authoritative/nov-2026/reference_a_main_menu.png"))
+	if read_error != OK:
+		quit(read_error)
+		return
 	var atlas := Image.create_empty(1080, 1142, false, city.get_format())
 	for region in [[0,85,464,799,0,0], [1219,85,453,799,464,0],
 			[267,0,1080,208,0,799], [276,806,1080,135,0,1007]]:
 		atlas.blit_rect(city, Rect2i(region[0],region[1],region[2],region[3]), Vector2i(region[4],region[5]))
+	atlas.resize(864, 914, Image.INTERPOLATE_LANCZOS)
 	var error := atlas.save_webp(args[1]+"/district.webp", false, .73)
 	if error != OK:
 		quit(error)

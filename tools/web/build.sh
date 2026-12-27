@@ -10,6 +10,7 @@ mkdir -p build/web
 mkdir -p "$stage/art/references/authoritative/nov-2026"
 cp art/references/authoritative/nov-2026/reference_{a_main_menu,b_map_select,c_gameplay}.png "$stage/art/references/authoritative/nov-2026/"
 cp -R assets autoloads data feedback input rendering scenes simulation ui project.godot "$stage/"
+rm -f "$stage/assets/splash.png" "$stage/assets/splash.png.import"
 rm -f "$stage/scenes/AutomatedTest.tscn" "$stage/scenes/SimTest.tscn"
 cp tools/web/observer.gd.txt "$stage/WebObserver.gd"
 cp tools/web/preset.cfg "$stage/export_presets.cfg"

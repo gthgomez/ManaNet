@@ -22,9 +22,9 @@ config/features=PackedStringArray("4.6", "GL Compatibility")
 config/icon="res://assets/sprites/towers/mage.svg"
 config/quit_on_go_back=false
 run/max_fps=60
-boot_splash/image="res://assets/splash.png"
+boot_splash/image="res://assets/arcana_boot.png"
 boot_splash/fullsize=true
-boot_splash/bg_color=Color(0.047, 0.055, 0.122, 1)
+boot_splash/bg_color=Color(0.03137, 0.07451, 0.13725, 1)
 
 [autoload]
 

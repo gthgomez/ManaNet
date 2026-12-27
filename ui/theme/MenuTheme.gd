@@ -28,6 +28,21 @@ static func plate(bg: Color, line: Color, width := 1, pad := 0, cut := 8) -> Sty
 	box.set_content_margin_all(pad)
 	return box
 
+## Shared frame for battle overlays. The thin inner keyline leaves focus rings clear.
+static func modal(panel: PanelContainer, pad := 14) -> void:
+	var box := plate(Color("0b192bfc"), EDGE, 2, pad, 14)
+	box.shadow_size = 14
+	box.shadow_color = Color("01071188")
+	panel.add_theme_stylebox_override("panel", box)
+	panel.clip_contents = true
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+
+static func section(title: String, tint := MINT) -> Label:
+	var node := label(title, 12, tint)
+	font(node, true, 2)
+	node.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	return node
+
 static func font(ctrl: Control, bold := false, tracking := 0) -> void:
 	var face := FontVariation.new()
 	face.base_font = ThemeDB.fallback_font
