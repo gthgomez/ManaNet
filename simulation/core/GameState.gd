@@ -838,7 +838,7 @@ func _summon_pod(unit: Enemy, count: int, pending: Array) -> void:
 		child.pos = unit.pos + Vector2((i - 1) * 5, 0)
 		child.path_index = unit.path_index
 		child.summoned = true
-		child.health = maxi(1, roundi(child.health * _current_enemy_hp_multiplier()))
+		child.health = maxi(1, roundi(child.health * _current_enemy_hp_multiplier() * _enemy_hp_mult))
 		child.max_health = child.health
 		pending.append(child)
 		wave_summons += 1
@@ -924,7 +924,7 @@ func _chapter_ability(unit: Enemy, now: int, pending: Array) -> void:
 					var escort := Director.create(id, path)
 					escort.pos = unit.pos
 					escort.path_index = unit.path_index
-					escort.health = roundi(escort.health * _current_enemy_hp_multiplier())
+					escort.health = maxi(1, roundi(escort.health * _current_enemy_hp_multiplier() * _enemy_hp_mult))
 					escort.max_health = escort.health
 					escort.summoned = true
 					pending.append(escort)

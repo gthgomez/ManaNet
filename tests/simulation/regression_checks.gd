@@ -57,6 +57,7 @@ func _init() -> void:
 	_test_early_sell_refunds_paid_not_list_price()
 	_test_restart_does_not_bank_progress()
 	_test_sell_disabled_is_enforced_authoritatively()
+	_test_summoned_enemy_health_uses_run_multiplier()
 	print("--- RESULTS ---")
 	print("PASS: %d" % _pass_count)
 	print("FAIL: %d" % _fail_count)
@@ -1023,6 +1024,45 @@ func _test_sell_disabled_is_enforced_authoritatively() -> void:
 	_check(sold.get("reason", "") == "sell_disabled", "rejection reason is sell_disabled")
 	_check(state.towers.size() == 1, "rejected sell leaves the tower in place")
 	state.dispose()
+
+func _test_summoned_enemy_health_uses_run_multiplier() -> void:
+	# Hardened scales regular spawns by hp_mult_enemies. Summoned units must
+	# apply that run multiplier on top of the wave HP curve exactly once.
+	var hardened := GameStateScript.new(_MAPS.MAPS[0]["path"], {"hp_mult_enemies": 1.40}, 0)
+	hardened.wave = 12
+	var wave_mult: float = hardened._current_enemy_hp_multiplier()
+	var pod := GameState.Director.create("BroodEngine", hardened.path)
+	var pod_pending: Array = []
+	hardened._summon_pod(pod, 2, pod_pending)
+	var expected_minion: int = maxi(1, roundi(44.0 * wave_mult * 1.40))
+	_check(pod_pending.size() == 2, "Brood pod summons its configured minion count")
+	for child in pod_pending:
+		_check(child.health == expected_minion and child.max_health == expected_minion,
+			"Brood pod minion applies Hardened and wave HP once (health=%d max=%d expected=%d)"
+				% [child.health, child.max_health, expected_minion])
+	var archon := GameState.Director.create("BossArchon", hardened.path)
+	var escort_pending: Array = []
+	hardened._chapter_ability(archon, 0, escort_pending)
+	hardened._chapter_ability(archon, 1600, escort_pending)
+	var expected_escort: int = maxi(1, roundi(110.0 * wave_mult * 1.40))
+	_check(escort_pending.size() == 2, "BossArchon summons both escorts")
+	for escort in escort_pending:
+		_check(escort.health == expected_escort and escort.max_health == expected_escort,
+			"Archon escort applies Hardened and wave HP once (health=%d max=%d expected=%d)"
+				% [escort.health, escort.max_health, expected_escort])
+	hardened.dispose()
+
+	var default_state := GameStateScript.new(_MAPS.MAPS[0]["path"], {}, 0)
+	default_state.wave = 12
+	var default_wave_mult: float = default_state._current_enemy_hp_multiplier()
+	var default_pod := GameState.Director.create("BroodEngine", default_state.path)
+	var default_pod_pending: Array = []
+	default_state._summon_pod(default_pod, 1, default_pod_pending)
+	_check(default_pod_pending.size() == 1
+		and default_pod_pending[0].health == maxi(1, roundi(44.0 * default_wave_mult))
+		and default_pod_pending[0].max_health == default_pod_pending[0].health,
+		"Default pod HP behavior is unchanged")
+	default_state.dispose()
 
 func _test_late_pressure() -> void:
 	var state: GameState = _make_state()
