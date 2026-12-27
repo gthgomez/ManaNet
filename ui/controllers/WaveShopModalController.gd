@@ -101,7 +101,13 @@ func reflow(host: Node) -> void:
 	_grid.columns = _LAYOUT.wave_shop_card_columns(viewport)
 	var short := desired_size.y < 380
 	var compact := short or (_grid.columns == 3 and desired_size.x < 730)
-	UI.modal(modal, 7 if short else 14)
+	var pad := 7 if short else 14
+	UI.modal(modal, pad)
+	# Give wrapped labels their actual line width before PanelContainer asks
+	# for their minimum height. A zero-width label measures one letter per line.
+	for line in [_heading, _hint]:
+		line.size.x = desired_size.x - 2 * pad
+		line.max_lines_visible = 3
 	_stack.add_theme_constant_override("separation", 4 if short else 9)
 	_heading.add_theme_font_size_override("font_size", 15 if short else 20)
 	_hint.add_theme_font_size_override("font_size", 12 if short else 15)
