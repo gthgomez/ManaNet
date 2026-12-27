@@ -211,6 +211,14 @@ func _open_archive() -> void:
 	var list := VBoxContainer.new()
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(list)
+	var records: Dictionary = Progression.get_profile().get("records", {})
+	for map_id in Maps.MAPS.size():
+		for mode in Intel.GOALS:
+			for route in ["direct", "continued"]:
+				var key := "%d/%s/endless/%s" % [map_id, mode, route]
+				if records.has(key):
+					list.add_child(UI.label("Endless  ·  %s  ·  %s (%s)  ·  Best %d" % [Maps.MAPS[map_id].name, mode.capitalize(), route, records[key]], 15, UI.SUN, true, true))
+	var actors := preload("res://rendering/arcana/Units.gd").new()
 	var added := {}
 	for index in Intel.FORMATIONS.size():
 		var ids: PackedStringArray = Intel.FORMATIONS[index].split(" ")
@@ -229,7 +237,8 @@ func _open_archive() -> void:
 			portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			portrait.custom_minimum_size = Vector2(80,84)
 			var frame := AtlasTexture.new()
-			frame.atlas = load("res://assets/arcana/%s.png" % data[3])
+			var visual := actors.resolve_actor(id)
+			frame.atlas = load("res://assets/arcana/%s.png" % visual)
 			var side := 384 if id.begins_with("Boss") else 256
 			frame.region = Rect2(0,0,side,side)
 			portrait.texture = frame
@@ -238,7 +247,7 @@ func _open_archive() -> void:
 			copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			row.add_child(copy)
 			if not known.has(id):
-				portrait.modulate = Color("4c617a")
+				portrait.modulate = Color("415673")
 				copy.add_child(UI.label("Unknown  ·  Wave %d" % (index+1),16,UI.DIM))
 				continue
 			copy.add_child(UI.label("%s  ·  Wave %d  ·  %d defeated" % [data[0],index+1,known[id]],16,UI.ICE,true,true))
