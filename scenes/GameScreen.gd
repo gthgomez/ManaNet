@@ -822,11 +822,11 @@ func _refresh_pause(now_ms: int) -> void:
 	_pause_snapshot = snapshot
 	var sector: String = _MAPS.MAPS[game_state.map_id]["name"]
 	_pause_sector.text = sector.to_upper()
-	_pause_status_lbl.text = "Wave %d/%d   ·   %s   ·   %s" % [
-		game_state.wave, game_state.goal, _BRAND.integrity_percent(game_state.lives, _integrity_max),
+	_pause_status_lbl.text = "Wave %d/%s   ·   %s   ·   %s" % [
+		game_state.wave, "Endless" if game_state.endless else str(game_state.goal), _BRAND.integrity_percent(game_state.lives, _integrity_max),
 		_BRAND.credits_hud(game_state.gold)]
 	_restart_btn.text = ("Restart?  %ds" % seconds) if view_state.confirm_restart else "Restart Run"
-	_quit_btn.text = ("Quit?  %ds" % seconds) if view_state.confirm_quit else "Quit to Menu"
+	_quit_btn.text = ("Quit?  %ds" % seconds) if view_state.confirm_quit else ("Retire" if game_state.endless else "Quit to Menu")
 	if _quit_leave_unsaved:
 		_quit_btn.text = "Quit unsaved?" if small else "Leave unsaved?  %ds" % seconds
 	_placement_mode_btn.text = "Mode  ·  " + view_state.placement_mode.capitalize()
@@ -959,7 +959,7 @@ func _dpad_return_focus() -> void:
 func _show_wave_shop(now_ms: int) -> void:
 	if _wave_shop == null or _wave_shop.modal == null:
 		return
-	_wave_shop.show_shop(game_state.wave, game_state.get_wave_shop_offers(), now_ms, self)
+	_wave_shop.show_shop(game_state.wave, game_state.get_wave_shop_offers(), now_ms, self, game_state.boss_name())
 	_layout_modal(_wave_shop.modal, _wave_shop.desired_size)
 	_wave_shop.modal.visible = true
 	_raise_visible_modal_controls()
@@ -1424,7 +1424,7 @@ func _ui_icon(name: String) -> Texture2D:
 	return _ui_icon_cache[name]
 
 func _show_incoming(wave: int) -> void:
-	var id: String = GameState.Director.FEATURE[wave - 1]
+	var id: String = game_state.featured()
 	var entry: Array = GameState.Director.ROSTER[id]
 	if _preview_wave != wave:
 		_preview_wave = wave
@@ -1462,17 +1462,18 @@ func _update_hud(now_ms: int) -> void:
 	_prev_wave = game_state.wave
 	_was_in_wave = in_wave
 	if wave_started:
-		_wave_banner.announce(_prev_wave, now_ms)
-		var boss := _BRAND.BOSS_NAMES.has(_prev_wave)
+		_wave_banner.announce(_prev_wave, now_ms, game_state.boss_name())
+		var boss := game_state._is_boss_wave()
 		JuiceManager.play(JuiceManager.SFX.BOSS_APPEAR if boss else JuiceManager.SFX.WAVE_START)
 	var total: int = game_state.wave_target_count()
 	var resolved: int = game_state.wave_resolved_count()
+	var objective := "Endless" if game_state.endless else str(game_state.goal)
 	if in_wave:
 		var divider := "\n" if _hud_bounds.size.x < 640 else "  ·  "
-		_wave_label.text = "Wave %d/%d%s%d/%d" % [
-			game_state.wave, game_state.goal, divider, resolved, total]
+		_wave_label.text = "Wave %d/%s%s%d/%d" % [
+			game_state.wave, objective, divider, resolved, total]
 	else:
-		_wave_label.text = "Wave %d / %d" % [game_state.wave, game_state.goal]
+		_wave_label.text = "Wave %d / %s" % [game_state.wave, objective]
 	_wave_btn.icon = null
 	_wave_btn.text = "Start Boss Wave" if game_state._is_boss_wave() else _BRAND.START_WAVE
 
@@ -1551,7 +1552,7 @@ func _update_hud(now_ms: int) -> void:
 	_update_placement_confirm_bar()
 
 	# Toast / message. Warning toasts read as warnings, not routine status.
-	var status: String = _BRAND.BOSS_NAMES.get(game_state.wave, "") if in_wave else "Build phase"
+	var status: String = game_state.boss_name() if in_wave else "Build phase"
 	_msg_label.text = toast if toast != "" else (status if status != "" else "Network defense")
 	var warning_toast: bool = toast.begins_with("Integrity") or toast.contains("Need ") \
 		or toast.contains("Cannot") or toast.contains("INVALID") or toast.contains("failed")
@@ -2372,6 +2373,7 @@ func _on_run_ended() -> void:
 		"rp_earned":               rp,
 		"waves":                   game_state.stat_waves_survived,
 		"goal":                    game_state.goal,
+		"endless":                 game_state.endless,
 		"mode":                    game_state.mode,
 		"run_id":                  game_state.run_id,
 		"perfect_waves":           game_state.stat_perfect_waves,
