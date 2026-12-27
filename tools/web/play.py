@@ -639,7 +639,8 @@ def play():
                 raise RuntimeError(f"Defeat on wave {wave}")
             elif continuation and (not args.stop_after or wave < args.stop_after):
                 click(continuation)
-                continuation = None
+                if not args.stop_after or continuation != "next":
+                    continuation = None
                 wait("h.start || h.patch0")
                 if "patch0" in hud():
                     click("patch0")
