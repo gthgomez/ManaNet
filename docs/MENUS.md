@@ -10,6 +10,12 @@ Open **Threat Archive** from the home screen to review first appearances, counte
 
 The old free-choice offer has no selection step in `RunSetup`. Geomancer already unlocks through its play goals. The two redundant charges are disabled in the catalogue. Existing profile entries and save format are preserved.
 
+## Continuing a defense
+
+After a win saves, choose **Continue** to play to the next chapter or **Endless** to remove the final goal. A continuation keeps your starting difficulty, sector, defense, Credits, Patches and Integrity. Entering Endless on wave 15 starts at 16. All routes use the authored campaign through 60. Subsequent blocks contain three pressure waves, one recovery and a boss. Every five cleared waves after Endless entry earn six Shards. See the **Threat Archive** for best Endless waves by sector, starting difficulty and route.
+
+The game checkpoints after every fifth clear, then updates that save after the Patch choice. To stop between waves, pause during the build phase and use **Save & exit**. To close an Endless run permanently, confirm **Retire**. An earlier victory stays in your history. A failed save leaves a retry action.
+
 ## Maintenance
 
 - Edit the short map tips in `data/maps.gd`. Keep map order and IDs in sync with `MapSelectScreen.ORDER` and the browser route list.
