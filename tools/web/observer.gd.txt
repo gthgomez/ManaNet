@@ -39,6 +39,10 @@ func _process(delta: float) -> void:
 			if menu:
 				show_control(out, "play", menu._play_btn)
 				show_control(out, "deck", menu._base_btn)
+				show_control(out, "archive", menu._archive)
+				if is_instance_valid(menu._library):
+					show_control(out, "intel", menu._summary)
+					show_control(out, "back", menu._close)
 				show_control(out, "settings", menu._settings_btn)
 		"MapSelectScreen":
 			show_control(out, "runMode", scene._mode_button)
