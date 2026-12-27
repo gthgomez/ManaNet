@@ -33,6 +33,7 @@ var haste_until := 0
 var resist_type := ""
 var resist_until := 0
 var stage := 1
+var last_radar := -500
 var plates := 0
 var phase_until := 0
 var pulses := 0
