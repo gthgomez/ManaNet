@@ -132,9 +132,17 @@ func reflow(host: Node) -> void:
 		FocusManager.set_neighbor(_card_btns.back(), "bottom", _skip_btn)
 		FocusManager.set_neighbor(_skip_btn, "top", _card_btns.back() if vertical else _card_btns[0])
 		if modal.visible:
-			var focus := modal.get_viewport().gui_get_focus_owner()
-			if focus in _card_btns:
-				scroll.ensure_control_visible.call_deferred(focus)
+			_reveal_after_layout()
+
+func _reveal_after_layout() -> void:
+	# The new card heights and scrollbar range settle after nested containers
+	# sort. A deferred call in the resize callback still sees the old range.
+	await modal.get_tree().process_frame
+	if not is_instance_valid(modal) or not modal.is_visible_in_tree():
+		return
+	var focus := modal.get_viewport().gui_get_focus_owner()
+	if focus in _card_btns:
+		scroll.ensure_control_visible(focus)
 
 func finish_open() -> void:
 	if _card_btns.is_empty():

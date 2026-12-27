@@ -39,7 +39,7 @@ func _initialize() -> void:
 			[267,0,1080,208,0,799], [276,806,1080,135,0,1007]]:
 		atlas.blit_rect(city, Rect2i(region[0],region[1],region[2],region[3]), Vector2i(region[4],region[5]))
 	atlas.resize(864, 914, Image.INTERPOLATE_LANCZOS)
-	var error := atlas.save_webp(args[1]+"/district.webp", false, .73)
+	var error := atlas.save_webp(args[1]+"/district.webp", true, .87)
 	if error != OK:
 		quit(error)
 		return
