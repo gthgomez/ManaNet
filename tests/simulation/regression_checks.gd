@@ -1067,6 +1067,16 @@ func _test_expert() -> void:
 	_check(seen.size() == 30 and D.ROSTER.size() == 30, "All 18 units and 12 bosses")
 	_check(not D.compatible("Enemy", ["Volatile","Veiled"]), "No invisible brood")
 	var state := _make_state()
+	state.lives = state.starting_capacity + 2
+	state._perm_cd_mult = .66
+	state._perm_range_mult = 1.28
+	state._perm_kill_bonus = 8
+	for number in range(31,61):
+		state.wave = number
+		var offers := state._draw_wave_shop_offers()
+		_check(offers.size() == 3, "Three meaningful options after permanent caps")
+		for card in offers:
+			_check(card.id not in ["life_recover","emergency_protocol","targeting_matrix","adrenaline","bounty_contract"], "No wasted offer")
 	var core := D.create("BossSingularity",state.path)
 	var pending := []
 	core.shields = 0
