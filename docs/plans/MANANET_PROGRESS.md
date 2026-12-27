@@ -51,13 +51,26 @@ A check marks code pushed. Exit evidence is tracked separately. Nothing released
 ## P3 — Hard and Expert
 
 - [x] de5b483 schedules, 7be1aea and bb18f3d entities, 5dc9d3a combat, 378972e Archive, a9a4214 signals, eb87c8b regression tests, 73649df Blender candidates. 7b32345 fixes burn against phase gates and e0959a3 tests discovery persistence.
-- [ ] Check [CI](https://github.com/gthgomez/ManaNet/actions/runs/52064917664), [candidate bake](https://github.com/gthgomez/ManaNet/actions/runs/52064917585) and [browser matrix](https://github.com/gthgomez/ManaNet/actions/runs/52064917631). Run python3 tools/web/play.py --adaptive --map spiral --mode expert and python3 tools/web/play.py --adaptive --map spiral --continue-to next --stop-after 60 --reload-before 46.
+- [x] Initial [CI](https://github.com/gthgomez/ManaNet/actions/runs/52064917664), [candidate bake](https://github.com/gthgomez/ManaNet/actions/runs/52064917585) and [browser matrix](https://github.com/gthgomez/ManaNet/actions/runs/52064917631). Run python3 tools/web/play.py --adaptive --map spiral --mode expert and python3 tools/web/play.py --adaptive --map spiral --continue-to next --stop-after 60 --reload-before 46.
+
+- [x] All 21 [Blender sheets and masters](https://github.com/gthgomez/ManaNet/actions/runs/52064917585/artifacts/17958535585) baked. Review required. Web ZIP 28,924,955 bytes at P0 and 28,957,538 at 73649df. HTTP GET to home capture 3.01 s and 2.83 s in single CI samples. [Phone replay](https://github.com/gthgomez/ManaNet/actions/runs/52066841391/artifacts/17959039049) dad3aff fixed unreadable arrows and stale menu copy. Active and paused median browser frame intervals 50 ms each. Across 559 paused frames no battlefield counter change, sim frozen at 51,849 ms.
+- [x] Initial Expert Spiral hit 21/4 and S-Curve lost 10 hits on 50. fbd09a7 and 672a6fc bound healing offers and haste. 6220067 invests in reach. All nine [replays at e6d70a7](https://github.com/gthgomez/ManaNet/actions/runs/52068521245) won. Results below give launch Credits, Integrity, first observed leak and elapsed seconds at the finish. Use each job's journey.json for exact purchases. A new profile gets a fresh seed, so differences between runs include random offers.
+
+| Map | Hard | Expert |
+| --- | --- | --- |
+| Spiral | 749, 8/6, none, 1160 | 8391, 6/4, none, 1244 |
+| Gauntlet | 372, 8/6, none, 1129 | 3208, 6/4, none, 1471 |
+| S-Curve | 951, 8/6, none, 1097 | 4846, 6/4, 30, 1562 |
+| Plaza | 317, 8/6, none, 1200 | 1957, 6/4, 50, 1637 |
+
+Beginner through Expert on Spiral finished in 1447 s with 10503 Credits at launch and 12/10, no observed leaks. The wave 46 reload retained 25/30 discoveries. Reviewed the actual Archive, 39 preview and 60 combat frames. The final swarm is visually busy. Ballista-heavy coverage remains strong on Spiral.
+- [ ] Recheck 0098b5c JSON count normalization against the strict zero-kill reload assertion and 81fd0e7 Expert retry in Chromium.
 
 ## Remaining phases
 
 - [x] P1 — deterministic schedules and shared rules, authored 1–15, three support enemies, browser routes and hold versus adaptive comparisons on all maps.
 - [x] P2 — Standard 16–30, convoy and burst tuning, transactional checkpoint ledger, migration and save-failure recovery, Blender candidates. Human review outstanding.
-- [ ] P3 — Hard and Expert through 60, 18 regular types, 12 bosses, six modifiers, Archive and finale. Check every direct goal and continuation.
+- [x] P3 — Hard and Expert through 60, 18 regular types, 12 bosses, six modifiers, Archive and finale. Check every direct goal and continuation.
 - [ ] P4 — bounded Endless, 1,000+ generated schedules, combat soaks, provenance and retirement, browser continuation through 65 and reload.
 - [ ] Review approved assets, verify deployed revision and device coverage. Do not promote candidate art automatically.
 
