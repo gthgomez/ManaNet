@@ -52,7 +52,7 @@ func _resume_saved() -> void:
 		return
 	Progression.pending_map_id = int(record.map)
 	Progression.pending_mode = record.mode
-	Progression.pending_resume = "next"
+	Progression.pending_resume = "endless" if record.wave == GameState.Director.CHAPTERS.back() and not record.get("endless",false) and str(record.get("checkpoint","")).ends_with("/won") else "next"
 	UI.go(self, "res://scenes/GameScreen.tscn")
 
 func _ready() -> void:
@@ -69,8 +69,10 @@ func _ready() -> void:
 	var saved := Progression.checkpoint()
 	if not saved.is_empty():
 		var resumed := Progression.Snapshot.decode(saved)
-		if resumed.game_state != "won" or resumed.goal < GameState.Director.CHAPTERS.back():
+		if resumed != null:
 			_resume = UI.button("Resume %d" % (resumed.wave + (1 if resumed.game_state == "won" else 0)), _resume_saved, "gold", 12)
+			if resumed.game_state == "won" and resumed.goal == GameState.Director.CHAPTERS.back():
+				_resume.text = "Endless"
 			_resume.tooltip_text = "%s · %s" % [Maps.MAPS[resumed.map_id].name, resumed.mode.capitalize()]
 			add_child(_resume)
 		resumed.dispose()
