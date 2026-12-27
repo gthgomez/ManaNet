@@ -28,6 +28,7 @@ var _step := 1
 var _columns := 1
 var _slide_tween: Tween
 var _destination := 0
+var _changing_focus := false
 
 func _ready() -> void:
 	UI.city(self)
@@ -71,6 +72,7 @@ func _apply_layout() -> void:
 		return
 	_cancel_slide()
 	var first := _index()
+	var previous_columns := _columns
 	var area := Layout.centered_rect(size,Layout.top_margin(size,self),Layout.bottom_margin(size,self),1290,self)
 	var w := area.size.x
 	UI.compact_balance(_shards_pill,w < 540)
@@ -95,7 +97,7 @@ func _apply_layout() -> void:
 	Layout.apply_rect(_next,Rect2(area.end.x-bw,bottom,bw,48))
 	Layout.apply_rect(_count,Rect2(area.position.x+bw,bottom,w-2*bw,48))
 	for i in _play_btns.size():
-		if _play_btns[i].has_focus() and i >= first and i < first+3:
+		if _play_btns[i].has_focus() and i >= first and i < first+previous_columns:
 			first = maxi(first, i-_columns+1)
 	_seek.call_deferred(first, false)
 
@@ -115,6 +117,15 @@ func _seek(index: int, animate := true) -> void:
 	_cancel_slide()
 	_destination = clampi(index,0,ORDER.size()-_columns)
 	var x := _destination*_step
+	# A wheel or swipe can move the old keyboard selection outside the clip.
+	# Transfer focus to the newly exposed card before accepting another action.
+	var focus := get_viewport().gui_get_focus_owner()
+	var previous := _play_btns.find(focus)
+	if previous >= 0 and (previous < _destination or previous >= _destination+_columns):
+		_changing_focus = true
+		var target := _destination+_columns-1 if previous < _destination else _destination
+		_play_btns[target].grab_focus()
+		_changing_focus = false
 	if animate and x != _scroll.scroll_horizontal and not Progression.get_settings().get("reduce_motion",false):
 		_slide_tween = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 		_slide_tween.tween_property(_scroll,"scroll_horizontal",x,.16)
@@ -126,6 +137,8 @@ func _snap() -> void:
 	_seek(_index())
 
 func _reveal(index: int) -> void:
+	if _changing_focus:
+		return
 	var first := _index()
 	_seek(clampi(first,index-_columns+1,index),false)
 
@@ -149,7 +162,8 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 func _on_play_map(map_id: int) -> void:
-	if has_meta("leaving"):
+	var button: Button = _play_btns[ORDER.find(map_id)]
+	if has_meta("leaving") or not _scroll.get_global_rect().has_point(button.get_global_rect().get_center()):
 		return
 	Progression.pending_map_id = map_id
 	UI.go(self,"res://scenes/GameScreen.tscn")

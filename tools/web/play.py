@@ -139,12 +139,17 @@ def browse_menus():
     capture("sectors")
     page.mouse.move(350, 210)
     page.mouse.wheel(0, 110)
-    wait("h.map3.x < h.width && h.nextMaps.disabled")
-    capture("plaza-card")
+    wait("h.map0.x < 0")
     click("prevMaps")
     wait("h.map0.x > 0 && h.prevMaps.disabled")
-    click("nextMaps")
+    for _ in range(3):
+        if hud()["nextMaps"]["disabled"]:
+            break
+        previous = hud()["mapRange"]["text"]
+        click("nextMaps")
+        wait(f"h.mapRange.text !== {json.dumps(previous)}")
     wait("h.map3.x < h.width && h.nextMaps.disabled")
+    capture("plaza-card")
     click("map3")
     wait("h.start && h.credits", 60)
     capture("plaza-open")

@@ -111,6 +111,13 @@ static func _trim(btn: Button) -> void:
 		return
 	var w := btn.size.x
 	var h := btn.size.y
+	var light := Color("fffff454")
+	var clear := Color("ffffff00")
+	btn.draw_polygon(PackedVector2Array([Vector2(9,3),Vector2(w-9,3),Vector2(w-3,h*.24),Vector2(3,h*.24)]),
+		PackedColorArray([light,light,clear,clear]))
+	var bronze := Color("b760144a")
+	btn.draw_polygon(PackedVector2Array([Vector2(3,h*.76),Vector2(w-3,h*.76),Vector2(w-9,h-4),Vector2(9,h-4)]),
+		PackedColorArray([clear,clear,bronze,bronze]))
 	btn.draw_line(Vector2(10, 3), Vector2(w-10, 3), Color("fff5c8bd"), 2)
 	btn.draw_line(Vector2(10, h-4), Vector2(w-10, h-4), Color("c7792699"), 3)
 	if w < 190:
