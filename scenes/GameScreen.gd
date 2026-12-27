@@ -1208,7 +1208,7 @@ func _configure_tower_panel_density(compact: bool) -> void:
 	vbox.add_theme_constant_override("separation", 2 if compact else 8)
 	if _tower_stats_label != null:
 		_tower_stats_label.visible = not compact
-	var button_h: float = 40.0 if compact else _LAYOUT.min_touch_height(false)
+	var button_h: float = _LAYOUT.min_touch_height(false)
 	for btn in [_base_upg_btn, _sell_btn, _target_btn]:
 		if btn is Button:
 			btn.custom_minimum_size.y = button_h
@@ -1338,6 +1338,7 @@ var _world_frozen := false
 var _preview_wave := -1
 var _preview_icon := TextureRect.new()
 var _path_signature := []
+var _base_projection: Tower
 var _hud_rects_ready: bool = false
 var _last_speed_mult: float = -1.0
 var _shop_visual_state: Dictionary = {}
@@ -1605,24 +1606,25 @@ func _update_hud(now_ms: int) -> void:
 		_tower_stats_label.text = _BRAND.tower_stats(sel.get_effective_damage(game_state.sim_now()),
 			sel.effective_cooldown(), sel.effective_range())
 
+		var signature := [sel, sel.level, sel.tracker.path_levels.duplicate(),
+			sel.tracker.pending_promotion_path, sel.tracker.secondary_path, _compact_tower_panel,
+			sel.effective_range(), sel.effective_cooldown(), sel.damage_mult_bonus, sel.target_hit_count, sel.burst_until, sel.splash_mult_bonus, sel.chill_mult_bonus]
+		var changed: bool = signature != _path_signature
+		_path_signature = signature
 		# Base Upgrade Delta
 		if sel.level < 5:
 			var base_cost: int = sel.base_upgrade_cost()
-			var projected := sel.preview_copy()
-			projected.level += 1
+			if changed or _base_projection == null:
+				_base_projection = sel.preview_copy()
+				_base_projection.level += 1
 			var at_ms := game_state.sim_now()
-			var d_dmg := projected.get_effective_damage(at_ms) - sel.get_effective_damage(at_ms)
+			var d_dmg := _base_projection.get_effective_damage(at_ms) - sel.get_effective_damage(at_ms)
 			_base_upg_btn.text = "UPGRADE (%s)   DMG +%d" % [_BRAND.credits_amount_suffix(base_cost), d_dmg]
 			_base_upg_btn.disabled = game_state.gold < base_cost
 		else:
 			_base_upg_btn.text = "MAX LEVEL"
 			_base_upg_btn.disabled = true
 			
-		var signature := [sel, sel.level, sel.tracker.path_levels.duplicate(),
-			sel.tracker.pending_promotion_path, sel.tracker.secondary_path, _compact_tower_panel,
-			sel.effective_range(), sel.effective_cooldown()]
-		var changed: bool = signature != _path_signature
-		_path_signature = signature
 		for i in _path_upg_btns.size():
 			var path: String = pnames[i]
 			var lvl: int = sel.tracker.path_levels[path]
@@ -1644,7 +1646,7 @@ func _update_hud(now_ms: int) -> void:
 				btn.add_theme_font_size_override("font_size", 11)
 				btn.text = "%s\n%s\n%s" % [data.name, effect, path_status]
 			else:
-				btn.text = "%s %d\n%s" % [path, lvl, cost if reason == "" else reason]
+				btn.text = "%s +%d\n%s" % [path, lvl + 1, cost] if reason == "" else "%s\n%s" % [path, reason]
 
 		_target_btn.text = "Target: %s" % sel.target_mode.capitalize()
 		var sell_val: int = sel.sell_value(game_state.wave)
