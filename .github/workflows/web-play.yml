@@ -4,7 +4,7 @@ on:
     inputs:
       mode:
         type: choice
-        options: [beginner, standard]
+        options: [beginner, standard, hard, expert]
         default: beginner
       strategy:
         type: choice
@@ -44,6 +44,7 @@ jobs:
           path: build/web/
           if-no-files-found: error
       - env:
+          MANANET_REVIEW_FRAMES: ${{ github.ref_name == 'codex/mananet-advanced-qa' && 'home,unknown,grid-toxin-568,15-combat,upgrade-paths' || '' }}
           MODE: ${{ inputs.mode || 'beginner' }}
           STRATEGY: ${{ inputs.strategy || 'reinforce' }}
           ROUTE: ${{ inputs.route || 'spiral' }}
@@ -59,6 +60,7 @@ jobs:
             python3 tools/web/play.py --showcase
           else
             flags=()
+            if [[ "$GITHUB_REF_NAME" == codex/mananet-advanced-qa ]]; then flags+=(--pause-probe); fi
             if [[ "$STRATEGY" == adaptive ]]; then flags+=(--adaptive); fi
             if [[ "$STRATEGY" == hold ]]; then flags+=(--hold --comparison); fi
             python3 tools/web/play.py --map "$ROUTE" --mode "$MODE" "${flags[@]}" --evidence-dir "build/evidence/$ROUTE-$MODE-$STRATEGY"
