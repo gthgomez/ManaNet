@@ -148,7 +148,7 @@ func _sentry(c: Node2D, t: Tower, p: Vector2, ms: int, motion: bool) -> void:
 			recoil = clampf(1.-float(ms-t.last_shot_ms)/140.,0.,1.)
 	glow(c,p+Vector2(4,1),Vector2(size*1.14,size*.52),Color(.002,.009,.04,.89))
 	glow(c,p,Vector2(size*.88,size*.34),Color(0,0,.02,.76))
-	_cell(c,key,frame,p-aim*recoil*2.4,size,.77,Color.WHITE)
+	_cell(c,key,frame,p-aim*recoil*2.4,size,.77,Color("98667c") if t.suppressed_until > ms else Color.WHITE)
 	if key in TURNS:
 		if ms < t.muzzle_flash_until:
 			var tip := p+aim*size*.387-Vector2(0,size*.403)
@@ -196,6 +196,21 @@ func _walker(c: Node2D, e: Enemy, p: Vector2, ms: int, motion: bool, tint: Color
 		tint *= Color(.57,1.,1.55)
 	_cell(c,key,step+4*row,p,size,.675,tint,row==0 and heading.x<0)
 	var center := p - Vector2(0, size * .26)
+	for i in e.modifiers.size():
+		var tag: String = e.modifiers[i]
+		var sides := GameState.Director.MODIFIERS.find(tag) + 3
+		var point := center + Vector2(-12 + i*20, -13)
+		c.draw_circle(point, 8., Color("101529"))
+		c.draw_arc(point, 6., -PI/2, 1.5*PI, sides, [FOCUS, Color.SILVER, EDGE, Color.GOLD, Color.CYAN, Color.ORANGE_RED][sides-3], 2., true)
+	if e.type_name in ["BossNull","Nullcaster","BossTime","Chronophage"] and e.cue_start <= ms and ms < e.pulse_due and e.disrupt_until <= ms:
+		var reach: float = {"BossNull":145., "Nullcaster":108., "BossTime":195., "Chronophage":125.}[e.type_name]
+		c.draw_arc(p, reach, 0, TAU, 36, Color(1,.35,.19,.76), 2., true)
+	if e.type_name == "BossSingularity":
+		c.draw_arc(center, 29., 0, TAU, 3 + e.stage, [EDGE, FOCUS, Color.GOLD][e.stage-1], 4., true)
+	elif e.type_name == "PrismGuardian":
+		c.draw_arc(center, 14., 0, TAU, 3, EDGE, 2., true)
+	elif e.haste_until > ms:
+		c.draw_line(center, center + Vector2(-10,5), Color.GOLD, 3.)
 	if e.type_name == "Restorer":
 		c.draw_line(center - Vector2(5,0), center + Vector2(5,0), EDGE, 3.)
 		c.draw_line(center - Vector2(0,5), center + Vector2(0,5), EDGE, 3.)
