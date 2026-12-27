@@ -26,6 +26,7 @@ func _init() -> void:
 	_test_flame_burst_density_is_tick_phase_independent()
 	_test_burn_dps_is_tick_independent()
 	_test_boss_regen_works_at_sixty_fps()
+	_test_emp_regeneration()
 	_test_mage_vulnerability_applies_to_hit()
 	_test_projectile_swept_hit_at_high_speed()
 	_test_wave_shop_actions_require_pending()
@@ -329,6 +330,41 @@ func _test_burn_dps_is_tick_independent() -> void:
 	_check(absf(float(c) - 30.0) <= 2.0, "30 dps burn deals ~30 dmg/s at 32ms ticks (got %d)" % c)
 	_check(absi(a - b) <= 1 and absi(b - c) <= 1,
 		"burn damage is tick-size independent (%d/%d/%d)" % [a, b, c])
+
+func _test_emp_regeneration() -> void:
+	for speed in [1, 2, 3]:
+		var state := _make_straight_state()
+		state.wave_ready = false
+		state.next_spawn_ms = 999999999
+		state.speed_multiplier = float(speed)
+		var boss := EnemyScript.BossRegenerator.new(state.path)
+		boss.health = 300
+		boss.max_health = 600
+		state.enemies.append(boss)
+		var coil := TowerScript.new(Vector2(100, 100), "lightning", 1)
+		coil.tracker.path_levels["Bottom"] = 1
+		var wall := 100000
+		state.update_simulation(wall)
+		state.apply_hit(coil, boss, 1, state.sim_now())
+		_check(boss.disrupt_until == 1200, "EMP starts on the simulation clock")
+		for tick in range(10):
+			wall += 10
+			state.update_simulation(wall)
+		state.apply_hit(coil, boss, 1, state.sim_now())
+		_check(boss.disrupt_until == state.sim_now() + 1200, "EMP refreshes without stacking")
+		var hp: int = boss.health
+		boss.regen_accum = 0.25
+		for tick in range(120 / speed):
+			wall += 10
+			state.update_simulation(wall)
+		_check(boss.health == hp and is_equal_approx(boss.regen_accum, 0.25),
+			"EMP suppresses healing through expiry at %dx" % speed)
+		boss.disrupt_until = state.sim_now() + 5
+		state.update_simulation(wall + 10)
+		var expected: float = 0.25 + 45.0 * (10 * speed - 5) / 1000.0
+		_check(is_equal_approx(float(boss.health - hp) + boss.regen_accum, expected),
+			"Only post-expiry fractions heal at %dx" % speed)
+		state.dispose()
 
 func _test_boss_regen_works_at_sixty_fps() -> void:
 	var state := _make_straight_state()
