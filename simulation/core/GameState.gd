@@ -14,6 +14,8 @@ var run_id := ""
 var run_seed: int
 var starting_capacity := 10
 var continued := false
+var endless := false
+var entry_goal := 0
 var encounters := {}
 var peak_live := 0
 var first_leak := 0
@@ -166,6 +168,8 @@ func _init(p_path: Array = [], run_config: Dictionary = {}, p_map_id: int = 0) -
 		mode = "beginner"
 	goal = Director.GOALS[mode]
 	continued = false
+	endless = false
+	entry_goal = 0
 	encounters = {}
 	peak_live = 0
 	first_leak = 0
@@ -297,7 +301,7 @@ func _current_enemy_hp_multiplier() -> float:
 	var idx: float = float(mini(_wave_index(), 14))
 	var base := 1.0 + 0.05 * idx + 0.0035 * (idx * idx)
 	var chapter_scale := 1.0 + 0.062 * clampi(wave - 15, 0, 45)
-	return base * (1.0 + 1.18 * _late_wave_pressure()) * chapter_scale
+	return base * (1.0 + 1.18 * _late_wave_pressure()) * chapter_scale * Director.pressure(wave)
 
 func _current_enemy_speed_multiplier() -> float:
 	return 1.0 + 0.006 * float(mini(28, _wave_index())) + 0.10 * _late_wave_pressure()
@@ -478,6 +482,8 @@ func add_effect(kind: String, pos: Vector2, now_ms: int,
 	var wall_now: int = _wall_ms if _wall_ms != 0 else now_ms
 	var final_until: int = until_ms_override if until_ms_override >= 0 else (wall_now + duration)
 	var has_tp: bool = target_pos != Vector2.ZERO
+	if effects.size() >= 160:
+		return
 	effects.append(Effect.new(kind, pos, final_until, radius, color, text, wall_now, dy, target_pos, has_tp))
 
 func emit_event(event: Dictionary) -> void:
@@ -760,7 +766,15 @@ func _apply_wave_shop_card(card_id: String, now_ms: int) -> void:
 # ---------------------------------------------------------------------------
 
 func _is_boss_wave() -> bool:
-	return Director.BOSSES.has(wave)
+	return wave % 5 == 0 if wave > 60 else Director.BOSSES.has(wave)
+
+func featured() -> String:
+	if wave <= 60:
+		return Director.FEATURE[wave-1]
+	return schedule()[0].id
+
+func boss_name() -> String:
+	return Director.ROSTER[featured()][0] if _is_boss_wave() else ""
 
 ## Boss waves: 1 boss + the usual non-boss wave count as trash.
 ## Boss waves must be peaks, not the easiest waves in the run.
@@ -798,7 +812,9 @@ func wave_resolved_count() -> int:
 	return maxi(0, enemies_spawned + wave_summons - enemies.size())
 
 func _release_fragments(source: Enemy, amount: int) -> void:
-	for i in mini(amount, maxi(0, 80 - enemies.size())):
+	for i in mini(amount, maxi(0, Director.LIMIT - enemies.size())):
+		if endless and wave_summons >= Director.SUMMON_LIMIT:
+			break
 		var child := Enemy.SwarmMinion.new(path)
 		child.pos = source.pos + Vector2((i - 1) * 4, 0)
 		child.path_index = source.path_index
@@ -815,7 +831,9 @@ func _encounter(id: String) -> void:
 		encounters[id] = 0
 
 func _summon_pod(unit: Enemy, count: int, pending: Array) -> void:
-	for i in mini(count, maxi(0, 80 - enemies.size() - pending.size())):
+	for i in mini(count, maxi(0, Director.LIMIT - enemies.size() - pending.size())):
+		if endless and wave_summons >= Director.SUMMON_LIMIT:
+			break
 		var child := Enemy.SwarmMinion.new(path)
 		child.pos = unit.pos + Vector2((i - 1) * 5, 0)
 		child.path_index = unit.path_index
@@ -1113,7 +1131,9 @@ func apply_hit(tower: Tower, target: Enemy, damage: int, now_ms: int) -> void:
 		if tower.tracker.path_levels["Middle"] >= 2:
 			var flare_ms: int = 2500 + 500 * tower.tracker.path_levels["Middle"]
 			target.revealed_until = maxi(target.revealed_until, now_ms + flare_ms)
-			add_effect("radar_pulse", target.pos, now_ms, 650, -1, 110, Color(0.784, 0.902, 0.196))
+			if effects.size() < 36 and now_ms >= target.last_radar + 500:
+				target.last_radar = now_ms
+				add_effect("radar_pulse", target.pos, now_ms, 420, -1, 65, Color(0.784, 0.902, 0.196))
 		target.armor = maxf(0.0, target.armor - tower.armor_ignore())
 		# Longshot Sniper variant — Mark the target for 3s
 		if tower.variant_key == "sniper_longshot":
@@ -1316,7 +1336,7 @@ func _advance_combat(now_ms: int, sim_dt_ms: float) -> void:
 	var sim_ms: int = sim_now()
 
 	# Step 1: spawn
-	if enemies_spawned < get_wave_spawn_total() and sim_ms >= next_spawn_ms:
+	if enemies_spawned < get_wave_spawn_total() and sim_ms >= next_spawn_ms and enemies.size() < Director.LIMIT:
 		spawn_enemy(sim_ms)
 
 	# Step 2: move enemies, detect leaks
@@ -1462,6 +1482,8 @@ func _advance_combat(now_ms: int, sim_dt_ms: float) -> void:
 			enemy.spawned_swarm = true
 			add_effect("explosion", enemy.pos, now_ms, 700, -1, 90, Color(1.0, 0.5, 0.1, 0.55))
 			for _i in range(4):
+				if enemies.size() >= Director.LIMIT:
+					break
 				var minion := Enemy.SwarmMinion.new(path)
 				minion.health = maxi(1, int(float(minion.health) * _current_enemy_hp_multiplier() * _enemy_hp_mult))
 				minion.max_health = minion.health
@@ -1511,11 +1533,20 @@ func _advance_combat(now_ms: int, sim_dt_ms: float) -> void:
 			stat_perfect_waves += 1
 			add_effect("banner", Vector2(_MAPS.WIDTH / 2.0, 48), now_ms, 1000, -1, 30,
 					   Color(0.471, 1.0, 0.471), "PERFECT WAVE")
-		if wave >= goal:
+		if not endless and wave >= goal:
 			game_state = "won"
 			last_message = "All %d waves cleared." % goal
 			return
 		_prepare_next_wave()
+
+func begin_endless() -> bool:
+	if game_state != "won" or not Director.CHAPTERS.has(goal) or wave != goal:
+		return false
+	entry_goal = goal
+	endless = true
+	game_state = "playing"
+	_prepare_next_wave()
+	return true
 
 func continue_chapter() -> bool:
 	if game_state != "won" or not Director.CHAPTERS.has(goal) or goal == Director.CHAPTERS.back():
