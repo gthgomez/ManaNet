@@ -10,7 +10,12 @@ mkdir -p build/web
 mkdir -p "$stage/art/references/authoritative/nov-2026"
 cp art/references/authoritative/nov-2026/reference_{a_main_menu,b_map_select,c_gameplay}.png "$stage/art/references/authoritative/nov-2026/"
 cp -R assets autoloads data feedback input rendering scenes simulation ui project.godot "$stage/"
-rm -f "$stage/assets/splash.png" "$stage/assets/splash.png.import"
+# The all-resources export also bundles unreferenced, imported textures.
+# Omit archival key art and platform launcher layers only in this temporary
+# copy. The game uses assets/arcana, sprites/production and the new boot mark.
+rm -f "$stage/assets"/{splash,icon_bg,icon_fg,icon_mono,icon_premium}.png{,.import} \
+      "$stage/assets/sprites"/{enemies,maps,towers}/*.jpg{,.import} \
+      "$stage/assets/sprites/ui"/title_logo.png{,.import}
 rm -f "$stage/scenes/AutomatedTest.tscn" "$stage/scenes/SimTest.tscn"
 cp tools/web/observer.gd.txt "$stage/WebObserver.gd"
 cp tools/web/preset.cfg "$stage/export_presets.cfg"
