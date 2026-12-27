@@ -242,7 +242,7 @@ def swipe_to_plaza():
             if balance() != before - price:
                 raise RuntimeError("Incorrect path purchase charge")
             tap("details")
-            wait("h.tiers0 && h.tiers0.text.includes('8% → 11%')")
+            wait("h.tiers0 && h.tiers0.text.includes('8% to 11%')")
             capture("grid-toxin-568")
         tap("closeDetails")
         wait("!h.closeDetails && h.details")
