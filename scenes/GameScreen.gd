@@ -823,7 +823,8 @@ func _refresh_pause(now_ms: int) -> void:
 	var sector: String = _MAPS.MAPS[game_state.map_id]["name"]
 	if game_state.endless:
 		sector += "  ·  +6 Shards / 5 waves"
-	_pause_sector.text = sector.to_upper()
+	_pause_sector.text = "%s  ·  %s  ·  #%d" % [sector.to_upper(), game_state.mode.capitalize(), game_state.run_seed]
+	_pause_sector.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_pause_status_lbl.text = "Wave %d/%s   ·   %s   ·   %s" % [
 		game_state.wave, "Endless" if game_state.endless else str(game_state.goal), _BRAND.integrity_percent(game_state.lives, _integrity_max),
 		_BRAND.credits_hud(game_state.gold)]
