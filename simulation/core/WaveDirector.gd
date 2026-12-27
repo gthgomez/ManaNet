@@ -1,10 +1,17 @@
 extends RefCounted
 ## Authored formations use a separate seed stream. Each row lists the groups
 ## in travel order. Repeating an ID allocates another share of the wave.
-const GOALS := {"beginner": 15}
-const BOSSES := {5: "BossShieldBrute", 10: "BossSwarmCarrier", 15: "BossRegenerator"}
+const GOALS := {"beginner": 15, "standard": 30}
+const LIVES := {"beginner": 10, "standard": 8}
+const CHAPTERS := [15, 30]
+const BOSSES := {5: "BossShieldBrute", 10: "BossSwarmCarrier", 15: "BossRegenerator", 20: "BossColossus", 25: "BossPhantom", 30: "BossArchon"}
 const BOSS_GAP := 600
 const ROSTER := {
+	"PhaseRunner": ["Phase Runner", "Slow before phase", 4, "FastScout", "phase"],
+	"ManaLeech": ["Mana Leech", "Range or EMP", 5, "FlyingDrone", "drain"],
+	"BossColossus": ["Iron Colossus", "Break plates with hits", 25, "BossShieldBrute", "plates"],
+	"BossPhantom": ["Phantom King", "Overlap detectors", 28, "BossSwarmCarrier", "cloak"],
+	"BossArchon": ["Corrupted Archon", "EMP stops summons", 32, "BossRegenerator", "support"],
 	"Enemy": ["Bitling", "Cover a bend", 1, "Enemy", "walk"],
 	"SwarmMinion": ["Fragment", "Use splash", 1, "SwarmMinion", "pack"],
 	"Dashling": ["Dashling", "Slow or rapid fire", 2, "FastScout", "rush"],
@@ -34,13 +41,44 @@ const FORMATIONS := [
 	"Enemy FastScout Enemy ArmoredTank FlyingDrone SwarmMinion Enemy Dashling Enemy",
 	"ArmoredTank Enemy HeavyBrute SwarmMinion Enemy Dashling Enemy",
 	"Dashling Enemy SwarmMinion Enemy FastScout Enemy ArmoredTank Enemy FlyingDrone Enemy SwarmMinion Enemy",
-	"Enemy ArmoredTank SwarmMinion Enemy FastScout Enemy HeavyBrute Enemy SwarmMinion FlyingDrone Enemy Enemy"
+	"Enemy ArmoredTank SwarmMinion Enemy FastScout Enemy HeavyBrute Enemy SwarmMinion FlyingDrone Enemy Enemy",
+	"Enemy Splitter Enemy SwarmMinion Enemy Dashling Enemy",
+	"ArmoredTank Enemy FastScout Enemy Enemy SwarmMinion Dashling",
+	"ArmoredTank Restorer Dashling Enemy ArmoredTank Restorer Dashling Enemy",
+	"Enemy SwarmMinion Enemy Dashling Enemy FastScout Enemy",
+	"ArmoredTank Enemy Dashling Enemy Splitter SwarmMinion Enemy",
+	"Enemy WardWeaver ArmoredTank Enemy Dashling SwarmMinion Enemy",
+	"Enemy HeavyBrute Enemy Restorer Dashling Enemy FlyingDrone",
+	"Enemy SwarmMinion Enemy ArmoredTank Enemy FastScout Enemy",
+	"Enemy PhaseRunner Enemy ArmoredTank Enemy Dashling Enemy",
+	"Enemy FastScout Enemy FlyingDrone Enemy PhaseRunner Enemy",
+	"Enemy WardWeaver HeavyBrute Enemy Dashling Enemy ArmoredTank",
+	"ArmoredTank ManaLeech Enemy Dashling SwarmMinion Enemy Enemy",
+	"Splitter SwarmMinion Enemy Splitter Dashling Enemy Splitter Enemy",
+	"Enemy SwarmMinion Enemy Enemy Dashling WardWeaver Enemy",
+	"Enemy ArmoredTank Enemy PhaseRunner Enemy ManaLeech Enemy Dashling"
 ]
 const FEATURE := ["Enemy", "SwarmMinion", "Dashling", "ArmoredTank", "BossShieldBrute",
 	"FastScout", "FastScout", "FlyingDrone", "FastScout", "BossSwarmCarrier", "HeavyBrute",
-	"FlyingDrone", "HeavyBrute", "FlyingDrone", "BossRegenerator"]
+	"FlyingDrone", "HeavyBrute", "FlyingDrone", "BossRegenerator",
+	"Splitter", "FastScout", "Restorer", "Dashling", "BossColossus",
+	"WardWeaver", "Restorer", "FastScout", "PhaseRunner", "BossPhantom",
+	"WardWeaver", "ManaLeech", "Splitter", "WardWeaver", "BossArchon"]
 
 static func create(id: String, path: Array) -> Enemy:
+	if id in ["PhaseRunner", "ManaLeech", "BossColossus", "BossPhantom", "BossArchon"]:
+		var special := Enemy.new(path)
+		special.type_name = id
+		special.speed = {"PhaseRunner": 3.1, "ManaLeech": 1.65, "BossColossus": 1.0, "BossPhantom": 1.7, "BossArchon": 1.2}[id]
+		special.health = {"PhaseRunner": 95, "ManaLeech": 165, "BossColossus": 1450, "BossPhantom": 1350, "BossArchon": 1800}[id]
+		special.max_health = special.health
+		if id.begins_with("Boss"):
+			special.radius = 23
+			special.reward = 140
+		if id == "BossColossus":
+			special.plates = 12
+			special.armor = 0.6
+		return special
 	match id:
 		"Enemy": return Enemy.new(path)
 		"SwarmMinion": return Enemy.SwarmMinion.new(path)
@@ -96,7 +134,15 @@ static func build(run_seed: int, map_id: int, mode: String, wave: int, count: in
 		var n := ceili(float(remaining) / (ids.size() - i))
 		if i + 1 < ids.size() and n > 2:
 			n = clampi(n + stream.randi_range(-1, 1), 1, remaining - (ids.size() - i - 1))
+		if ids[i] in ["Restorer", "WardWeaver", "ManaLeech"]:
+			n = mini(n, 2)
+		if ids[i] == "Splitter":
+			n = mini(n, 3 if wave == 28 else 4)
 		var interval: int = maxi(1, roundi(gap * 0.75)) if ids[i] == "SwarmMinion" else gap
+		if wave == 28 and ids[i] == "Splitter":
+			interval = 210
+		if wave == 28 and ids[i] == "Enemy":
+			interval += 180
 		groups.append(group(ids[i], start, interval, n))
 		start += interval * n
 		remaining -= n
