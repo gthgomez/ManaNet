@@ -502,10 +502,12 @@ def play():
                     raise RuntimeError(f"Reload changed {field}")
             capture(f"resume-{wave}")
         label = hud()["wave"]["text"]
-        goal_match = re.search(r"(\d+)\s*/\s*(\d+|∞)", label)
+        goal_match = re.search(r"(\d+)\s*/\s*(\d+|∞|Endless)", label)
         if not goal_match or int(goal_match[1]) != wave:
             raise RuntimeError("Unexpected wave")
         goal = int(goal_match[2]) if goal_match[2].isdigit() else None
+        if args.continue_to == "endless" and continuation is None and goal is not None:
+            raise RuntimeError("Missing Endless HUD")
         warning = hud().get("preview", {}).get("text", "")
         target = len(spots[args.map])
         if args.map in ("gauntlet", "s-curve"):
@@ -707,6 +709,20 @@ def play():
             return
         capture(f"{wave:02}-patch")
         if args.stop_after == wave:
+            if goal is None:
+                click("patch0")
+                wait("h.start && !h.patch0")
+                if not re.search(rf"\b{wave + 1}\s*/\s*Endless", hud()["wave"]["text"]):
+                    raise RuntimeError("Generated boss did not resolve")
+                capture("endless-next")
+                click("pause")
+                wait("h.quit && h.quit.text.includes('Retire')")
+                click("quit")
+                wait("h.quit.text.includes('?')")
+                click("quit")
+                wait("h.play", 60)
+                capture("retired")
+                print("Retired after", wave, flush=True)
             print(f"Stopped after wave {wave}, no victory claimed", flush=True)
             return
         click("patch0")
