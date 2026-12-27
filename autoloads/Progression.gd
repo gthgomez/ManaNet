@@ -559,6 +559,18 @@ func _as_int(value, fallback: int = 0) -> int:
 	return fallback
 
 func _normalize_profile(profile: Dictionary) -> void:
+	# JSON numbers arrive as floats. Keep zero kills as a real discovery.
+	var threats := {}
+	if profile.get("threats") is Dictionary:
+		for id in profile.threats:
+			if GameState.Director.ROSTER.has(id):
+				var kills := _as_int(profile.threats[id], -1)
+				if kills >= 0:
+					threats[id] = kills
+	profile.threats = threats
+	for section in ["records", "reward_ledger", "checkpoint"]:
+		if not profile.get(section) is Dictionary:
+			profile[section] = {}
 	for key in ["active_starting_tower", "active_modifier", "active_modifier_2"]:
 		var v = profile.get(key)
 		profile[key] = "" if v == null else str(v)
