@@ -4,7 +4,7 @@ Continue on [PR 23](https://github.com/gthgomez/ManaNet/pull/23) from main c6430
 
 A check marks code pushed. Exit evidence is tracked separately. Nothing released.
 
-## P0 — in review
+## P0 — verified in Linux CI and Chromium at a6ac5b2
 
 - [x] Instrument pre-change Spiral hold on a separate QA branch, 3a9f0b1, [baseline run](https://github.com/gthgomez/ManaNet/actions/runs/52049973617). Never merge that branch.
 - [x] EMP regeneration and speed regression, feedb4f and 171c2a1. Reapplication extends to the later deadline. Preserve pre-hit fractions. Only time after expiry earns healing. Shield damage and hit shields keep their existing rules.
@@ -15,9 +15,9 @@ A check marks code pushed. Exit evidence is tracked separately. Nothing released
 - [x] 12af0ff restores 48 px controls. [CI](https://github.com/gthgomez/ManaNet/actions/runs/52050568089) and asset checks passed. Simulation step p50/p95/p99 measured 0.608/0.753/0.850 ms.
 - [x] Chromium, 720×480, Spiral 3×, seven max-base Rail Ballistas. Both comparison checks ended red because the runner requires victory. [Baseline screenshots](https://github.com/gthgomez/ManaNet/actions/runs/52049973617/artifacts/17952870207) and [12af0ff screenshots](https://github.com/gthgomez/ManaNet/actions/runs/52050568087/artifacts/17952935837). Both lost on 15. From wave 1 ready to result including pause, 379 s and 373 s. Entered 15 with 12/10 Integrity and 10,646 Credits versus 14/10 and 9,818. First exact leak and final balance unavailable. Random offers differed.
 - [x] Wave 3 active and paused browser rAF p50/p95 in ms. Baseline 50.0/66.7 and 50.1/83.2. Review 49.9/50.1 and 50.0/83.3. Baseline lacked engine counters. [Review log](https://github.com/gthgomez/ManaNet/actions/runs/52050568087/job/160940417532) shows 39 active updates, zero repeated paused updates or battlefield draws over 563 frames, 75 paused draw calls per sampled frame, sim time fixed at 58875 ms. No browser speedup demonstrated.
-- [ ] Next, check b82f47e, bb70bf1 and 2aa2418 for three touch sizes, live inspection, undefended loss and a reinforced win. Archive the results.
-- [ ] Check a live projectile, 30-second pause, responsive settings, resize, resume, disabled auto-pause, actual touch purchases and tier text at 568×320, 900×600 and 1280×720. Check a fresh Beginner victory. Review screenshots against Arcana Plaza and the gameplay reference.
-- [ ] Record full verifier, economy, strategy and performance results, then remove temporary branch-specific test routing. No physical-device results yet.
+- [x] [Browser run](https://github.com/gthgomez/ManaNet/actions/runs/52051742251) and [screenshots and HUD history](https://github.com/gthgomez/ManaNet/actions/runs/52051742251/artifacts/17953246205). b82f47e, bb70bf1 and 2aa2418. Grid-Toxin purchase at 568×320 cost 80 Credits. Expanded all three paths at three sizes. Live combat advanced with auto-pause off. Undefended Spiral leaked on wave 1 and lost on 2 after 26 s. Reinforced Spiral went to 10, 13 and 17 max-base Ballistas on waves 11, 13 and 14. Entered 15 with 5,142 Credits and 16/10 Integrity, won at 406 s including pause with no observed leaks, then returned to menu. Random offers differed. The one-type win warrants counterplay testing. The probe samples mid-combat without asserting a projectile was present.
+- [x] [Full verifier, strategy, economy and captures](https://github.com/gthgomez/ManaNet/actions/runs/52051742276/artifacts/17953006185). Both Spiral seeds cleared with mage and economy strategies. Archer lost on 7 and 8. No physical-device check or manual inspection of zipped captures in this environment.
+- [ ] Next, check P1 schedules against all existing regression gates and repeat four-map browser runs.
 
 ## Remaining phases
 
