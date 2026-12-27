@@ -821,6 +821,8 @@ func _refresh_pause(now_ms: int) -> void:
 		return
 	_pause_snapshot = snapshot
 	var sector: String = _MAPS.MAPS[game_state.map_id]["name"]
+	if game_state.endless:
+		sector += "  ·  +6 Shards / 5 waves"
 	_pause_sector.text = sector.to_upper()
 	_pause_status_lbl.text = "Wave %d/%s   ·   %s   ·   %s" % [
 		game_state.wave, "Endless" if game_state.endless else str(game_state.goal), _BRAND.integrity_percent(game_state.lives, _integrity_max),
@@ -1435,11 +1437,12 @@ func _show_incoming(wave: int) -> void:
 			var name: String = GameState.Director.ROSTER[group.id][0]
 			for tag in group.modifiers:
 				tags.append(tag)
-			lines.append("%d × %s %s" % [group.count, name, " ".join(group.modifiers)])
+			var conditional := " (may split)" if group.conditional > 0 else ""
+			lines.append("%d × %s %s%s" % [group.count, name, " ".join(group.modifiers), conditional])
 			if group.id == id:
 				count += group.count
 		_preview_icon.texture = null
-		var key: String = entry[3]
+		var key: String = renderer.units.resolve_actor(id) if renderer.arcana else entry[3]
 		if renderer.arcana and renderer.units.textures.has(key):
 			var icon := AtlasTexture.new()
 			icon.atlas = renderer.units.textures[key]
@@ -1449,7 +1452,7 @@ func _show_incoming(wave: int) -> void:
 		_wave_btn.tooltip_text = " > ".join(lines)
 		_preview_hint = "%d × %s · %s" % [count, entry[0], entry[1]]
 		if not tags.is_empty():
-			_preview_hint = "%s · %s · %s" % [entry[0], "+".join(tags), entry[1]]
+			_preview_hint = "%s · %s · %s escort" % [entry[0], entry[1], "+".join(tags)]
 	_instruction_label.text = _preview_hint
 	_preview_icon.visible = _preview_icon.texture != null
 
