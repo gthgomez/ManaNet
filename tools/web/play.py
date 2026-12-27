@@ -17,6 +17,11 @@ parser.add_argument("--touch-menus", action="store_true", help="Swipe through se
 parser.add_argument("--menus", action="store_true", help="Check pre-game navigation and launch Arcana Plaza")
 parser.add_argument("--manual", action="store_true", help="Play yourself in Chromium")
 parser.add_argument("--showcase", action="store_true", help="Capture the six-defender Plaza at reference resolution")
+parser.add_argument("--mode", choices=["beginner", "standard", "hard", "expert"], default="beginner")
+parser.add_argument("--continue-to", choices=["next", "endless"])
+parser.add_argument("--stop-after", type=int, help="Stop after resolving this wave, without claiming victory")
+parser.add_argument("--adaptive", action="store_true", help="Respond to visible threats with branch purchases")
+parser.add_argument("--comparison", action="store_true", help="Record a genuine defeat without failing other comparisons")
 parser.add_argument("--hold", action="store_true", help="Keep the original seven-tower Spiral strategy")
 parser.add_argument("--speed", type=int, default=3, choices=[1, 2, 3])
 parser.add_argument("--map", choices=["spiral", "gauntlet", "s-curve", "plaza"], default="spiral")
@@ -24,6 +29,12 @@ parser.add_argument("--evidence-dir", type=Path, help="Unique directory for scre
 parser.add_argument("--undefended", action="store_true", help="Verify defeat and return with no purchases")
 parser.add_argument("--pause-probe", action="store_true")
 args = parser.parse_args()
+if args.hold and args.adaptive:
+    parser.error("Choose one strategy")
+if args.continue_to == "endless" and not args.stop_after:
+    parser.error("Endless requires a finite --stop-after")
+if args.stop_after is not None and args.stop_after < 1:
+    parser.error("--stop-after must be positive")
 if args.showcase:
     args.map = "plaza"
 evidence = args.evidence_dir or root / "build" / "evidence"
@@ -95,6 +106,8 @@ def balance():
 def purchase(index):
     if args.map == "plaza" and index < len(plaza_loadout):
         return plaza_loadout[index]
+    if args.adaptive and index == 7:
+        return "lightning"
     return "sniper"
 
 
@@ -393,6 +406,8 @@ def play():
     click("play")
     wait("h.map2")
     capture("maps")
+    if args.mode != "beginner":
+        click(args.mode)
     target_map = "map" + str(["spiral", "gauntlet", "s-curve", "plaza"].index(args.map))
     for _ in range(3):
         panel = hud()
@@ -413,10 +428,18 @@ def play():
     history = []
     built = []
     maxed = set()
-    for wave in range(1, 16):
+    wave = 0
+    continuation = args.continue_to
+    decisions = []
+    while True:
+        wave += 1
         wait("h.start && !h.patch0")
-        if int(re.search(r"\d+", hud()["wave"]["text"])[0]) != wave:
+        label = hud()["wave"]["text"]
+        goal_match = re.search(r"(\d+)\s*/\s*(\d+|∞)", label)
+        if not goal_match or int(goal_match[1]) != wave:
             raise RuntimeError("Unexpected wave")
+        goal = int(goal_match[2]) if goal_match[2].isdigit() else None
+        warning = hud().get("preview", {}).get("text", "")
         target = len(spots[args.map])
         if args.map == "spiral" and (args.hold or wave < 11):
             target = 7
@@ -430,6 +453,8 @@ def play():
             click("closePanel")
         if args.showcase:
             target = 6
+        if args.hold:
+            target = min(7, target)
         if args.undefended:
             target = 0
         armed = None
@@ -470,6 +495,25 @@ def play():
             page.wait_for_timeout(1500)
             capture("plaza-combat")
             return
+        if args.adaptive and warning:
+            for index, pos in enumerate(built):
+                kind = purchase(index)
+                counter = (kind == "sniper" and "Pierce" in warning
+                           or kind == "lightning" and "EMP" in warning
+                           or kind == "archer" and "Detect" in warning)
+                if not counter or balance() < 80:
+                    continue
+                board(pos)
+                if "path2" in hud() and not hud()["path2"]["disabled"]:
+                    before = balance()
+                    click("path2")
+                    if balance() < before:
+                        decisions.append([wave, warning, kind, pos, "Bottom", before-balance()])
+                        print("Counter", decisions[-1], flush=True)
+                if "closePanel" in hud():
+                    click("closePanel")
+                if decisions and decisions[-1][0] == wave:
+                    break
         if len(built) == target:
             for pos in built:
                 if pos in maxed:
@@ -518,7 +562,8 @@ def play():
                 raise TimeoutError(f"Wave {wave} did not resolve")
             page.wait_for_timeout(300)
         history.append(dict(wave=wave, elapsed=round(time.monotonic()-started, 2),
-                            first_leak=first_leak, map=args.map, hold=args.hold,
+                            first_leak=first_leak, map=args.map, mode=args.mode, goal=goal,
+                            hold=args.hold, adaptive=args.adaptive, decisions=decisions.copy(),
                             undefended=args.undefended, placements=built.copy(),
                             max_base=len(maxed), hud=current))
         (evidence / "journey.json").write_text(json.dumps(history, indent=2))
@@ -528,15 +573,26 @@ def play():
             if args.undefended:
                 if "GAME OVER" not in hud()["result"]["text"].upper():
                     raise RuntimeError("Expected defeat without towers")
-            elif wave != 15 or "VICTORY" not in hud()["result"]["text"].upper():
+            elif "GAME OVER" in hud()["result"]["text"].upper() and args.comparison:
+                print(f"Comparison loss on wave {wave}", flush=True)
+            elif wave != goal or "VICTORY" not in hud()["result"]["text"].upper():
                 raise RuntimeError(f"Defeat on wave {wave}")
+            elif continuation and (not args.stop_after or wave < args.stop_after):
+                click(continuation)
+                continuation = None
+                wait("h.start || h.patch0")
+                if "patch0" in hud():
+                    click("patch0")
+                continue
             click("menu")
             wait("h.play")
             capture("returned")
             return
         capture(f"{wave:02}-patch")
+        if args.stop_after == wave:
+            print(f"Stopped after wave {wave}, no victory claimed", flush=True)
+            return
         click("patch0")
-    raise RuntimeError("Missing results screen")
 
 
 server = None
