@@ -38,6 +38,13 @@ A check marks code pushed. Exit evidence is tracked separately. Nothing released
 
 - [x] [Replay at 52a0c93](https://github.com/gthgomez/ManaNet/actions/runs/52055208576). Four adaptive wins with no observed leak. S-Curve 346 s, 2807 Credits, 15/10. Gauntlet 359 s, 2351, 13/10. Both deployed 20 defenders including EMP at (390,345) and (205,400) respectively. Spiral 362 s, 3805, 14/10. Plaza 454 s, 112, 12/10. Values are at wave 15 launch. All four holds lost. [Full CI](https://github.com/gthgomez/ManaNet/actions/runs/52055208601) passed. Browser instructions 2d5efe8.
 
+## P2 — Standard
+
+- [x] [PR 25](https://github.com/gthgomez/ManaNet/pull/25) follows 52a0c93. Authored groups and chapter combat 46ceb0d, 646d265, 1e6745e and 70a1a46. Serialization a765092, incremental awards 1a47051. Screens 3e09238, a4adce7, a855c36 and 91c293f.
+- [x] [Nine Blender candidate sheets and masters](https://github.com/gthgomez/ManaNet/actions/runs/52057143309/artifacts/17955485328) at 076d4ef from foundry 8bae1b0. Six regular sheets of 536–584 KiB, three boss sheets about 1.2 MiB each. Twelve poses per sheet. No human promotion yet. Use CANDIDATES=1 BLENDS=/tmp/masters SAMPLES=12 DENOISE=1 blender -b --factory-startup --python-exit-code 1 -P tools/arcana/foundry.py.
+- [x] [CI and full verifier at 03f8e78](https://github.com/gthgomez/ManaNet/actions/runs/52057338648) passed the 23f3653 failed save, retry, resume and loss scenario. Reproduce with an isolated profile and tests/simulation/save_faults.gd.
+- [ ] [Browser journeys](https://github.com/gthgomez/ManaNet/actions/runs/52057338663) use 8e19f21, e003ec8 and feec93e. Reproduce with python3 tools/web/play.py --mode standard --map spiral --adaptive or python3 tools/web/play.py --map spiral --adaptive --continue-to next --reload-before 17. Check all four direct maps, 18 and 28. Verify the controlled convoy regression 90af2d0.
+
 ## Remaining phases
 
 - [x] P1 — deterministic schedules and shared rules, authored 1–15, three support enemies, browser routes and hold versus adaptive comparisons on all maps.
