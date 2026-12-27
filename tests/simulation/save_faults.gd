@@ -20,6 +20,7 @@ var _fail: int = 0
 func _init() -> void:
 	print("--- SAVE FAULT INJECTION ---")
 	_ensure_scratch()
+	_test_campaign_checkpoint()
 	_test_save_before_initialize_persists()
 	_test_invalid_json_is_quarantined()
 	_test_invalid_schema_is_normalized()
@@ -765,3 +766,62 @@ func _test_environment_override_isolates_autoload() -> void:
 		_check(p._save_path != "user://td_progression.json",
 			"override keeps the autoload off the real player profile")
 	p.free()
+
+func _test_campaign_checkpoint() -> void:
+	const Snapshot = preload("res://simulation/core/RunSnapshot.gd")
+	var path := _path("chapter.json")
+	_write_text(path, JSON.stringify({"version": 7, "banked_rp": 80}))
+	var p := ProgressionScript.new()
+	p.initialize(path)
+	var gs := _make_run_state("won")
+	gs.run_id = "checkpoint-test"
+	gs.wave = 15
+	gs.stat_waves_survived = 15
+	var tower := gs._configure_tower(Tower.new(Vector2(330, 220), "archer", 1))
+	tower.target_mode = "last"
+	tower.tracker.path_levels.Bottom = 1
+	gs.towers.append(tower)
+	gs.tower_id_counter = 2
+	var failed := p.record_run(gs, 0)
+	_check(failed.save_failed and p.has_pending_run(), "Chapter grant stays pending when storage is blocked")
+	_check(p.recover_blocked_profile().get("success", false), "Scratch storage recovered")
+	var saved := p.retry_pending_run()
+	_check(saved.persisted, "Win and checkpoint retry together")
+	var balance := p.get_banked_rp()
+	p.free()
+	var reload := ProgressionScript.new()
+	reload.initialize(path)
+	var checkpoint := reload.checkpoint()
+	_check(not checkpoint.is_empty(), "Reload finds secured win")
+	_check(reload.record_run(gs, 0).get("duplicate", false) and reload.get_banked_rp() == balance, "Durable win receipt prevents double award")
+	var bad := checkpoint.duplicate(true)
+	bad.version = 999
+	_check(Snapshot.decode(bad) == null, "Reject future checkpoint")
+	bad = checkpoint.duplicate(true)
+	bad.payload = "corrupt"
+	_check(Snapshot.decode(bad) == null, "Reject corrupt checkpoint")
+	reload.pending_resume = "next"
+	var restored := reload.resume_state()
+	_check(restored != null, "Resume chapter")
+	if restored != null:
+		_check(restored.wave == 16 and restored.goal == 30 and restored.continued and restored.mode == "beginner",
+			"Continuation preserves starting mode and skips completed wave")
+		_check(restored.gold == gs.gold and restored.lives == gs.lives and restored.rng.state == gs.rng.state,
+			"Economy, Integrity and combat stream round trip")
+		_check(restored.towers.size() == 1 and restored.towers[0].target_mode == "last" and restored.towers[0].tracker.path_levels.Bottom == 1,
+			"Defender targeting and upgrade survive")
+		var pending := Snapshot.decode(Snapshot.encode(restored))
+		_check(pending != null and pending.get_wave_shop_offers() == restored.get_wave_shop_offers(),
+			"Pending Patch choices survive without reroll")
+		if pending != null:
+			pending.dispose()
+		restored.stat_tower_kills_by_type.archer += 2
+		restored.game_state = "game_over"
+		restored.lives = 0
+		var loss := reload.record_run(restored, 0)
+		_check(loss.persisted and reload.get_banked_rp() == balance, "Loss preserves secured grant")
+		_check(reload.get_profile().tower_kill_counts.archer == 43, "Only incremental kill counts banked")
+		_check(reload.get_profile().run_history[0].won and reload.checkpoint().is_empty(), "Defeat retires checkpoint without erasing win")
+		restored.dispose()
+	gs.dispose()
+	reload.free()
