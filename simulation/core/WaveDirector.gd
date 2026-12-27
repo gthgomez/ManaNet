@@ -194,8 +194,10 @@ static func group(id: String, start: int, interval: int, count: int, boss := fal
 	return entry
 
 static func build(run_seed: int, map_id: int, mode: String, wave: int, count: int, gap: int) -> Array:
-	if wave < 1 or wave > FORMATIONS.size() or not GOALS.has(mode) or count < 1 or gap < 1:
+	if wave < 1 or not GOALS.has(mode) or count < 1 or gap < 1:
 		return []
+	if wave > 60:
+		return generate(run_seed, map_id, mode, wave)
 	var stream := RandomNumberGenerator.new()
 	stream.seed = hash([run_seed, map_id, mode, wave])
 	var groups := []
@@ -237,5 +239,85 @@ static func build(run_seed: int, map_id: int, mode: String, wave: int, count: in
 		groups.append(group(ids[i], start, interval, n, false, tags))
 		start += interval * n
 		remaining -= n
+	groups.make_read_only()
+	return groups
+
+# Rules version participates in replay identity. A wave is an independent draw.
+const RULES := 1
+const LIMIT := 80
+const SUMMON_LIMIT := 24
+const LIBRARY := [
+	[61, "ArmoredTank Enemy Restorer Dashling SwarmMinion PrismGuardian Enemy"],
+	[61, "Ghostblade Enemy Nullcaster Enemy FlyingDrone ArmoredTank Enemy"],
+	[61, "PrismGuardian Enemy Chronophage SwarmMinion Dashling HeavyBrute Enemy"],
+	[66, "VoidSentinel WardWeaver Enemy Ghostblade ArmoredTank SwarmMinion Enemy"],
+	[71, "HeavyBrute Enemy BroodEngine Enemy VoidSentinel Dashling Enemy"],
+	[81, "ArmoredTank ManaLeech Enemy PhaseRunner Enemy PrismGuardian Ghostblade"]
+]
+const REST := ["Enemy SwarmMinion Enemy Dashling Enemy", "Dashling Enemy Enemy SwarmMinion Enemy"]
+const ELITES := ["BossDragon", "BossTime", "BossEmperor", "BossBrood", "BossNull", "BossSingularity"]
+const SUPPORT := ["Restorer","Nullcaster","Chronophage","WardWeaver","ManaLeech","BroodEngine"]
+
+static func pressure(wave: int) -> float:
+	return pow(1.08, clampi((wave - 61) / 5, 0, 60)) if wave > 60 else 1.0
+
+static func budget(wave: int) -> int:
+	# Past the density cap extra pressure goes to durability.
+	var base := 82 if wave % 5 == 4 else (194 if wave % 5 == 0 else 155)
+	return roundi(base * minf(1.2, pressure(wave)))
+
+static func spend(groups: Array) -> int:
+	var cost := 0
+	for entry in groups:
+		cost += entry.count * (int(ROSTER[entry.id][2]) + entry.modifiers.size())
+	return cost
+
+static func generate(run_seed: int, map_id: int, mode: String, wave: int) -> Array:
+	if wave <= 60 or not GOALS.has(mode):
+		return []
+	var stream := RandomNumberGenerator.new()
+	stream.seed = hash([RULES,run_seed,map_id,mode,wave])
+	var rest := wave % 5 == 4
+	var boss := wave % 5 == 0
+	var choices := []
+	for row in LIBRARY:
+		if row[0] <= wave:
+			choices.append(row[1])
+	if rest:
+		choices = REST.duplicate()
+	var pattern: String = choices[stream.randi_range(0,choices.size()-1)] if not choices.is_empty() else "Enemy"
+	var groups := []
+	var start := 0
+	var left := budget(wave)
+	if boss:
+		var id: String = ELITES[stream.randi_range(0,ELITES.size()-1)]
+		groups.append(group(id,0,1000,1,true))
+		left -= int(ROSTER[id][2])
+		start = 1000
+	var tagged := false
+	var ids := pattern.split(" ")
+	for i in ids.size():
+		var unit := ids[i]
+		var tags := []
+		if unit == "Enemy" and not rest and not tagged:
+			tagged = true
+			var first := stream.randi_range(0,MODIFIERS.size()-1)
+			tags.append(MODIFIERS[first])
+			for j in MODIFIERS.size():
+				var second: String = MODIFIERS[(first+j+wave%6)%6]
+				if compatible(unit,tags+[second]):
+					tags.append(second)
+					break
+		var cost := int(ROSTER[unit][2]) + tags.size()
+		var cap := 2 if unit in SUPPORT else (3 if "Volatile" in tags else 9)
+		var amount := mini(cap, mini(left / cost, stream.randi_range(6,9)))
+		if amount < 1:
+			break
+		var interval := 460 if rest else (310 if unit == "SwarmMinion" else 395)
+		groups.append(group(unit,start,interval,amount,false,tags))
+		start += interval * amount
+		left -= amount * cost
+	if groups.is_empty():
+		groups.append(group("Enemy",0,420,8))
 	groups.make_read_only()
 	return groups
