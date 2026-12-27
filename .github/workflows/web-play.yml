@@ -44,7 +44,7 @@ jobs:
           path: build/web/
           if-no-files-found: error
       - env:
-          MANANET_REVIEW_FRAMES: ${{ github.ref_name == 'codex/mananet-advanced-qa' && 'home,unknown,grid-toxin-568,15-combat,upgrade-paths' || '' }}
+          MANANET_REVIEW_FRAMES: ${{ github.head_ref == 'codex/mananet-advanced-qa' && 'home,unknown,grid-toxin-568,15-combat,upgrade-paths' || '' }}
           MODE: ${{ inputs.mode || 'beginner' }}
           STRATEGY: ${{ inputs.strategy || 'reinforce' }}
           ROUTE: ${{ inputs.route || 'spiral' }}
@@ -53,14 +53,14 @@ jobs:
           python3 -m playwright install --with-deps --only-shell chromium
           python3 tools/web/play.py --menus --evidence-dir build/evidence/menus
           python3 tools/web/play.py --touch-menus --evidence-dir build/evidence/touch
-          if [[ "${{ github.event_name }}" == pull_request ]]; then
+          if [[ "${{ github.event_name }}" == pull_request && "$GITHUB_HEAD_REF" != codex/mananet-advanced-qa ]]; then
             exit 0
           fi
           if [[ "$ROUTE" == showcase ]]; then
             python3 tools/web/play.py --showcase
           else
             flags=()
-            if [[ "$GITHUB_REF_NAME" == codex/mananet-advanced-qa ]]; then flags+=(--pause-probe); fi
+            if [[ "$GITHUB_HEAD_REF" == codex/mananet-advanced-qa ]]; then flags+=(--pause-probe); fi
             if [[ "$STRATEGY" == adaptive ]]; then flags+=(--adaptive); fi
             if [[ "$STRATEGY" == hold ]]; then flags+=(--hold --comparison); fi
             python3 tools/web/play.py --map "$ROUTE" --mode "$MODE" "${flags[@]}" --evidence-dir "build/evidence/$ROUTE-$MODE-$STRATEGY"
