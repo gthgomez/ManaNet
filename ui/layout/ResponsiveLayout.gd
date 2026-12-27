@@ -136,34 +136,17 @@ static func min_touch_height(primary: bool = false) -> float:
 	return PRIMARY_TOUCH_HEIGHT if primary else MIN_TOUCH_HEIGHT
 
 static func wave_shop_card_columns(viewport: Vector2) -> int:
-	# Fit all three offers side by side on landscape screens with room for
-	# the full cards and buttons. Keep scrolling for short phones.
-	if viewport.x >= 700.0 and viewport.y >= 450.0:
-		return 3
-	if is_phone_ultrawide(viewport) or is_short_height(viewport):
-		if viewport.y < SMALL_MAX_HEIGHT or viewport.x < 520.0:
-			return 1
-		return 2
-	var klass: String = layout_class(viewport)
-	if klass == LAYOUT_SMALL:
-		return 1
-	if klass == LAYOUT_MEDIUM:
-		return 2
-	return 3
+	# A lone third card below the fold was easy to miss. Show a single
+	# comparison row in landscape and a keyboard-scrollable list in portrait.
+	return 3 if viewport.x >= 550 and viewport.x >= viewport.y else 1
 
 static func wave_shop_card_min_size() -> Vector2:
 	return Vector2(WAVE_SHOP_CARD_MIN_WIDTH, WAVE_SHOP_CARD_MIN_HEIGHT)
 
 static func wave_shop_desired_size(viewport: Vector2, node: Node = null) -> Vector2:
 	var cols: int = wave_shop_card_columns(viewport)
-	var desired_w: float = 640.0
-	if cols == 1:
-		desired_w = 340.0
-	elif cols == 2:
-		desired_w = 520.0
-	var desired_h: float = 360.0 if cols < 3 else 330.0
-	if is_short_height(viewport) or is_phone_ultrawide(viewport):
-		desired_h = minf(desired_h, maxf(240.0, viewport.y * 0.86))
+	var desired_w := 850.0 if cols == 3 else 460.0
+	var desired_h := 410.0 if cols == 3 else 752.0
 	var avail: Rect2 = available_content_rect(viewport, node)
 	return Vector2(
 		minf(desired_w, maxf(240.0, avail.size.x)),

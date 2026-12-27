@@ -618,7 +618,7 @@ func _build_hud() -> void:
 	_confirm_placement_btn = Button.new()
 	_confirm_placement_btn.text = "Place"
 	_confirm_placement_btn.custom_minimum_size = Vector2(108.0, _LAYOUT.min_touch_height(true))
-	_THEME.apply_button(_confirm_placement_btn, "primary")
+	UI.style(_confirm_placement_btn, "gold")
 	_confirm_placement_btn.pressed.connect(_on_confirm_placement)
 	_confirm_placement_btn.focus_entered.connect(func(): _last_placement_focus = _confirm_placement_btn)
 	_placement_confirm_bar.add_child(_confirm_placement_btn)
@@ -626,7 +626,7 @@ func _build_hud() -> void:
 	_cancel_placement_btn = Button.new()
 	_cancel_placement_btn.text = "Cancel"
 	_cancel_placement_btn.custom_minimum_size = Vector2(108.0, _LAYOUT.min_touch_height(true))
-	_THEME.apply_button(_cancel_placement_btn, "danger")
+	UI.style(_cancel_placement_btn, "quiet")
 	_cancel_placement_btn.pressed.connect(_on_cancel_placement)
 	_cancel_placement_btn.focus_entered.connect(func(): _last_placement_focus = _cancel_placement_btn)
 	_placement_confirm_bar.add_child(_cancel_placement_btn)
@@ -692,7 +692,6 @@ func _build_hud() -> void:
 	_build_pause_modal()
 	_build_placement_confirm_modal()
 	_wave_shop = _WAVE_SHOP_CTRL.new(hud_layer)
-	_wave_shop.button_readability = _apply_button_readability
 	_wave_shop.card_picked.connect(_on_wave_shop_pick)
 	_wave_shop.skipped.connect(_on_wave_shop_skip)
 	_wave_shop_modal = _wave_shop.modal
@@ -782,7 +781,7 @@ func _pause_pair(a: Button, b: Button) -> void:
 
 func _refresh_pause(now_ms: int) -> void:
 	var small := _pause_modal.size.x < 400
-	var armed := view_state.confirm_restart or view_state.confirm_quit
+	var armed: bool = view_state.confirm_restart or view_state.confirm_quit
 	var start := _restart_confirm_start_ms if view_state.confirm_restart else _quit_confirm_start_ms
 	var left := clampi(4000 - (now_ms - start), 0, 4000)
 	_restart_confirm_bar.value = left / 4000.0 if armed else 0.0
@@ -1097,7 +1096,7 @@ func _apply_responsive_layout() -> void:
 	if _placement_confirm_modal != null:
 		_placement_confirm_modal.visible = false
 	if _wave_shop != null and _wave_shop.is_open():
-		_wave_shop.desired_size = _LAYOUT.wave_shop_desired_size(viewport, self)
+		_wave_shop.reflow(self)
 		_layout_modal(_wave_shop.modal, _wave_shop.desired_size)
 	_raise_core_hud_controls()
 	_raise_visible_modal_controls()
