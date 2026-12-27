@@ -1608,8 +1608,10 @@ func _update_hud(now_ms: int) -> void:
 		# Base Upgrade Delta
 		if sel.level < 5:
 			var base_cost: int = sel.base_upgrade_cost()
-			var next_dmg := int(float(sel.base_damage) * pow(1.15, float(sel.level)))
-			var d_dmg := next_dmg - int(float(sel.base_damage) * pow(1.15, float(sel.level-1)))
+			var projected := sel.preview_copy()
+			projected.level += 1
+			var at_ms := game_state.sim_now()
+			var d_dmg := projected.get_effective_damage(at_ms) - sel.get_effective_damage(at_ms)
 			_base_upg_btn.text = "UPGRADE (%s)   DMG +%d" % [_BRAND.credits_amount_suffix(base_cost), d_dmg]
 			_base_upg_btn.disabled = game_state.gold < base_cost
 		else:
@@ -1619,14 +1621,14 @@ func _update_hud(now_ms: int) -> void:
 		var signature := [sel, sel.level, sel.tracker.path_levels.duplicate(),
 			sel.tracker.pending_promotion_path, sel.tracker.secondary_path, _compact_tower_panel,
 			sel.effective_range(), sel.effective_cooldown()]
-		var changed := signature != _path_signature
+		var changed: bool = signature != _path_signature
 		_path_signature = signature
 		for i in _path_upg_btns.size():
 			var path: String = pnames[i]
 			var lvl: int = sel.tracker.path_levels[path]
 			var btn: Button = _path_upg_btns[i]
-			var price := sel.path_upgrade_cost(path) if lvl < 5 else -1
-			var pending := fast_promotion and sel.tracker.pending_promotion_path == path
+			var price: int = sel.path_upgrade_cost(path) if lvl < 5 else -1
+			var pending: bool = fast_promotion and sel.tracker.pending_promotion_path == path
 			btn.disabled = game_state.gold < price or (not pending and not sel.tracker.can_attempt_upgrade(path))
 			if not changed:
 				continue
@@ -1634,13 +1636,13 @@ func _update_hud(now_ms: int) -> void:
 			var reason := _UP.restriction(sel, path)
 			var effect := _UP.change(sel, path)
 			btn.tooltip_text = "%s · %s\n%s" % [data.name, effect, data.desc]
-			var cost := _BRAND.credits_amount_suffix(price) if price >= 0 else ""
-			var status := reason if reason != "" else "%d → %d · %s" % [lvl, lvl + 1, cost]
+			var cost: String = _BRAND.credits_amount_suffix(price) if price >= 0 else ""
+			var path_status: String = reason if reason != "" else "%d → %d · %s" % [lvl, lvl + 1, cost]
 			if pending:
-				status = "Confirm · " + cost
+				path_status = "Confirm · " + cost
 			if _compact_tower_panel:
 				btn.add_theme_font_size_override("font_size", 11)
-				btn.text = "%s\n%s\n%s" % [data.name, effect, status]
+				btn.text = "%s\n%s\n%s" % [data.name, effect, path_status]
 			else:
 				btn.text = "%s %d\n%s" % [path, lvl, cost if reason == "" else reason]
 
