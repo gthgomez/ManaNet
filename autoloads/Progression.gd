@@ -296,11 +296,12 @@ func store_checkpoint(gs: GameState) -> bool:
 	var record := Snapshot.encode(gs)
 	if record.is_empty():
 		return false
-	var previous: Dictionary = _profile.get("checkpoint", {})
+	var previous := _profile.duplicate(true)
+	_track_threats(gs.run_id, gs.encounters)
 	_profile.checkpoint = record
 	if save_profile():
 		return true
-	_profile.checkpoint = previous
+	_profile = previous
 	return false
 
 func resume_state() -> GameState:
@@ -323,10 +324,26 @@ func _counter_delta(current: Dictionary, prior: Dictionary) -> Dictionary:
 		delta[key] = maxi(0, int(current[key]) - int(prior.get(key, 0)))
 	return delta
 
+func _track_threats(run: String, seen: Dictionary) -> void:
+	var archive: Dictionary = _profile.get("threats", {}).duplicate(true)
+	var ledger: Dictionary = _profile.get("reward_ledger", {}).duplicate(true)
+	var receipt: Dictionary = ledger.get(run, {})
+	var prior: Dictionary = receipt.get("encounters", {})
+	for id in seen:
+		if not GameState.Director.ROSTER.has(id):
+			continue
+		archive[id] = int(archive.get(id, 0)) + maxi(0, int(seen[id]) - int(prior.get(id, 0)))
+		prior[id] = maxi(int(prior.get(id, 0)), int(seen[id]))
+	receipt.encounters = prior
+	ledger[run] = receipt
+	_profile.reward_ledger = ledger
+	_profile.threats = archive
+
 func _commit_campaign(campaign: Dictionary) -> void:
 	if campaign.is_empty():
 		return
 	var ledger: Dictionary = _profile.get("reward_ledger", {}).duplicate(true)
+	campaign.totals.encounters = ledger.get(campaign.id, {}).get("encounters", {}).duplicate()
 	ledger[campaign.id] = campaign.totals
 	if ledger.size() > 64:
 		for key in ledger.keys():
@@ -334,6 +351,7 @@ func _commit_campaign(campaign: Dictionary) -> void:
 				ledger.erase(key)
 				break
 	_profile.reward_ledger = ledger
+	_track_threats(campaign.id, campaign.get("seen", {}))
 	if not campaign.snapshot.is_empty():
 		_profile.checkpoint = campaign.snapshot
 	elif _profile.get("checkpoint", {}).get("id", "") == campaign.id:
@@ -940,7 +958,7 @@ func record_run(gs: Object, map_id: int, abandoned: bool = false) -> Dictionary:
 			"kills": gs.stat_tower_kills_by_type.duplicate(), "fingerprint": fingerprint,
 			"waves": gs.stat_waves_survived, "closed": not win,
 			"secured": maxi(int(prior.get("secured", 0)), gs.goal if win else 0)}
-		campaign = {"id": run_id, "totals": totals, "waves": gs.stat_waves_survived,
+		campaign = {"id": run_id, "totals": totals, "seen": gs.encounters.duplicate(), "waves": gs.stat_waves_survived,
 			"key": "%d/%s/%s" % [map_id, gs.mode, "continued" if gs.continued else "direct"],
 			"snapshot": Snapshot.encode(gs) if win else {}}
 		rp = maxi(0, rp - paid)
