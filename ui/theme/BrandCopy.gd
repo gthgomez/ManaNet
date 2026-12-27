@@ -4,7 +4,7 @@ extends RefCounted
 ## Player-facing copy for ManaNet identity (network defense / patches).
 ## Code may keep gold/lives/rp; UI must use these helpers.
 
-const FANTASY_SUBTITLE := "Hold the grid for 15 waves. Patch smart. Deploy wisely."
+const FANTASY_SUBTITLE := "Choose a sector and a wave goal. Patch between waves."
 
 ## Product wordmark. The shipped title_logo.png still reads "Tactical Tower
 ## Defense" and is asset-locked (AGES: no overwriting shipped sprites without a
@@ -26,7 +26,9 @@ const CORE_RESOURCE := "Integrity"
 const CORE_SHORT := "INT"
 const META_SCREEN := "Cyber-Deck"
 const WAVE_SHOP_TITLE := "CHOOSE A PATCH"
-const BOSS_NAMES := {5: "Gatekeeper", 10: "Hive Mother", 15: "Regenerator", 20: "Iron Colossus", 25: "Phantom King", 30: "Corrupted Archon"}
+const BOSS_NAMES := {5: "Gatekeeper", 10: "Hive Mother", 15: "Regenerator", 20: "Iron Colossus", 25: "Phantom King", 30: "Corrupted Archon",
+	35: "Brood Queen", 40: "Null Architect", 45: "Eclipse Dragon", 50: "Time Devourer",
+	55: "Void Emperor", 60: "The Singularity"}
 const WAVE_SHOP_HELP := "Pick one network bonus, or skip to continue."
 const START_WAVE := "Start Wave"
 const INSTRUCTION_PICK_TOWER := "Pick a defender to secure the grid"
