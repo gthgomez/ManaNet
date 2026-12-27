@@ -93,6 +93,7 @@ var _pause_title: Label = null
 var _pause_sector: Label
 var _pause_snapshot := []
 var _pause_status_lbl: Label = null
+var _save_btn: Button
 var _resume_btn: Button = null
 var _restart_btn: Button = null
 var _quit_btn: Button = null
@@ -185,12 +186,16 @@ func _ready() -> void:
 	input_ctrl = InputController.new()
 
 	# Init game state from Progression run config
-	var run_config: Dictionary = Progression.get_run_config()
+	var run_config: Dictionary = Progression.fresh_config()
 	var map_id: int = Progression.pending_map_id
 	var map_data: Dictionary = _MAPS.MAPS[map_id]
-	game_state = GameState.new(map_data["path"], run_config, map_id)
-	_RUN_SETUP.apply_variant_stats(game_state)
-	_RUN_SETUP.place_starting_tower(game_state, run_config)
+	game_state = Progression.resume_state()
+	if game_state == null:
+		game_state = GameState.new(map_data["path"], run_config, map_id)
+		_RUN_SETUP.apply_variant_stats(game_state)
+		_RUN_SETUP.place_starting_tower(game_state, run_config)
+	else:
+		run_config = game_state._run_config
 	_active_modifier_id = run_config.get("modifier_id", "")
 	if renderer.arcana:
 		renderer.district.install(self,renderer,game_state.path)
@@ -213,7 +218,7 @@ func _ready() -> void:
 		input_ctrl.weapon_hit_test = renderer.units.hit
 
 	_prev_lives = game_state.lives
-	_integrity_max = maxi(1, game_state.lives)
+	_integrity_max = game_state.starting_capacity
 	_prev_wave = game_state.wave
 	_was_in_wave = false
 	_prev_kills = game_state.stat_enemies_killed
@@ -772,7 +777,8 @@ func _build_pause_modal() -> void:
 	_pause_status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_pause_body.add_child(_pause_status_lbl)
 	_resume_btn = UI.button("Resume", _on_resume_pressed, "gold", 18)
-	_pause_body.add_child(_resume_btn)
+	_save_btn = UI.button("Save & exit", _save_and_exit, "nav", 14)
+	_pause_pair(_resume_btn, _save_btn)
 	_pause_body.add_child(UI.section("PLACEMENT", UI.DIM))
 	_placement_mode_btn = UI.button("", _on_placement_mode_toggle, "nav", 15)
 	_placement_confirm_toggle_btn = UI.button("", _on_placement_confirm_toggle, "nav", 15)
@@ -961,14 +967,21 @@ func _show_wave_shop(now_ms: int) -> void:
 	# both 60ms cues overlap into one muddy click.
 	_wave_shop.finish_open()
 
+func _save_patch_boundary() -> void:
+	if game_state.stat_waves_survived % 5 == 0 and game_state.wave_ready:
+		if not Progression.store_checkpoint(game_state):
+			view_state.show_toast("Checkpoint failed · Retry from pause", Time.get_ticks_msec(), 5000)
+
 func _on_wave_shop_pick(card_id: String, now_ms: int) -> void:
 	_wave_shop_modal.visible = false
 	_dispatch({"type": "wave_shop_pick", "card_id": card_id}, now_ms)
+	_save_patch_boundary()
 	_dpad_return_focus()
 
 func _on_wave_shop_skip(now_ms: int) -> void:
 	_wave_shop_modal.visible = false
 	_dispatch({"type": "wave_shop_skip"}, now_ms)
+	_save_patch_boundary()
 	_dpad_return_focus()
 
 func _apply_button_readability(btn: Button) -> void:
@@ -1392,6 +1405,9 @@ func _process(_delta: float) -> void:
 	_prev_kills = game_state.stat_enemies_killed
 	if game_state.wave_shop_pending and not _prev_wave_shop_pending:
 		JuiceManager.play(JuiceManager.SFX.WAVE_CLEAR)
+		if game_state.stat_waves_survived % 5 == 0:
+			if not Progression.store_checkpoint(game_state):
+				view_state.show_toast("Checkpoint failed · Retry from pause", now_ms, 5000)
 	_prev_wave_shop_pending = game_state.wave_shop_pending
 	renderer.render_frame(now_ms)
 	_update_selection_ring()
@@ -1485,6 +1501,7 @@ func _update_hud(now_ms: int) -> void:
 		_details.refresh_prices(sel, game_state.gold)
 	# The tower-details overlay auto-pauses; it must not summon a pause modal on
 	# top of itself (the two were rendering simultaneously).
+	_save_btn.visible = game_state.wave_ready and game_state.stat_waves_survived > 0
 	var pause_visible: bool = game_state.paused and game_state.game_state == "playing" and not details_visible
 	var has_pending: bool = view_state.has_pending_placement()
 	var wave_shop_visible: bool = game_state.wave_shop_pending
@@ -2100,6 +2117,12 @@ func _on_quit_pressed() -> void:
 		_run_recorded = true
 	_leave_run_to_menu()
 
+func _save_and_exit() -> void:
+	if Progression.store_checkpoint(game_state):
+		_leave_run_to_menu()
+	else:
+		_save_btn.text = "Retry save"
+
 func _leave_run_to_menu() -> void:
 	view_state.confirm_quit = false
 	_quit_leave_unsaved = false
@@ -2258,7 +2281,7 @@ func _restart_current_run() -> void:
 	_preview_wave = -1
 	var map_id: int = game_state.map_id
 	var map_data: Dictionary = _MAPS.MAPS[map_id]
-	var run_config: Dictionary = Progression.get_run_config()
+	var run_config: Dictionary = Progression.fresh_config()
 
 	view_state = ViewState.new()
 	view_state.configure_from_settings(Progression.get_settings())
@@ -2276,7 +2299,7 @@ func _restart_current_run() -> void:
 	renderer.rebuild_path_for_map(map_data["path"])
 
 	_prev_lives = game_state.lives
-	_integrity_max = maxi(1, game_state.lives)
+	_integrity_max = game_state.starting_capacity
 	_prev_wave = game_state.wave
 	_was_in_wave = false
 	_prev_kills = game_state.stat_enemies_killed
@@ -2344,6 +2367,8 @@ func _on_run_ended() -> void:
 		"rp_earned":               rp,
 		"waves":                   game_state.stat_waves_survived,
 		"goal":                    game_state.goal,
+		"mode":                    game_state.mode,
+		"run_id":                  game_state.run_id,
 		"perfect_waves":           game_state.stat_perfect_waves,
 		"lives":                   game_state.lives,
 		"won":                     game_state.game_state == "won",
