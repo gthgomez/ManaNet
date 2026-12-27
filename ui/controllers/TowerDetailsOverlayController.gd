@@ -98,15 +98,15 @@ func open(tower: Tower, game_state: GameState) -> void:
 		body.add_child(row)
 		var data := _UP.get_path_data(tower.ttype, path)
 		var level: int = tower.tracker.path_levels[path]
-		var tier := "%d → %d" % [level, level + 1] if level < 5 else "5 / 5"
-		var summary := "%s  ·  %s   %s\n%s" % [path, data.name, tier, _UP.change(tower, path)]
-		var expand := UI.button(summary, _expand.bind(tower, path), "nav", 12)
+		var tier := "%d to %d" % [level, level + 1] if level < 5 else "5 / 5"
+		var summary := "%s  ·  %s   %s\n%s" % [path, data.name, tier, _UP.change(tower, path).replace("→", "to")]
+		var expand := UI.button(summary, _expand.bind(tower, path), "nav", 14)
 		expand.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		expand.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		expand.clip_text = true
 		row.add_child(expand)
-		var buy := UI.button("", _buy.bind(path), "gold", 12)
-		buy.custom_minimum_size.x = 136
+		var buy := UI.button("", _buy.bind(path), "gold", 14)
+		buy.custom_minimum_size.x = 152
 		row.add_child(buy)
 		_purchases[path] = buy
 		focus_order.append_array([expand, buy])
@@ -115,7 +115,7 @@ func open(tower: Tower, game_state: GameState) -> void:
 	UI.list(scroll)
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(scroll)
-	_tier_text = UI.label("Tap a path for all tiers", 13, UI.BODY, false, true)
+	_tier_text = UI.label("Tap a path for all tiers", 15, UI.BODY, false, true)
 	_tier_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(_tier_text)
 	FocusManager.setup_dpad_neighbors(focus_order, true)
@@ -145,7 +145,7 @@ func _expand(tower: Tower, path: String) -> void:
 	for tier in range(1, 6):
 		projection.tracker.path_levels[path] = tier
 		tiers.append("%d · %s" % [tier, _UP.effect_value(projection, data.special)])
-	_tier_text.text = "%s   %s\n%s" % [_UP.EFFECT_NAMES[data.special], "    ".join(tiers), data.desc]
+	_tier_text.text = "%s   %s\n%s" % [_UP.EFFECT_NAMES[data.special], "    ".join(tiers), data.desc.replace("→", "to").replace("−", "-")]
 	(_tier_text.get_parent() as ScrollContainer).scroll_vertical = 0
 
 func _buy(path: String) -> void:
