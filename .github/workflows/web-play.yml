@@ -52,6 +52,7 @@ jobs:
           python3 -m playwright install --with-deps --only-shell chromium
           python3 tools/web/play.py --menus --evidence-dir build/evidence/menus
           python3 tools/web/play.py --touch-menus --evidence-dir build/evidence/touch
+          python3 tools/web/play.py --mode expert --undefended --evidence-dir build/evidence/retry
           if [[ "${{ github.event_name }}" == pull_request ]]; then
             exit 0
           fi
