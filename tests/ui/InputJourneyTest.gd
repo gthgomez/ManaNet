@@ -483,6 +483,8 @@ func _run() -> void:
 	_check(deck != null, "Cyber-Deck scene opens")
 	if deck != null:
 		await get_tree().process_frame
+		await _mouse_click(deck._tab_btns["perks"])
+		_check(deck._active_tab == "perks", "clicking Upgrades opens the permanent bonuses")
 		var label := _find_label(deck, "+10 Starting Credits")
 		_check(label != null, "Cyber-Deck shows the starting-credit upgrade")
 		if label != null:

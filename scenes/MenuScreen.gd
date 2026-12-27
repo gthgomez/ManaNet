@@ -40,7 +40,11 @@ func _ready() -> void:
 	_base_btn.icon = preload("res://assets/sprites/production/ui/cyber_deck.svg")
 	_settings_btn.icon = preload("res://assets/sprites/production/ui/settings.svg")
 	for btn in [_base_btn,_settings_btn]:
-		btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		btn.expand_icon = true
+		for state in ["normal","hover","pressed","disabled"]:
+			var surface := btn.get_theme_stylebox(state)
+			surface.content_margin_left = 26
+			surface.content_margin_right = 26
 	_play_btn.pressed.connect(UI.go.bind(self, "res://scenes/MapSelectScreen.tscn"))
 	_base_btn.pressed.connect(UI.go.bind(self, "res://scenes/CyberDeckScreen.tscn"))
 	_settings_btn.pressed.connect(UI.go.bind(self, "res://scenes/SettingsScreen.tscn"))

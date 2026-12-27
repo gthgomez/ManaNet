@@ -1,684 +1,336 @@
 extends Control
 class_name CyberDeckScreen
 
-# Meta-progression shop: purchase starting-tower unlocks, convenience upgrades,
-# and view/activate earned tower variants.
+const UI := preload("res://ui/theme/MenuTheme.gd")
+const Layout := preload("res://ui/layout/ResponsiveLayout.gd")
+const Towers := preload("res://data/tower_types.gd")
+const TABS := {"shop":"Starters","perks":"Upgrades","mods":"Challenges","variants":"Variants"}
+const HELP := {
+	"shop":"Spend Shards in order. Equip one starter to deploy it free at the entrance.",
+	"perks":"These upgrades apply every run. Only the highest tier of each bonus counts.",
+	"mods":"Buy once, then choose up to two compatible challenges on Select Map.",
+	"variants":"Reach both goals with the listed defender. Equip one variant per defender for future runs.",
+}
+const ROLES := {
+	"archer":"Fires quickly at single targets. Good for breaking shields.",
+	"frost":"Slows enemies so nearby defenders can fire again. Detects stealth.",
+	"mage":"Hits groups of enemies as they pass through tight bends.",
+	"lightning":"Strikes rapidly and detects hidden enemies.",
+	"sniper":"Covers distant lanes and spots hidden enemies.",
+	"cannon":"Blasts tightly packed enemies. Upgrade its splash radius for wider coverage.",
+}
+const CHALLENGES := {
+	"mod_iron_economy":"Start with 50 fewer Credits and no selling. Earn 15% more per kill.",
+	"mod_glass_cannon":"Start at 5 Integrity. Plasma and Rail deal 18% more damage. Wave payouts rise 30%.",
+	"mod_blitz":"No Cryo. Enemies move 25% faster. Tesla deals 35% more damage and kills pay 20% more.",
+	"mod_hardened":"No Plasma. Enemies have 40% more health. Nova and Flux get wider splash. Wave payouts double.",
+	"mod_sudden_death":"Start with 1 Integrity and no selling. A single leak ends the run.",
+}
 
-const _THEME  := preload("res://ui/theme/GameTheme.gd")
-const _LAYOUT := preload("res://ui/layout/ResponsiveLayout.gd")
-const _BACKDROP := preload("res://rendering/backdrop/TechBackdrop.gd")
+@onready var _back_btn: Button = $TopBar/BackBtn
+@onready var _rp_lbl: Label = $TopBar/RPLabel
+@onready var _tab_bar: HBoxContainer = $TabBar
+@onready var _scroll: ScrollContainer = $Scroll
+@onready var _content: VBoxContainer = $Scroll/ContentMargin/Content
 
-@onready var _back_btn:  Button         = $TopBar/BackBtn
-@onready var _title_lbl: Label          = $TopBar/Title
-@onready var _rp_lbl:    Label          = $TopBar/RPLabel
-@onready var _top_bar:   HBoxContainer  = $TopBar
-@onready var _tab_bar:   HBoxContainer  = $TabBar
-@onready var _scroll:    ScrollContainer = $Scroll
-@onready var _content:   VBoxContainer  = $Scroll/ContentMargin/Content
-
-var _active_tab: String = "shop"
-var _tab_btns: Dictionary = {}   # tab_id -> Button
-var _card_btns: Array = []
-var _navigating: bool = false
-var _status_lbl: Label = null
-
-# ──────────────────────────────────────────────────────────────────────────────
+var _pill: PanelContainer
+var _active_tab := ""
+var _tab_btns := {}
+var _positions := {}
+var _cards := {}
+var _hint := UI.label("",15,UI.BODY,false,true)
+var _status_timer := Timer.new()
 
 func _ready() -> void:
-	var backdrop := _BACKDROP.new()
-	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(backdrop)
-	move_child(backdrop, 0)
-
-	_apply_visuals()
-	_build_tab_bar()
-	_status_lbl = Label.new()
-	_status_lbl.visible = false
-	_status_lbl.add_theme_color_override("font_color", _THEME.ORANGE)
-	_status_lbl.add_theme_font_size_override("font_size", 12)
-	_top_bar.add_child(_status_lbl)
-	_scroll.scroll_deadzone = 12
-	_scroll.follow_focus = true
-	_scroll.mouse_filter = Control.MOUSE_FILTER_PASS
-	_content.mouse_filter = Control.MOUSE_FILTER_PASS
-	if _content.get_parent() is Control:
-		_content.get_parent().mouse_filter = Control.MOUSE_FILTER_PASS
-	_show_tab("shop")
-	_apply_layout()
-
+	UI.city(self)
+	$TopBar.remove_child(_rp_lbl)
+	_rp_lbl.add_theme_color_override("font_color",UI.ICE)
+	_rp_lbl.add_theme_font_size_override("font_size",18)
+	UI.font(_rp_lbl,true)
+	_pill = UI.balance_pill(_rp_lbl)
+	$TopBar.add_child(_pill)
+	UI.header($TopBar,$TopBar/Title,_back_btn,_pill)
 	_back_btn.pressed.connect(_on_back)
-	get_viewport().size_changed.connect(_on_resize)
-
-	self.modulate.a = 0.0
-	var tw := create_tween()
-	tw.tween_property(self, "modulate:a", 1.0, 0.3).set_trans(Tween.TRANS_SINE)
-
 	FocusManager.back_pressed.connect(_on_back)
+	UI.list(_scroll)
+	$Scroll/ContentMargin.add_theme_constant_override("margin_left",3)
+	$Scroll/ContentMargin.add_theme_constant_override("margin_right",12)
+	_tab_bar.add_theme_constant_override("separation",7)
+	for group in TABS:
+		var tab := UI.button(TABS[group],_show_tab.bind(group))
+		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_tab_bar.add_child(tab)
+		_tab_btns[group] = tab
+		tab.focus_neighbor_top = _back_btn.get_path()
+	FocusManager.setup_dpad_neighbors(_tab_btns.values(),false)
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_hint.clip_text = true
+	add_child(_hint)
+	_status_timer.one_shot = true
+	_status_timer.timeout.connect(_restore_help)
+	add_child(_status_timer)
+	_build_catalogue()
+	_show_tab("shop")
+	resized.connect(_apply_layout)
+	_apply_layout()
 	FocusManager.register_initial_focus(_back_btn)
 
-func _apply_visuals() -> void:
-	_THEME.apply_button(_back_btn, "secondary")
-	_title_lbl.add_theme_color_override("font_color", _THEME.GOLD)
-	_rp_lbl.add_theme_color_override("font_color", _THEME.GOLD)
-	_back_btn.custom_minimum_size = Vector2(128.0, _LAYOUT.min_touch_height(false))
-	_rp_lbl.custom_minimum_size = Vector2(116.0, _LAYOUT.min_touch_height(false))
-	_refresh_rp()
-
-func _refresh_rp() -> void:
-	_rp_lbl.text = "Shards: %d" % Progression.get_banked_rp()
-
-func _flash_status(text: String) -> void:
-	if _status_lbl == null:
-		return
-	_status_lbl.text = text
-	_status_lbl.visible = true
-	get_tree().create_timer(2.5).timeout.connect(func(): _status_lbl.visible = false)
-
-func _flash_purchase_failure(result: Dictionary, cost: int) -> void:
-	var reason: String = str(result.get("reason", "unknown"))
-	match reason:
-		"not_enough_rp":
-			_flash_status("Need %d more Shards" % maxi(0, cost - Progression.get_banked_rp()))
-		"already_owned":
-			_flash_status("Already owned")
-		"prerequisite_missing":
-			_flash_status("Buy the previous upgrade first")
-		_:
-			_flash_status("Purchase failed: %s" % reason)
-
-func _on_resize() -> void:
-	_apply_layout()
-	_show_tab(_active_tab)
-
 func _apply_layout() -> void:
-	var viewport: Vector2 = _LAYOUT.viewport_size(self)
-	var margin: float = _LAYOUT.edge_margin(viewport)
-	var top: float = _LAYOUT.top_margin(viewport)
-	var bottom: float = _LAYOUT.bottom_margin(viewport)
-	var top_h: float = maxf(_LAYOUT.min_touch_height(false), viewport.y * 0.07)
-	var tab_h: float = _LAYOUT.MIN_TOUCH_HEIGHT
-	var tab_gap: float = 8.0
-	var scroll_gap: float = 6.0
+	var area := Layout.centered_rect(size,Layout.top_margin(size,self),Layout.bottom_margin(size,self),1000,self)
+	var w := area.size.x
+	var tight := w < 540
+	UI.compact_balance(_pill,tight)
+	UI.place_header($TopBar,area)
+	Layout.apply_rect(_tab_bar,Rect2(area.position.x,area.position.y+58,w,48))
+	var help_h := 60 if w < 685 else 40
+	_hint.add_theme_font_size_override("font_size",13 if tight else 15)
+	Layout.apply_rect(_hint,Rect2(area.position.x,area.position.y+109,w,help_h))
+	var top := 110+help_h
+	Layout.apply_rect(_scroll,Rect2(area.position.x,area.position.y+top,w,area.size.y-top))
+	for group in TABS:
+		var tab: Button = _tab_btns[group]
+		tab.text = TABS[group] if not tight else {"shop":"Start","perks":"Perks","mods":"Mods","variants":"Variants"}[group]
+		tab.add_theme_font_size_override("font_size",12 if tight else 16)
+	for card in _cards.values():
+		card.icon.visible = not tight
+		card.controls.custom_minimum_size.x = 92 if tight else 153
+		card.title.add_theme_font_size_override("font_size",15 if tight else 18)
+		card.action.add_theme_font_size_override("font_size",12 if tight else 15)
+		card.caption.add_theme_font_size_override("font_size",11 if tight else 13)
 
-	_LAYOUT.apply_rect(_top_bar, Rect2(Vector2(margin, top), Vector2(maxf(0.0, viewport.x - margin * 2.0), top_h)))
-	_LAYOUT.apply_rect(_tab_bar, Rect2(Vector2(margin, top + top_h + tab_gap), Vector2(maxf(0.0, viewport.x - margin * 2.0), tab_h)))
+func _restore_help() -> void:
+	_hint.text = HELP[_active_tab]
+	_hint.add_theme_color_override("font_color",UI.BODY)
 
-	var scroll_top: float = top + top_h + tab_gap + tab_h + scroll_gap
-	var scroll_h: float = maxf(0.0, viewport.y - scroll_top - bottom)
-	_LAYOUT.apply_rect(_scroll, Rect2(Vector2(margin, scroll_top), Vector2(maxf(0.0, viewport.x - margin * 2.0), scroll_h)))
+func _status(message: String, error := false) -> void:
+	_hint.text = message
+	_hint.add_theme_color_override("font_color",UI.ROSE if error else UI.MINT)
+	_status_timer.start(2.7)
 
-# ──────────────────────────────────────────────────────────────────────────────
-# Tab bar
-# ──────────────────────────────────────────────────────────────────────────────
+func _show_tab(group: String) -> void:
+	if _active_tab == group:
+		return
+	if _active_tab != "":
+		_positions[_active_tab] = _scroll.scroll_vertical
+	_active_tab = group
+	_status_timer.stop()
+	_restore_help()
+	for key in TABS:
+		UI.style(_tab_btns[key],"selected" if key == group else "quiet",12 if size.x < 540 else 16)
+	for card in _cards.values():
+		card.panel.visible = card.group == group
+	_refresh()
+	# Wait for the list to measure the new group before restoring its offset.
+	_restore_position.call_deferred(group)
 
-func _build_tab_bar() -> void:
-	for child in _tab_bar.get_children():
-		child.queue_free()
-	_tab_btns.clear()
+func _restore_position(group: String) -> void:
+	if group == _active_tab:
+		_scroll.scroll_vertical = _positions.get(group,0)
 
-	var tabs := [["shop", "SHOP"], ["variants", "VARIANTS"]]
-	for pair in tabs:
-		var tid: String  = pair[0]
-		var tlbl: String = pair[1]
-		var btn := Button.new()
-		btn.text = tlbl
-		btn.custom_minimum_size = Vector2(120.0, _LAYOUT.MIN_TOUCH_HEIGHT)
-		btn.toggle_mode = false
-		_THEME.apply_button(btn, "secondary")
-		btn.pressed.connect(_show_tab.bind(tid))
-		_tab_bar.add_child(btn)
-		_tab_btns[tid] = btn
-
-func _update_tab_visuals() -> void:
-	for tid in _tab_btns:
-		var btn: Button = _tab_btns[tid]
-		if tid == _active_tab:
-			btn.add_theme_color_override("font_color", _THEME.GOLD)
-			btn.add_theme_stylebox_override("normal",
-				_THEME.style_box(Color(0.10, 0.15, 0.10, 0.95), _THEME.GOLD, 2, 6))
-		else:
-			btn.remove_theme_color_override("font_color")
-			btn.remove_theme_stylebox_override("normal")
-
-# ──────────────────────────────────────────────────────────────────────────────
-# Content rendering
-# ──────────────────────────────────────────────────────────────────────────────
-
-func _show_tab(tab_id: String) -> void:
-	_active_tab = tab_id
-	_update_tab_visuals()
-	_clear_content()
-	_card_btns.clear()
-
-	if tab_id == "shop":
-		_build_shop()
-	else:
-		_build_variants()
-
-	# Wire dpad through all card buttons vertically
-	if _card_btns.size() > 0:
-		FocusManager.setup_dpad_neighbors(_card_btns, true)
-		FocusManager.set_neighbor(_card_btns[0], "top", _tab_btns.get(_active_tab, _back_btn))
-
-func _clear_content() -> void:
-	for child in _content.get_children():
-		child.queue_free()
-
-# ──────────────────────────────────────────────────────────────────────────────
-# Shop tab
-# ──────────────────────────────────────────────────────────────────────────────
-
-func _build_shop() -> void:
-	_add_section_header("Starting Tower Upgrades",
-		"Unlock free towers at the start of each run. Purchased in order.")
-
-	var unlocked: Array = Progression.get_profile().get("unlocked", [])
-	var active_st: String = Progression.get_profile().get("active_starting_tower", "")
-	var chain_ids: Array  = []
+func _build_catalogue() -> void:
+	var previous := ""
 	for entry in Progression.STARTING_TOWER_CHAIN:
-		chain_ids.append(entry[0])
-
-	for i in Progression.STARTING_TOWER_CHAIN.size():
-		var entry: Array = Progression.STARTING_TOWER_CHAIN[i]
-		var uid: String   = entry[0]
-		var cost: int     = entry[1]
-		var lbl: String   = entry[3]
-
-		var owned: bool   = uid in unlocked
-		var prereq_ok: bool = (i == 0) or (chain_ids[i - 1] in unlocked)
-		var active: bool  = (uid == active_st)
-
-		var desc_text: String = ""
-		match entry[2]:
-			"archer":    desc_text = "Guaranteed Archer tower ready at wave start."
-			"frost":     desc_text = "Guaranteed Frost tower ready at wave start."
-			"mage":      desc_text = "Guaranteed Mage tower ready at wave start."
-			"lightning": desc_text = "Guaranteed Lightning tower ready at wave start."
-			"sniper":    desc_text = "Guaranteed Sniper tower ready at wave start."
-			"cannon":    desc_text = "Guaranteed Cannon tower ready at wave start."
-			"choice":    desc_text = "Pick any tower type freely at wave start."
-
-		var buy_cb := func():
-			var result := Progression.purchase_upgrade(uid)
-			if result["success"]:
-				JuiceManager.play(JuiceManager.SFX.PURCHASE)
-				_refresh_rp()
-				_show_tab("shop")
-			else:
-				_flash_purchase_failure(result, cost)
-
-		var activate_cb := func():
-			var new_active := uid if not active else ""
-			Progression.set_active_starting_tower(new_active)
-			_show_tab("shop")
-
-		var card := _make_shop_card(lbl, desc_text, cost, owned, prereq_ok, active, buy_cb, activate_cb)
-		_content.add_child(card)
-
-	_add_spacer(12.0)
-	_add_section_header("Convenience Upgrades", "Passive bonuses applied at the start of every run.")
-
+		var kind: String = entry[2]
+		if kind == "choice":
+			_card("shop",entry[0],"Choose any defender","Starter selection is unavailable in this build.","",entry[1])
+		else:
+			_card("shop",entry[0],Towers.TOWER_TYPES[kind].name,ROLES[kind],kind,entry[1],previous)
+		previous = entry[0]
 	for entry in Progression.CONVENIENCE_UPGRADES:
-		var uid: String  = entry[0]
-		var cost: int    = entry[1]
-		var lbl: String  = entry[2]
+		var key: String = entry[0]
+		var prior: String = {"bonus_gold_25":"bonus_gold_10","bonus_life_2":"bonus_life_1"}.get(key,"")
 		var desc: String = entry[3]
-		var owned: bool  = uid in unlocked
-
-		# bonus_gold_25 replaces bonus_gold_10; bonus_life_2 replaces bonus_life_1
-		var superseded := false
-		if uid == "bonus_gold_10" and "bonus_gold_25" in unlocked:
-			superseded = true
-		if uid == "bonus_life_1" and "bonus_life_2" in unlocked:
-			superseded = true
-
-		var prereq_ok := true
-		if uid == "bonus_gold_25" and not "bonus_gold_10" in unlocked:
-			prereq_ok = false
-		if uid == "bonus_life_2" and not "bonus_life_1" in unlocked:
-			prereq_ok = false
-
-		var buy_cb := func():
-			var result := Progression.purchase_upgrade(uid)
-			if result["success"]:
-				JuiceManager.play(JuiceManager.SFX.PURCHASE)
-				_refresh_rp()
-				_show_tab("shop")
-			else:
-				_flash_purchase_failure(result, cost)
-
-		var card := _make_simple_card(lbl, desc, cost, owned, prereq_ok, superseded, buy_cb)
-		_content.add_child(card)
-
-	_add_spacer(12.0)
-	_add_section_header("Challenge Modifiers",
-		"Optional run modifiers purchased with Shards. Activate them before starting a run on Map Select.")
-
+		if key == "unlock_geomancer":
+			desc = "Earn Geomancer by playing Flux Crucible. See Variants for both goals."
+		_card("perks",key,entry[2],desc,"mage" if key == "unlock_geomancer" else "",entry[1],prior)
 	for entry in Progression.MAP_MODIFIERS:
-		var mid: String  = entry[0]
-		var mcost: int   = entry[1]
-		var mlbl: String = entry[2]
-		var mdesc: String = entry[3]
-		var mowned: bool = mid in unlocked
-		var mbuy_cb := func():
-			var result := Progression.purchase_upgrade(mid)
-			if result["success"]:
-				JuiceManager.play(JuiceManager.SFX.PURCHASE)
-				_refresh_rp()
-				_show_tab("shop")
-			else:
-				_flash_purchase_failure(result, mcost)
-		var mcard := _make_simple_card(mlbl, mdesc, mcost, mowned, true, false, mbuy_cb)
-		_content.add_child(mcard)
-
-# ──────────────────────────────────────────────────────────────────────────────
-# Variants tab
-# ──────────────────────────────────────────────────────────────────────────────
-
-func _build_variants() -> void:
-	_add_section_header("Tower Variants",
-		"Earned by playing — place towers and rack up kills to unlock each variant.")
-
-	var profile := Progression.get_profile()
-	var unlocked_v: Array = profile.get("unlocked_variants", [])
-	var use_counts: Dictionary  = profile.get("tower_use_counts", {})
-	var kill_counts: Dictionary = profile.get("tower_kill_counts", {})
-	var active_variants: Dictionary = profile.get("active_variants", {})
-
+		var desc := "%s  •  %.1f× Shards" % [CHALLENGES[entry[0]],Progression.MODIFIER_RP_MULT[entry[0]]]
+		_card("mods",entry[0],entry[2],desc,"",entry[1])
 	for variant in Progression.TOWER_VARIANTS:
-		var vkey: String    = variant["variant_key"]
-		var ttype: String   = variant["tower_type"]
-		var lbl: String     = variant["label"]
-		var desc: String    = variant["desc"]
-		var ut: int         = variant["use_threshold"]
-		var kt: int         = variant["kill_threshold"]
-		var tint: Color     = variant.get("visual_tint", _THEME.CYAN)
-		var unlocked: bool  = vkey in unlocked_v
-		var active: bool    = active_variants.get(ttype, "") == vkey
+		var kind: String = variant.tower_type
+		var key: String = variant.variant_key
+		var card := _card("variants",key,variant.label,_variant_stats(variant),kind,0)
+		var defender := UI.label(Towers.TOWER_TYPES[kind].name,13,UI.CYAN,true,true)
+		card.copy.add_child(defender)
+		card.copy.move_child(defender,1)
+		var profile := Progression.get_profile()
+		if not key in profile.unlocked_variants:
+			_meter(card.copy,"Placed",profile.tower_use_counts.get(kind,0),variant.use_threshold,UI.CYAN)
+			_meter(card.copy,"Kills",profile.tower_kill_counts.get(kind,0),variant.kill_threshold,UI.SUN)
 
-		var uses: int  = use_counts.get(ttype, 0)
-		var kills: int = kill_counts.get(ttype, 0)
-		var u_pct: float  = clampf(float(uses) / float(maxi(1, ut)), 0.0, 1.0)
-		var k_pct: float  = clampf(float(kills) / float(maxi(1, kt)), 0.0, 1.0)
+func _variant_stats(variant: Dictionary) -> String:
+	var parts := PackedStringArray()
+	for key in ["damage","range","cooldown"]:
+		var pct := roundi(100. * float(variant.stat_delta.get(key,0)))
+		if pct != 0:
+			parts.append("%+d%% %s" % [pct,key])
+	for key in ["chill_bonus","splash_bonus","armor_ignore"]:
+		if variant.has(key):
+			var title: String = {"chill_bonus":"chill duration","splash_bonus":"splash radius","armor_ignore":"armor bypass"}[key]
+			parts.append("+%d%% %s" % [roundi(100. * variant[key]),title])
+	if variant.stat_delta.cost > 0:
+		parts.append("+%d Credits to build" % variant.stat_delta.cost)
+	return "   •   ".join(parts)
 
-		var activate_cb := func():
-			var new_v := vkey if not active else ""
-			Progression.set_active_variant(ttype, new_v)
-			_show_tab("variants")
+func _portrait(kind: String, key: String) -> TextureRect:
+	var view := TextureRect.new()
+	view.custom_minimum_size = Vector2(86,77)
+	view.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	view.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if kind != "":
+		var tex := AtlasTexture.new()
+		tex.atlas = load("res://assets/arcana/%s.png" % kind)
+		tex.region = Rect2(768,768,256,256) if tex.atlas.get_width() > 256 else Rect2(0,0,256,256)
+		tex.filter_clip = true
+		view.texture = tex
+	else:
+		var icon := "patch"
+		if key.contains("gold"):
+			icon = "credits"
+		elif key.contains("life"):
+			icon = "integrity"
+		elif key.begins_with("mod_"):
+			icon = "boss_warning"
+		view.texture = load("res://assets/sprites/production/ui/%s.svg" % icon)
+		view.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	return view
 
-		var card := _make_variant_card(lbl, ttype, desc, tint, unlocked, active,
-			uses, kills, ut, kt, u_pct, k_pct, activate_cb)
-		_content.add_child(card)
-
-# ──────────────────────────────────────────────────────────────────────────────
-# Card builders
-# ──────────────────────────────────────────────────────────────────────────────
-
-func _make_shop_card(
-		lbl: String, desc: String, cost: int,
-		owned: bool, prereq_ok: bool, active: bool,
-		buy_cb: Callable, activate_cb: Callable) -> Control:
-
+func _card(group: String, key: String, title: String, description: String, kind: String,
+		cost: int, prior := "") -> Dictionary:
 	var panel := PanelContainer.new()
 	panel.mouse_filter = Control.MOUSE_FILTER_PASS
-	_THEME.apply_panel(panel, "card")
-	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-
-	var hbox := HBoxContainer.new()
-	hbox.mouse_filter = Control.MOUSE_FILTER_PASS
-	hbox.add_theme_constant_override("separation", 10)
-	var card_margin := MarginContainer.new()
-	card_margin.mouse_filter = Control.MOUSE_FILTER_PASS
-	card_margin.add_theme_constant_override("margin_left", 12)
-	card_margin.add_theme_constant_override("margin_top", 8)
-	card_margin.add_theme_constant_override("margin_right", 12)
-	card_margin.add_theme_constant_override("margin_bottom", 8)
-	panel.add_child(card_margin)
-	card_margin.add_child(hbox)
-
-	# Left: text
-	var vtext := VBoxContainer.new()
-	vtext.mouse_filter = Control.MOUSE_FILTER_PASS
-	vtext.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	vtext.add_theme_constant_override("separation", 3)
-	hbox.add_child(vtext)
-
-	var name_lbl := Label.new()
-	name_lbl.text = lbl
-	_THEME.apply_label(name_lbl, "body")
-	if owned:
-		name_lbl.add_theme_color_override("font_color", _THEME.GREEN if not active else _THEME.GOLD)
-	vtext.add_child(name_lbl)
-
-	var desc_lbl := Label.new()
-	desc_lbl.text = desc
-	desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_THEME.apply_label(desc_lbl, "muted")
-	desc_lbl.add_theme_font_size_override("font_size", 12)
-	vtext.add_child(desc_lbl)
-
-	# Right: controls
-	var vctrl := VBoxContainer.new()
-	vctrl.mouse_filter = Control.MOUSE_FILTER_PASS
-	vctrl.add_theme_constant_override("separation", 4)
-	vctrl.alignment = BoxContainer.ALIGNMENT_CENTER
-	hbox.add_child(vctrl)
-
-	if owned:
-		var act_btn := Button.new()
-		act_btn.custom_minimum_size = Vector2(100.0, _LAYOUT.MIN_TOUCH_HEIGHT)
-		if active:
-			act_btn.text = "Active ✓"
-			_THEME.apply_button(act_btn, "primary")
-		else:
-			act_btn.text = "Activate"
-			_THEME.apply_button(act_btn, "secondary")
-		act_btn.pressed.connect(activate_cb)
-		vctrl.add_child(act_btn)
-		_card_btns.append(act_btn)
-	elif not prereq_ok:
-		var lock_lbl := Label.new()
-		lock_lbl.text = "Locked"
-		_THEME.apply_label(lock_lbl, "muted")
-		lock_lbl.add_theme_font_size_override("font_size", 12)
-		lock_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		vctrl.add_child(lock_lbl)
-	else:
-		var cost_lbl := Label.new()
-		cost_lbl.text = "%d Shards" % cost
-		_THEME.apply_label(cost_lbl, "currency")
-		cost_lbl.add_theme_font_size_override("font_size", 12)
-		cost_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		vctrl.add_child(cost_lbl)
-
-		var buy_btn := Button.new()
-		buy_btn.text = "Buy"
-		buy_btn.custom_minimum_size = Vector2(80.0, _LAYOUT.MIN_TOUCH_HEIGHT)
-		_THEME.apply_button(buy_btn, "primary")
-		var can_afford: bool = Progression.get_banked_rp() >= cost
-		if not can_afford:
-			buy_btn.modulate.a = 0.5
-		buy_btn.pressed.connect(buy_cb)
-		vctrl.add_child(buy_btn)
-		_card_btns.append(buy_btn)
-
-	return panel
-
-func _make_simple_card(
-		lbl: String, desc: String, cost: int,
-		owned: bool, prereq_ok: bool, superseded: bool,
-		buy_cb: Callable) -> Control:
-
-	var panel := PanelContainer.new()
-	panel.mouse_filter = Control.MOUSE_FILTER_PASS
-	_THEME.apply_panel(panel, "card")
-	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-
-	var hbox := HBoxContainer.new()
-	hbox.mouse_filter = Control.MOUSE_FILTER_PASS
-	hbox.add_theme_constant_override("separation", 10)
-	var card_margin := MarginContainer.new()
-	card_margin.mouse_filter = Control.MOUSE_FILTER_PASS
-	card_margin.add_theme_constant_override("margin_left", 12)
-	card_margin.add_theme_constant_override("margin_top", 8)
-	card_margin.add_theme_constant_override("margin_right", 12)
-	card_margin.add_theme_constant_override("margin_bottom", 8)
-	panel.add_child(card_margin)
-	card_margin.add_child(hbox)
-
-	var vtext := VBoxContainer.new()
-	vtext.mouse_filter = Control.MOUSE_FILTER_PASS
-	vtext.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	vtext.add_theme_constant_override("separation", 3)
-	hbox.add_child(vtext)
-
-	var name_lbl := Label.new()
-	name_lbl.text = lbl
-	_THEME.apply_label(name_lbl, "body")
-	if owned:
-		name_lbl.add_theme_color_override("font_color", _THEME.GREEN)
-	elif superseded:
-		name_lbl.add_theme_color_override("font_color", _THEME.MUTED)
-	vtext.add_child(name_lbl)
-
-	var desc_lbl := Label.new()
-	desc_lbl.text = desc
-	desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_THEME.apply_label(desc_lbl, "muted")
-	desc_lbl.add_theme_font_size_override("font_size", 12)
-	vtext.add_child(desc_lbl)
-
-	var vctrl := VBoxContainer.new()
-	vctrl.mouse_filter = Control.MOUSE_FILTER_PASS
-	vctrl.add_theme_constant_override("separation", 4)
-	vctrl.alignment = BoxContainer.ALIGNMENT_CENTER
-	hbox.add_child(vctrl)
-
-	if owned or superseded:
-		var status_lbl := Label.new()
-		status_lbl.text = "Owned ✓" if owned else "Replaced"
-		_THEME.apply_label(status_lbl, "muted")
-		if owned:
-			status_lbl.add_theme_color_override("font_color", _THEME.GREEN)
-		status_lbl.add_theme_font_size_override("font_size", 13)
-		status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		vctrl.add_child(status_lbl)
-	elif not prereq_ok:
-		var lock_lbl := Label.new()
-		lock_lbl.text = "Locked"
-		_THEME.apply_label(lock_lbl, "muted")
-		lock_lbl.add_theme_font_size_override("font_size", 12)
-		lock_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		vctrl.add_child(lock_lbl)
-	else:
-		var cost_lbl := Label.new()
-		cost_lbl.text = "%d Shards" % cost
-		_THEME.apply_label(cost_lbl, "currency")
-		cost_lbl.add_theme_font_size_override("font_size", 12)
-		cost_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		vctrl.add_child(cost_lbl)
-
-		var buy_btn := Button.new()
-		buy_btn.text = "Buy"
-		buy_btn.custom_minimum_size = Vector2(80.0, _LAYOUT.MIN_TOUCH_HEIGHT)
-		_THEME.apply_button(buy_btn, "primary")
-		var can_afford: bool = Progression.get_banked_rp() >= cost
-		if not can_afford:
-			buy_btn.modulate.a = 0.5
-		buy_btn.pressed.connect(buy_cb)
-		vctrl.add_child(buy_btn)
-		_card_btns.append(buy_btn)
-
-	return panel
-
-func _make_variant_card(
-		lbl: String, ttype: String, desc: String, tint: Color,
-		unlocked: bool, active: bool,
-		uses: int, kills: int, ut: int, kt: int,
-		u_pct: float, k_pct: float,
-		activate_cb: Callable) -> Control:
-
-	var panel := PanelContainer.new()
-	panel.mouse_filter = Control.MOUSE_FILTER_PASS
-	_THEME.apply_panel(panel, "card")
-	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-
-	var hbox := HBoxContainer.new()
-	hbox.mouse_filter = Control.MOUSE_FILTER_PASS
-	hbox.add_theme_constant_override("separation", 10)
-	var card_margin := MarginContainer.new()
-	card_margin.mouse_filter = Control.MOUSE_FILTER_PASS
-	card_margin.add_theme_constant_override("margin_left", 12)
-	card_margin.add_theme_constant_override("margin_top", 8)
-	card_margin.add_theme_constant_override("margin_right", 12)
-	card_margin.add_theme_constant_override("margin_bottom", 8)
-	panel.add_child(card_margin)
-	card_margin.add_child(hbox)
-
-	# Tint badge
-	var badge := ColorRect.new()
-	badge.custom_minimum_size = Vector2(6.0, 0.0)
-	badge.color = tint if unlocked else _THEME.MUTED
-	hbox.add_child(badge)
-
-	var vtext := VBoxContainer.new()
-	vtext.mouse_filter = Control.MOUSE_FILTER_PASS
-	vtext.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	vtext.add_theme_constant_override("separation", 4)
-	hbox.add_child(vtext)
-
-	var top_row := HBoxContainer.new()
-	top_row.mouse_filter = Control.MOUSE_FILTER_PASS
-	vtext.add_child(top_row)
-
-	var name_lbl := Label.new()
-	name_lbl.text = lbl
-	name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_THEME.apply_label(name_lbl, "body")
-	if unlocked:
-		name_lbl.add_theme_color_override("font_color", tint.lerp(Color.WHITE, 0.4))
-	else:
-		name_lbl.add_theme_color_override("font_color", _THEME.MUTED)
-	top_row.add_child(name_lbl)
-
-	var type_lbl := Label.new()
-	type_lbl.text = ttype.capitalize()
-	_THEME.apply_label(type_lbl, "muted")
-	type_lbl.add_theme_font_size_override("font_size", 11)
-	top_row.add_child(type_lbl)
-
-	var desc_lbl := Label.new()
-	desc_lbl.text = desc
-	desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_THEME.apply_label(desc_lbl, "muted")
-	desc_lbl.add_theme_font_size_override("font_size", 12)
-	vtext.add_child(desc_lbl)
-
-	if not unlocked:
-		# Progress bars
-		var prog_box := VBoxContainer.new()
-		prog_box.mouse_filter = Control.MOUSE_FILTER_PASS
-		prog_box.add_theme_constant_override("separation", 3)
-		vtext.add_child(prog_box)
-
-		prog_box.add_child(_make_progress_row("Place", uses, ut, u_pct, _THEME.CYAN))
-		prog_box.add_child(_make_progress_row("Kills", kills, kt, k_pct, _THEME.ORANGE))
-
-	# Right: activate button (only if unlocked)
-	var vctrl := VBoxContainer.new()
-	vctrl.mouse_filter = Control.MOUSE_FILTER_PASS
-	vctrl.alignment = BoxContainer.ALIGNMENT_CENTER
-	hbox.add_child(vctrl)
-
-	if unlocked:
-		var act_btn := Button.new()
-		act_btn.custom_minimum_size = Vector2(100.0, _LAYOUT.MIN_TOUCH_HEIGHT)
-		if active:
-			act_btn.text = "Active ✓"
-			_THEME.apply_button(act_btn, "primary")
-			act_btn.add_theme_color_override("font_color", tint)
-		else:
-			act_btn.text = "Activate"
-			_THEME.apply_button(act_btn, "secondary")
-		act_btn.pressed.connect(activate_cb)
-		vctrl.add_child(act_btn)
-		_card_btns.append(act_btn)
-	else:
-		var pct_lbl := Label.new()
-		var avg_pct := int((u_pct + k_pct) * 50.0)
-		pct_lbl.text = "%d%%" % avg_pct
-		_THEME.apply_label(pct_lbl, "muted")
-		pct_lbl.add_theme_font_size_override("font_size", 13)
-		pct_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		pct_lbl.custom_minimum_size = Vector2(48.0, 0.0)
-		vctrl.add_child(pct_lbl)
-
-	return panel
-
-func _make_progress_row(label: String, current: int, maximum: int, pct: float, bar_color: Color) -> HBoxContainer:
+	panel.add_theme_stylebox_override("panel",UI.plate(UI.SURFACE,Color("344d69"),1,10))
+	_content.add_child(panel)
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_PASS
-	row.add_theme_constant_override("separation", 6)
+	row.add_theme_constant_override("separation",12)
+	panel.add_child(row)
+	var icon := _portrait(kind,key)
+	row.add_child(icon)
+	var copy := VBoxContainer.new()
+	copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	copy.alignment = BoxContainer.ALIGNMENT_CENTER
+	copy.add_theme_constant_override("separation",3)
+	row.add_child(copy)
+	var heading := UI.label(title,18,UI.ICE,true,true)
+	copy.add_child(heading)
+	copy.add_child(UI.label(description,14,UI.BODY,false,true))
+	var controls := VBoxContainer.new()
+	controls.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_child(controls)
+	var caption := UI.label("",13,UI.SUN,true,true)
+	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	controls.add_child(caption)
+	var action := UI.button("",_activate.bind(key),"quiet",15)
+	action.name = key
+	controls.add_child(action)
+	var card := {"panel":panel,"icon":icon,"copy":copy,"group":group,"title":heading,"kind":kind,
+		"controls":controls,"caption":caption,"action":action,"cost":cost,"prior":prior}
+	_cards[key] = card
+	return card
 
-	var lbl := Label.new()
-	lbl.text = "%s %d/%d" % [label, mini(current, maximum), maximum]
-	_THEME.apply_label(lbl, "muted")
-	lbl.add_theme_font_size_override("font_size", 11)
-	lbl.custom_minimum_size = Vector2(110.0, 0.0)
-	row.add_child(lbl)
-
+func _meter(parent: VBoxContainer, text: String, value: int, goal: int, color: Color) -> void:
+	var row := HBoxContainer.new()
+	parent.add_child(row)
+	var label := UI.label("%s %d / %d" % [text,mini(goal,value),goal],13,UI.BODY)
+	label.custom_minimum_size.x = 109
+	row.add_child(label)
 	var bar := ProgressBar.new()
-	bar.mouse_filter = Control.MOUSE_FILTER_PASS
-	bar.value = pct
-	bar.min_value = 0.0
-	bar.max_value = 1.0
-	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bar.custom_minimum_size = Vector2(0.0, 10.0)
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bar.show_percentage = false
-	var fill_sb := StyleBoxFlat.new()
-	fill_sb.bg_color = bar_color
-	fill_sb.set_corner_radius_all(3)
-	bar.add_theme_stylebox_override("fill", fill_sb)
-	var bg_sb := StyleBoxFlat.new()
-	bg_sb.bg_color = Color(0.15, 0.17, 0.20)
-	bg_sb.set_corner_radius_all(3)
-	bar.add_theme_stylebox_override("background", bg_sb)
+	bar.max_value = goal
+	bar.value = value
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar.custom_minimum_size.y = 7
+	bar.add_theme_stylebox_override("background",UI.plate(Color("2b415a"),UI.EDGE,0,0,2))
+	bar.add_theme_stylebox_override("fill",UI.plate(color,color,0,0,2))
 	row.add_child(bar)
 
-	return row
+func _refresh() -> void:
+	var profile := Progression.get_profile()
+	var bank := Progression.get_banked_rp()
+	_rp_lbl.text = str(bank)
+	var active: Button = _tab_btns[_active_tab]
+	var order := [active]
+	for key in _cards:
+		var card: Dictionary = _cards[key]
+		if card.group != _active_tab:
+			continue
+		var owned: bool = key in profile.unlocked
+		var btn: Button = card.action
+		var caption: Label = card.caption
+		caption.text = BrandCopy.shards_cost(card.cost)
+		var style := "quiet"
+		var enabled := false
+		if key == "start_choice" or key == "unlock_geomancer":
+			caption.text = "Owned" if owned else ""
+			btn.text = "Unavailable"
+		elif card.group == "variants" or (owned and card.group == "shop"):
+			var variant: bool = card.group == "variants"
+			var equipped: bool = profile.active_variants.get(card.kind,"") == key if variant else profile.active_starting_tower == key
+			enabled = key in profile.unlocked_variants if variant else true
+			caption.text = ("Equipped" if equipped else "Unlocked") if enabled else "In progress"
+			btn.text = ("Unequip" if equipped else "Equip") if enabled else "Locked"
+			style = "on" if equipped else "nav"
+		elif owned:
+			var replacement: String = {"bonus_gold_10":"bonus_gold_25","bonus_life_1":"bonus_life_2"}.get(key,"")
+			btn.text = "Replaced" if replacement in profile.unlocked else "Owned"
+			caption.text = "Select Map" if card.group == "mods" else ""
+		elif card.prior != "" and card.prior not in profile.unlocked:
+			caption.text = "Requires " + _cards[card.prior].title.text
+			btn.text = "%d Shards" % card.cost
+		elif card.cost > bank:
+			btn.text = "Need %d more" % (card.cost-bank)
+		else:
+			btn.text = "Buy"
+			style = "gold"
+			enabled = true
+		caption.visible = not caption.text.is_empty()
+		btn.disabled = not enabled
+		btn.accessibility_name = "%s, %s, %s" % [card.title.text,caption.text,btn.text]
+		if btn.get_meta("finish") != style:
+			UI.style(btn,style,12 if size.x < 540 else 15)
+		if enabled:
+			order.append(btn)
+	FocusManager.setup_dpad_neighbors(order)
+	_back_btn.focus_neighbor_bottom = active.get_path()
+	for tab in _tab_btns.values():
+		tab.focus_neighbor_bottom = order[1].get_path() if order.size() > 1 else NodePath("")
 
-# ──────────────────────────────────────────────────────────────────────────────
-# Helpers
-# ──────────────────────────────────────────────────────────────────────────────
+func _activate(key: String) -> void:
+	var card: Dictionary = _cards[key]
+	var profile := Progression.get_profile()
+	var label: String = card.title.text
+	if card.group == "variants":
+		var next := "" if profile.active_variants.get(card.kind,"") == key else key
+		Progression.set_active_variant(card.kind,next)
+		_feedback(label,next,profile.active_variants.get(card.kind,""))
+	elif key in profile.unlocked:
+		var next := "" if profile.active_starting_tower == key else key
+		Progression.set_active_starting_tower(next)
+		_feedback(label,next,profile.active_starting_tower)
+	else:
+		var result := Progression.purchase_upgrade(key)
+		if result.success:
+			JuiceManager.play(JuiceManager.SFX.PURCHASE)
+			_status("%s unlocked  •  %d Shards spent" % [label,card.cost])
+		else:
+			_status("Purchase failed. Your Shards are safe.",true)
+	_refresh()
 
-func _add_section_header(title: String, subtitle: String = "") -> void:
-	var sep := HSeparator.new()
-	sep.add_theme_stylebox_override("separator",
-		_THEME.style_box(Color.TRANSPARENT, _THEME.CYAN.darkened(0.5), 1, 0))
-	_content.add_child(sep)
+func _feedback(title: String, expected: String, saved: String) -> void:
+	if expected != saved:
+		_status("Could not save that change.",true)
+	else:
+		_status(title + (" unequipped" if saved.is_empty() else " equipped"))
 
-	var lbl := Label.new()
-	lbl.text = title
-	_THEME.apply_label(lbl, "body")
-	lbl.add_theme_font_size_override("font_size", 16)
-	lbl.add_theme_color_override("font_color", _THEME.CYAN)
-	_content.add_child(lbl)
-
-	if subtitle != "":
-		var sub := Label.new()
-		sub.text = subtitle
-		sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		_THEME.apply_label(sub, "muted")
-		sub.add_theme_font_size_override("font_size", 11)
-		_content.add_child(sub)
-
-func _add_spacer(height: float) -> void:
-	var sp := Control.new()
-	sp.custom_minimum_size = Vector2(0.0, height)
-	_content.add_child(sp)
-
-# ──────────────────────────────────────────────────────────────────────────────
-# Navigation
-# ──────────────────────────────────────────────────────────────────────────────
+func _unhandled_key_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_down",true) or event.is_action_pressed("ui_up",true):
+		_scroll.scroll_vertical += 88 if event.is_action_pressed("ui_down",true) else -88
+		get_viewport().set_input_as_handled()
 
 func _on_back() -> void:
-	if _navigating:
-		return
-	_navigating = true
-	_fade_to("res://scenes/MenuScreen.tscn")
-
-func _fade_to(path: String) -> void:
-	var tw := create_tween()
-	tw.tween_property(self, "modulate:a", 0.0, 0.25)
-	tw.tween_callback(func():
-		var err := get_tree().change_scene_to_file(path)
-		if err != OK:
-			printerr("CyberDeckScreen: scene change failed: %s (%d)" % [path, err])
-			self.modulate.a = 1.0
-	)
-
-func _input(event: InputEvent) -> void:
-	if event.is_action_pressed("ui_cancel"):
-		_on_back()
-		get_viewport().set_input_as_handled()
+	UI.go(self,"res://scenes/MenuScreen.tscn")
