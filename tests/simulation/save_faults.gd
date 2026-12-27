@@ -20,6 +20,7 @@ var _fail: int = 0
 func _init() -> void:
 	print("--- SAVE FAULT INJECTION ---")
 	_ensure_scratch()
+	_test_endless_checkpoint()
 	_test_campaign_checkpoint()
 	_test_save_before_initialize_persists()
 	_test_invalid_json_is_quarantined()
@@ -829,3 +830,39 @@ func _test_campaign_checkpoint() -> void:
 		restored.dispose()
 	gs.dispose()
 	reload.free()
+
+func _test_endless_checkpoint() -> void:
+	var file := _path("endless.json")
+	var p := ProgressionScript.new()
+	p.initialize(file)
+	var gs := _make_run_state("won")
+	gs.run_id = "endless-ledger"
+	gs.wave = 15
+	gs.stat_waves_survived = 15
+	_check(p.record_run(gs,0).persisted, "Secure first goal")
+	var balance := p.get_banked_rp()
+	p.pending_resume = "endless"
+	var active := p.resume_state()
+	_check(active != null and active.endless and active.wave == 16 and active.entry_goal == 15, "Early Endless enters authored wave 16")
+	if active == null:
+		p.free()
+		gs.dispose()
+		return
+	active.wave = 66
+	active.stat_waves_survived = 65
+	_check(p.store_checkpoint(active) and p.store_checkpoint(active), "Repeat same Endless boundary")
+	_check(p.get_banked_rp() == balance + 60, "Ten blocks paid once")
+	p.free()
+	p = ProgressionScript.new()
+	p.initialize(file)
+	p.pending_resume = "next"
+	var restored := p.resume_state()
+	_check(restored != null and restored.schedule() == active.schedule(), "Reload generated wave and seed")
+	if restored != null:
+		_check(p.record_run(restored,0,true).persisted, "Retire Endless")
+		_check(p.record_run(restored,0,true).duplicate and p.get_banked_rp() == balance+60, "Retirement cannot repeat milestone")
+		_check(p.get_profile().records.get("0/beginner/endless/direct") == 65 and p.checkpoint().is_empty(), "Best wave and closed checkpoint")
+		restored.dispose()
+	p.free()
+	gs.dispose()
+	active.dispose()
