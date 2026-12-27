@@ -294,7 +294,7 @@ func _late_wave_pressure() -> float:
 func _current_enemy_hp_multiplier() -> float:
 	var idx: float = float(mini(_wave_index(), 14))
 	var base := 1.0 + 0.05 * idx + 0.0035 * (idx * idx)
-	var chapter_scale := 1.0 + 0.035 * clampi(wave - 15, 0, 45)
+	var chapter_scale := 1.0 + 0.062 * clampi(wave - 15, 0, 45)
 	return base * (1.0 + 1.18 * _late_wave_pressure()) * chapter_scale
 
 func _current_enemy_speed_multiplier() -> float:
@@ -1337,7 +1337,7 @@ func _advance_combat(now_ms: int, sim_dt_ms: float) -> void:
 		reward += _ws_kill_reward_bonus + _perm_kill_bonus
 
 		if wave > 15:
-			reward = mini(24, ceili(reward * 0.55))
+			reward = mini(14, ceili(reward * 0.26))
 		if enemy.summoned:
 			reward = 0
 		gold += reward
@@ -1395,7 +1395,8 @@ func _advance_combat(now_ms: int, sim_dt_ms: float) -> void:
 
 	# Step 8: wave completion check (skip if wave shop is already pending)
 	if not wave_shop_pending and enemies_spawned >= get_wave_spawn_total() and enemies.is_empty() and game_state == "playing":
-		var wave_bonus: int = int(round(float(50 + mini(wave, 15) * 15) * _wave_bonus_mult))
+		var base_clear := 50 + wave * 15 if wave <= 15 else 110
+		var wave_bonus: int = int(round(float(base_clear) * _wave_bonus_mult))
 		gold += wave_bonus
 		stat_gold_earned += wave_bonus
 		stat_waves_survived += 1
