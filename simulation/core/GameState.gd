@@ -1150,6 +1150,15 @@ func update_simulation(now_ms: int) -> void:
 	if not is_finite(sim_dt_ms) or sim_dt_ms < 0.0:
 		sim_dt_ms = 0.0
 	_last_sim_ms = now_ms
+	# Fast-forward must not skip target windows or quantize every cooldown
+	# to 48 ms. Keep one wall timestamp for feedback across all substeps.
+	var steps := clampi(ceili(sim_dt_ms / 16.0), 1, 24)
+	for index in steps:
+		_advance_combat(now_ms, sim_dt_ms / steps)
+		if game_state != "playing" or wave_ready or wave_shop_pending:
+			break
+
+func _advance_combat(now_ms: int, sim_dt_ms: float) -> void:
 	_sim_ms += sim_dt_ms
 	var sim_ms: int = sim_now()
 
