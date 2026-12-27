@@ -5,6 +5,7 @@ class_name GameScreen
 # Owns GameState, ViewState, GameRenderer, InputController.
 # Wires the simulation → render → input pipeline each frame.
 
+const UI := preload("res://ui/theme/MenuTheme.gd")
 const _DECK := preload("res://ui/ArcanaDeck.gd")
 var _dock_caption: TextureRect
 var _command_panel: PanelContainer
@@ -65,7 +66,6 @@ var _gold_label: Label  = null
 var _lives_label: Label = null
 var _integrity_bar: ProgressBar = null
 var _integrity_max: int = 10
-const _TOWER_RANGE_UI_SCALE: float = 37.0
 var _wave_label: Label  = null
 var _tower_panel: PanelContainer = null
 var _tower_panel_box: VBoxContainer = null
@@ -89,6 +89,8 @@ var _promotion_confirm_btn: Button = null
 var _promotion_cancel_btn: Button = null
 var _pause_modal: PanelContainer = null
 var _pause_title: Label = null
+var _pause_sector: Label
+var _pause_snapshot := []
 var _pause_status_lbl: Label = null
 var _resume_btn: Button = null
 var _restart_btn: Button = null
@@ -120,10 +122,15 @@ var _instruction_label: Label = null
 var _details = null   # TowerDetailsOverlayController
 var _tower_stats_label: Label = null
 var _wave_progress_bar: ProgressBar = null
+var _wave_fill := Color.TRANSPARENT
+var _integrity_fill := Color.TRANSPARENT
+var _panel_tower: Tower
+var _panel_wave_visible := false
 var _wave_shop_modal: PanelContainer = null
 var _wave_shop = null   # WaveShopModalController
 var _restart_confirm_start_ms: int = 0
 var _sell_confirm_start_ms: int = 0
+var _sell_confirm_tower_id: int = -1
 var _quit_confirm_start_ms: int = 0
 var _quit_leave_unsaved: bool = false
 var _run_recorded: bool = false
@@ -162,6 +169,8 @@ const _Z_OVERLAY: int = 120
 # Previous lives count to detect leaks for screen shake
 var _prev_lives: int = 10
 var _prev_wave: int = 0
+var _was_in_wave := false
+var _wave_banner := preload("res://ui/widgets/WaveBanner.gd").new()
 var _prev_kills: int = 0
 var _prev_wave_shop_pending: bool = false
 
@@ -191,10 +200,9 @@ func _ready() -> void:
 	renderer.game_state = game_state
 	renderer.view_state = view_state
 	
-	# Fade in transition
-	self.modulate.a = 0.0
-	var fade_tween := create_tween()
-	fade_tween.tween_property(self, "modulate:a", 1.0, 0.5).set_trans(Tween.TRANS_QUAD)
+	if not Progression.get_settings().get("reduce_motion", false):
+		modulate.a = .35
+		create_tween().tween_property(self, "modulate:a", 1., .12)
 	renderer.rebuild_path_for_map(map_data["path"])
 
 	# Wire input
@@ -206,6 +214,7 @@ func _ready() -> void:
 	_prev_lives = game_state.lives
 	_integrity_max = maxi(1, game_state.lives)
 	_prev_wave = game_state.wave
+	_was_in_wave = false
 	_prev_kills = game_state.stat_enemies_killed
 	_prev_wave_shop_pending = game_state.wave_shop_pending
 
@@ -287,7 +296,7 @@ func _build_hud() -> void:
 	integrity_icon.custom_minimum_size = Vector2(20,20)
 	integrity_header.add_child(integrity_icon)
 	_lives_label = Label.new()
-	_lives_label.text = _BRAND.integrity_percent(10, 10)
+	_lives_label.text = _BRAND.integrity_percent(game_state.lives, _integrity_max)
 	_THEME.apply_label(_lives_label, "body")
 	integrity_header.add_child(_lives_label)
 	integrity_col.add_child(integrity_header)
@@ -302,7 +311,7 @@ func _build_hud() -> void:
 	_top_bar.add_child(integrity_col)
 
 	_gold_label = Label.new()
-	_gold_label.text = _BRAND.credits_hud(300)
+	_gold_label.text = _BRAND.credits_hud(game_state.gold)
 	_THEME.apply_label(_gold_label, "currency")
 	var credits := HBoxContainer.new()
 	var coin := _DECK.stencil(Rect2(1146,20,33,34))
@@ -400,7 +409,7 @@ func _build_hud() -> void:
 	_tower_panel.custom_minimum_size = Vector2(286.0, 178.0)
 	_tower_panel.visible = false
 	_tower_panel.z_index = _Z_TOWER_PANEL
-	var bezel := _THEME.style_box(Color("0e1b2bf9"), Color("ddc17c"),1,6,0,6)
+	var bezel := UI.plate(Color("0e1b2bf9"), UI.EDGE, 1, 0, 10)
 	bezel.set_content_margin_all(0.)
 	_tower_panel.add_theme_stylebox_override("panel",bezel)
 	hud_layer.add_child(_tower_panel)
@@ -428,13 +437,15 @@ func _build_hud() -> void:
 	panel_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	panel_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	panel_scroll.mouse_filter = Control.MOUSE_FILTER_PASS
+	UI.list(panel_scroll)
 	panel_margin.add_child(panel_scroll)
 	panel_scroll.add_child(panel_vbox)
 
 	_tower_name_label = Label.new()
 	_tower_name_label.text = "Tower"
 	_tower_name_label.add_theme_color_override("font_color", _PANEL_TEXT)
-	_tower_name_label.add_theme_font_size_override("font_size", 13)
+	UI.font(_tower_name_label, true)
+	_tower_name_label.add_theme_font_size_override("font_size", 14)
 	_tower_name_label.clip_text = true
 	_tower_name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_tower_name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -450,8 +461,7 @@ func _build_hud() -> void:
 	_info_btn.text = "i"
 	_info_btn.add_theme_constant_override("icon_max_width", 20)
 	_info_btn.custom_minimum_size = Vector2(_LAYOUT.MIN_TOUCH_HEIGHT, _LAYOUT.MIN_TOUCH_HEIGHT)
-	_THEME.apply_button(_info_btn, "tab")
-	_DECK.new().frame(_info_btn)
+	UI.style(_info_btn, "nav", 18)
 	_info_btn.tooltip_text = "Show all upgrade paths"
 	_info_btn.pressed.connect(_on_info_pressed)
 	name_hbox.add_child(_info_btn)
@@ -459,12 +469,11 @@ func _build_hud() -> void:
 	# The short-screen tower sheet covers the wave/shop strip, so it needs an
 	# explicit close affordance.
 	_close_panel_btn = Button.new()
-	_close_panel_btn.text = "X"
+	_close_panel_btn.text = "×"
 	_close_panel_btn.custom_minimum_size = Vector2(_LAYOUT.MIN_TOUCH_HEIGHT, _LAYOUT.MIN_TOUCH_HEIGHT)
-	_THEME.apply_button(_close_panel_btn, "secondary")
+	UI.style(_close_panel_btn, "quiet", 20)
 	_close_panel_btn.tooltip_text = "Close tower panel"
 	_close_panel_btn.pressed.connect(_on_close_panel_pressed)
-	_DECK.new().frame(_close_panel_btn)
 	name_hbox.add_child(_close_panel_btn)
 
 	panel_vbox.add_child(name_hbox)
@@ -481,9 +490,9 @@ func _build_hud() -> void:
 	_base_upg_btn.text = "Upgrade (45g)"
 	_base_upg_btn.custom_minimum_size = Vector2(0.0, _LAYOUT.min_touch_height(false))
 	_base_upg_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_apply_button_readability(_base_upg_btn)
+	_base_upg_btn.clip_text = true
 	_base_upg_btn.pressed.connect(_on_base_upgrade_pressed)
-	_DECK.new().frame(_base_upg_btn,true)
+	UI.style(_base_upg_btn, "gold", 14)
 	panel_vbox.add_child(_base_upg_btn)
 
 	var path_row := HBoxContainer.new()
@@ -494,8 +503,8 @@ func _build_hud() -> void:
 		pbtn.text = path_name
 		pbtn.custom_minimum_size = Vector2(0.0, _LAYOUT.min_touch_height(false))
 		pbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_apply_button_readability(pbtn)
-		_DECK.new().frame(pbtn)
+		pbtn.clip_text = true
+		UI.style(pbtn, "nav", 12)
 		pbtn.pressed.connect(_on_path_upgrade_pressed.bind(path_name))
 		path_row.add_child(pbtn)
 		_path_upg_btns.append(pbtn)
@@ -508,8 +517,8 @@ func _build_hud() -> void:
 	_sell_btn.text = "Sell"
 	_sell_btn.custom_minimum_size = Vector2(0.0, _LAYOUT.min_touch_height(false))
 	_sell_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_apply_button_readability(_sell_btn)
-	_DECK.new().frame(_sell_btn)
+	_sell_btn.clip_text = true
+	UI.style(_sell_btn, "quiet", 13)
 	_sell_btn.pressed.connect(_on_sell_pressed)
 	act_row.add_child(_sell_btn)
 
@@ -517,8 +526,8 @@ func _build_hud() -> void:
 	_target_btn.text = "Target: First"
 	_target_btn.custom_minimum_size = Vector2(0.0, _LAYOUT.min_touch_height(false))
 	_target_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_apply_button_readability(_target_btn)
-	_DECK.new().frame(_target_btn)
+	_target_btn.clip_text = true
+	UI.style(_target_btn, "selected", 13)
 	_target_btn.pressed.connect(_on_target_pressed)
 	act_row.add_child(_target_btn)
 
@@ -612,7 +621,7 @@ func _build_hud() -> void:
 	_confirm_placement_btn = Button.new()
 	_confirm_placement_btn.text = "Place"
 	_confirm_placement_btn.custom_minimum_size = Vector2(108.0, _LAYOUT.min_touch_height(true))
-	_THEME.apply_button(_confirm_placement_btn, "primary")
+	UI.style(_confirm_placement_btn, "gold")
 	_confirm_placement_btn.pressed.connect(_on_confirm_placement)
 	_confirm_placement_btn.focus_entered.connect(func(): _last_placement_focus = _confirm_placement_btn)
 	_placement_confirm_bar.add_child(_confirm_placement_btn)
@@ -620,7 +629,7 @@ func _build_hud() -> void:
 	_cancel_placement_btn = Button.new()
 	_cancel_placement_btn.text = "Cancel"
 	_cancel_placement_btn.custom_minimum_size = Vector2(108.0, _LAYOUT.min_touch_height(true))
-	_THEME.apply_button(_cancel_placement_btn, "danger")
+	UI.style(_cancel_placement_btn, "quiet")
 	_cancel_placement_btn.pressed.connect(_on_cancel_placement)
 	_cancel_placement_btn.focus_entered.connect(func(): _last_placement_focus = _cancel_placement_btn)
 	_placement_confirm_bar.add_child(_cancel_placement_btn)
@@ -631,9 +640,9 @@ func _build_hud() -> void:
 		_modifier_badge = Label.new()
 		_modifier_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_modifier_badge.add_theme_font_size_override("font_size", 11)
-		_modifier_badge.add_theme_color_override("font_color", _THEME.ORANGE)
+		_modifier_badge.add_theme_color_override("font_color", UI.SUN)
 		_modifier_badge.add_theme_stylebox_override("normal",
-			_THEME.style_box(_THEME.BG, _THEME.ORANGE, 1, 4, 0))
+			UI.plate(UI.INK, UI.EDGE, 1, 4, 4))
 		var badge_labels: Array = badge_mod_ids.map(func(m): return _mod_short_name(m))
 		_modifier_badge.text = " + ".join(badge_labels)
 		hud_layer.add_child(_modifier_badge)
@@ -644,8 +653,10 @@ func _build_hud() -> void:
 	_instruction_banner.clip_contents = true
 	_instruction_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_instruction_banner.z_index = _Z_INSTRUCTION
-	_instruction_banner.add_theme_stylebox_override("panel",_THEME.style_box(Color("0c1625e0"), Color("6d9cbd"),1,4,1))
+	_instruction_banner.add_theme_stylebox_override("panel",UI.plate(Color("0c1625e0"), UI.EDGE, 1, 2, 7))
 	hud_layer.add_child(_instruction_banner)
+	_wave_banner.z_index = _Z_INSTRUCTION
+	hud_layer.add_child(_wave_banner)
 	
 	_instruction_label = Label.new()
 	_instruction_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -676,7 +687,7 @@ func _build_hud() -> void:
 	# One dim layer behind every blocking modal so the HUD does not look live
 	# (and cannot receive clicks) behind wave-shop/pause dialogs.
 	_modal_backdrop = ColorRect.new()
-	_modal_backdrop.color = Color(0.0, 0.0, 0.0, 0.55)
+	_modal_backdrop.color = Color("020914a6")
 	_modal_backdrop.visible = false
 	_modal_backdrop.z_index = 90
 	_modal_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -686,7 +697,6 @@ func _build_hud() -> void:
 	_build_pause_modal()
 	_build_placement_confirm_modal()
 	_wave_shop = _WAVE_SHOP_CTRL.new(hud_layer)
-	_wave_shop.button_readability = _apply_button_readability
 	_wave_shop.card_picked.connect(_on_wave_shop_pick)
 	_wave_shop.skipped.connect(_on_wave_shop_skip)
 	_wave_shop_modal = _wave_shop.modal
@@ -698,140 +708,122 @@ func _build_hud() -> void:
 func _build_promotion_modal() -> void:
 	_promotion_modal = PanelContainer.new()
 	_promotion_modal.visible = false
-	_promotion_modal.custom_minimum_size = Vector2.ZERO
-	_promotion_modal.clip_contents = true
 	_promotion_modal.z_index = _Z_MODAL
-	_promotion_modal.mouse_filter = Control.MOUSE_FILTER_STOP
-	_THEME.apply_panel(_promotion_modal, "modal")
+	UI.modal(_promotion_modal)
 	hud_layer.add_child(_promotion_modal)
-
-	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 10)
-	_promotion_modal.add_child(vbox)
-
-	_promotion_title = Label.new()
-	_promotion_title.text = "Confirm path promotion?"
+	var body := VBoxContainer.new()
+	body.alignment = BoxContainer.ALIGNMENT_CENTER
+	body.add_theme_constant_override("separation", 12)
+	_promotion_modal.add_child(body)
+	body.add_child(UI.section("PATH PROMOTION", UI.SUN))
+	_promotion_title = UI.label("", 17, UI.ICE, true, true)
 	_promotion_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_promotion_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_promotion_title.custom_minimum_size = Vector2(260.0, 0.0)
-	_promotion_title.add_theme_color_override("font_color", _PANEL_TEXT)
-	vbox.add_child(_promotion_title)
-
+	body.add_child(_promotion_title)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
-	vbox.add_child(row)
-
-	_promotion_confirm_btn = Button.new()
-	_promotion_confirm_btn.text = "Confirm"
-	_promotion_confirm_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_promotion_confirm_btn.custom_minimum_size = Vector2(0.0, _LAYOUT.MIN_TOUCH_HEIGHT)
-	_apply_button_readability(_promotion_confirm_btn)
-	_promotion_confirm_btn.pressed.connect(_on_promotion_confirm_pressed)
-	row.add_child(_promotion_confirm_btn)
-
-	_promotion_cancel_btn = Button.new()
-	_promotion_cancel_btn.text = "Cancel"
-	_promotion_cancel_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_promotion_cancel_btn.custom_minimum_size = Vector2(0.0, _LAYOUT.MIN_TOUCH_HEIGHT)
-	_apply_button_readability(_promotion_cancel_btn)
-	_promotion_cancel_btn.pressed.connect(_on_promotion_cancel_pressed)
-	row.add_child(_promotion_cancel_btn)
+	body.add_child(row)
+	_promotion_confirm_btn = UI.button("Promote", _on_promotion_confirm_pressed, "gold")
+	_promotion_cancel_btn = UI.button("Cancel", _on_promotion_cancel_pressed)
+	for action in [_promotion_confirm_btn, _promotion_cancel_btn]:
+		action.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(action)
 
 func _build_pause_modal() -> void:
 	_pause_modal = PanelContainer.new()
 	_pause_modal.visible = false
-	_pause_modal.custom_minimum_size = Vector2.ZERO
-	_pause_modal.clip_contents = true
 	_pause_modal.z_index = _Z_MODAL
-	_pause_modal.mouse_filter = Control.MOUSE_FILTER_STOP
-	_THEME.apply_panel(_pause_modal, "modal")
+	UI.modal(_pause_modal, 12)
 	hud_layer.add_child(_pause_modal)
-
-	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 6)
-	# Scroll the pause body inside the modal's capped rect; the content minimum was
-	# 560px, which can exceed a short landscape viewport as more rows are added.
-	var pause_scroll := ScrollContainer.new()
-	pause_scroll.follow_focus = true
-	pause_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	pause_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	pause_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	pause_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	pause_scroll.mouse_filter = Control.MOUSE_FILTER_PASS
-	_pause_modal.add_child(pause_scroll)
-	pause_scroll.add_child(vbox)
-	_pause_body = vbox
-	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	vbox.custom_minimum_size = Vector2(280.0, 0.0)
-
-	_pause_title = Label.new()
-	_pause_title.text = "Paused"
-	_pause_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_pause_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_pause_title.add_theme_color_override("font_color", _PANEL_TEXT)
-	_pause_title.add_theme_font_size_override("font_size", 24)
-	vbox.add_child(_pause_title)
-
-	_pause_status_lbl = Label.new()
+	var scroll := ScrollContainer.new()
+	UI.list(scroll)
+	_pause_modal.add_child(scroll)
+	_pause_body = VBoxContainer.new()
+	_pause_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_pause_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_pause_body.alignment = BoxContainer.ALIGNMENT_CENTER
+	_pause_body.add_theme_constant_override("separation", 8)
+	scroll.add_child(_pause_body)
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 8)
+	_pause_body.add_child(header)
+	_pause_title = UI.label("PAUSED", 23, UI.ICE, true)
+	header.add_child(_pause_title)
+	_pause_sector = UI.section("")
+	_pause_sector.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_pause_sector.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_pause_sector.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	header.add_child(_pause_sector)
+	_pause_status_lbl = UI.label("", 15, UI.BODY, false, true)
 	_pause_status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_pause_status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_pause_status_lbl.add_theme_font_size_override("font_size", 13)
-	_pause_status_lbl.add_theme_color_override("font_color", _PANEL_MUTED)
-	vbox.add_child(_pause_status_lbl)
+	_pause_body.add_child(_pause_status_lbl)
+	_resume_btn = UI.button("Resume", _on_resume_pressed, "gold", 18)
+	_pause_body.add_child(_resume_btn)
+	_pause_body.add_child(UI.section("PLACEMENT", UI.DIM))
+	_placement_mode_btn = UI.button("", _on_placement_mode_toggle, "nav", 15)
+	_placement_confirm_toggle_btn = UI.button("", _on_placement_confirm_toggle, "nav", 15)
+	_pause_pair(_placement_mode_btn, _placement_confirm_toggle_btn)
+	_restart_btn = UI.button("Restart Run", _on_restart_pressed, "quiet", 15)
+	_quit_btn = UI.button("Quit to Menu", _on_quit_pressed, "quiet", 15)
+	_pause_pair(_restart_btn, _quit_btn)
 
-	_resume_btn = Button.new()
-	_resume_btn.text = "Resume"
-	_resume_btn.custom_minimum_size = Vector2(0, _LAYOUT.MIN_TOUCH_HEIGHT)
-	_apply_button_readability(_resume_btn)
-	_resume_btn.pressed.connect(_on_resume_pressed)
-	vbox.add_child(_resume_btn)
-
-	_restart_btn = Button.new()
-	_restart_btn.text = "Restart Run"
-	_restart_btn.custom_minimum_size = Vector2(0, _LAYOUT.MIN_TOUCH_HEIGHT)
-	_apply_button_readability(_restart_btn)
-	_restart_btn.pressed.connect(_on_restart_pressed)
-	vbox.add_child(_restart_btn)
-
+	# Reserve the same space while armed so the second press stays on target.
 	_restart_confirm_bar = ProgressBar.new()
-	_restart_confirm_bar.visible = false
-	_restart_confirm_bar.min_value = 0.0
 	_restart_confirm_bar.max_value = 1.0
-	_restart_confirm_bar.value = 1.0
 	_restart_confirm_bar.show_percentage = false
-	_restart_confirm_bar.custom_minimum_size = Vector2(0.0, 5.0)
+	_restart_confirm_bar.custom_minimum_size.y = 4
 	_restart_confirm_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var restart_bg := StyleBoxFlat.new()
-	restart_bg.bg_color = Color(0.12, 0.14, 0.20, 0.85)
-	restart_bg.set_corner_radius_all(2)
-	_restart_confirm_bar.add_theme_stylebox_override("background", restart_bg)
-	var restart_fill := StyleBoxFlat.new()
-	restart_fill.bg_color = Color(_THEME.ORANGE.r, _THEME.ORANGE.g, _THEME.ORANGE.b, 0.95)
-	restart_fill.set_corner_radius_all(2)
-	_restart_confirm_bar.add_theme_stylebox_override("fill", restart_fill)
-	vbox.add_child(_restart_confirm_bar)
+	_restart_confirm_bar.add_theme_stylebox_override("background", UI.plate(UI.INK, UI.INK, 0))
+	_restart_confirm_bar.add_theme_stylebox_override("fill", UI.plate(UI.ROSE, UI.ROSE, 0))
+	_pause_body.add_child(_restart_confirm_bar)
 
-	_quit_btn = Button.new()
-	_quit_btn.text = "Quit to Menu"
-	_quit_btn.custom_minimum_size = Vector2(0, _LAYOUT.MIN_TOUCH_HEIGHT)
-	_apply_button_readability(_quit_btn)
-	_quit_btn.pressed.connect(_on_quit_pressed)
-	vbox.add_child(_quit_btn)
+func _pause_pair(a: Button, b: Button) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	_pause_body.add_child(row)
+	for action in [a, b]:
+		action.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(action)
 
-	var sep := HSeparator.new()
-	vbox.add_child(sep)
+func _refresh_pause(now_ms: int) -> void:
+	var small := _pause_modal.size.x < 400
+	var armed: bool = view_state.confirm_restart or view_state.confirm_quit
+	var start := _restart_confirm_start_ms if view_state.confirm_restart else _quit_confirm_start_ms
+	var left := clampi(4000 - (now_ms - start), 0, 4000)
+	_restart_confirm_bar.value = left / 4000.0 if armed else 0.0
+	var seconds := ceili(left / 1000.0) if armed else 0
+	# The timer fill moves smoothly. Text only changes on a new second,
+	# placement preference or confirmation, and never needs a frame-rate refresh.
+	var snapshot := [small, seconds, view_state.confirm_restart, view_state.confirm_quit,
+		_quit_leave_unsaved, view_state.placement_mode, view_state.confirm_placement_enabled,
+		game_state.map_id, game_state.wave, game_state.lives, _integrity_max, game_state.gold]
+	if snapshot == _pause_snapshot:
+		return
+	_pause_snapshot = snapshot
+	var sector: String = _MAPS.MAPS[game_state.map_id]["name"]
+	_pause_sector.text = sector.to_upper()
+	_pause_status_lbl.text = "Wave %d/%d   ·   %s   ·   %s" % [
+		game_state.wave, _MAPS.MAX_WAVE, _BRAND.integrity_percent(game_state.lives, _integrity_max),
+		_BRAND.credits_hud(game_state.gold)]
+	_restart_btn.text = ("Restart?  %ds" % seconds) if view_state.confirm_restart else "Restart Run"
+	_quit_btn.text = ("Quit?  %ds" % seconds) if view_state.confirm_quit else "Quit to Menu"
+	if _quit_leave_unsaved:
+		_quit_btn.text = "Quit unsaved?" if small else "Leave unsaved?  %ds" % seconds
+	_placement_mode_btn.text = "Mode  ·  " + view_state.placement_mode.capitalize()
+	_placement_confirm_toggle_btn.text = "Confirm  ·  " + ("On" if view_state.confirm_placement_enabled else "Off")
+	_pause_finish(_placement_confirm_toggle_btn, "on" if view_state.confirm_placement_enabled else "nav", small)
+	_pause_finish(_placement_mode_btn, "nav", small)
+	_pause_finish(_restart_btn, "warn" if view_state.confirm_restart else "quiet", small)
+	_pause_finish(_quit_btn, "warn" if view_state.confirm_quit else "quiet", small)
 
-	_placement_mode_btn = Button.new()
-	_placement_mode_btn.custom_minimum_size = Vector2(0, _LAYOUT.MIN_TOUCH_HEIGHT)
-	_apply_button_readability(_placement_mode_btn)
-	_placement_mode_btn.pressed.connect(_on_placement_mode_toggle)
-	vbox.add_child(_placement_mode_btn)
+func _pause_finish(btn: Button, kind: String, small: bool) -> void:
+	var px := 13 if small else 15
+	if btn.get_meta("finish") != kind or btn.get_theme_font_size("font_size") != px:
+		UI.style(btn, kind, px)
 
-	_placement_confirm_toggle_btn = Button.new()
-	_placement_confirm_toggle_btn.custom_minimum_size = Vector2(0, _LAYOUT.MIN_TOUCH_HEIGHT)
-	_apply_button_readability(_placement_confirm_toggle_btn)
-	_placement_confirm_toggle_btn.pressed.connect(_on_placement_confirm_toggle)
-	vbox.add_child(_placement_confirm_toggle_btn)
+func _clear_pause_confirmations() -> void:
+	view_state.confirm_restart = false
+	view_state.confirm_quit = false
+	_quit_leave_unsaved = false
 
 func _build_placement_confirm_modal() -> void:
 	# Built for potential future / accessibility, but P0 uses only the floating bar
@@ -916,11 +908,11 @@ func _wire_hud_dpad() -> void:
 		FocusManager.set_neighbor(_sell_btn,   "bottom", shop_list[0])
 		FocusManager.set_neighbor(_target_btn, "bottom", shop_list[0])
 
-	# Pause modal: vertical chain
-	FocusManager.setup_dpad_neighbors([
-		_resume_btn, _restart_btn, _quit_btn,
-		_placement_mode_btn, _placement_confirm_toggle_btn
-	], true)
+	FocusManager.setup_dpad_neighbors([_placement_mode_btn, _placement_confirm_toggle_btn], false)
+	FocusManager.setup_dpad_neighbors([_restart_btn, _quit_btn], false)
+	FocusManager.setup_dpad_neighbors([_resume_btn, _placement_mode_btn, _restart_btn], true)
+	FocusManager.setup_dpad_neighbors([_placement_confirm_toggle_btn, _quit_btn], true)
+	FocusManager.set_neighbor(_placement_confirm_toggle_btn, "top", _resume_btn)
 
 	# Promotion modal: horizontal pair
 	FocusManager.setup_dpad_neighbors([_promotion_confirm_btn, _promotion_cancel_btn], false)
@@ -1083,9 +1075,8 @@ func _apply_responsive_layout() -> void:
 		_LAYOUT.apply_rect(_wave_progress_bar,Rect2(wave_x,shop_y+shop_h-6. if docked else shop_y-11.,wave_size.x,4.))
 
 	if _modifier_badge != null:
-		var badge_x: float = maxf(margin_l, viewport.x - margin_r - 200.0)
-		var badge_y: float = top + (top_bar_h - _modifier_badge.size.y) * 0.5
-		_modifier_badge.position = Vector2(badge_x, badge_y)
+		# Keep the modifier off the speed and pause hit targets.
+		_modifier_badge.position = Vector2(margin_l, top_bar_rect.end.y + 6.)
 
 	# Instruction banner below top bar; speed controls live in the bar on wide layouts.
 	if _instruction_banner != null:
@@ -1108,17 +1099,18 @@ func _apply_responsive_layout() -> void:
 			Vector2(margin_l + (viewport.x - margin_l - margin_r - banner_w) * 0.5, banner_y),
 			Vector2(banner_w, banner_h)))
 
+	_panel_tower = null
 	_layout_tower_panel(null)
 
-	_layout_modal(_promotion_modal, Vector2(360.0, 160.0))
-	_layout_modal(_pause_modal, Vector2(400.0, 390.0))
-	if _pause_body != null:
-		_pause_body.custom_minimum_size.x = maxf(240.0, _pause_modal.size.x - 28.0)
+	if _details != null:
+		_details.reflow()
+	_layout_modal(_promotion_modal, Vector2(434, 190))
+	_layout_modal(_pause_modal, Vector2(456, 342 if viewport.x < 440 else 298))
 	# Placement confirm modal is intentionally not shown (floating bar only).
 	if _placement_confirm_modal != null:
 		_placement_confirm_modal.visible = false
 	if _wave_shop != null and _wave_shop.is_open():
-		_wave_shop.desired_size = _LAYOUT.wave_shop_desired_size(viewport, self)
+		_wave_shop.reflow(self)
 		_layout_modal(_wave_shop.modal, _wave_shop.desired_size)
 	_raise_core_hud_controls()
 	_raise_visible_modal_controls()
@@ -1131,7 +1123,8 @@ func _raise_core_hud_controls() -> void:
 func _raise_visible_modal_controls() -> void:
 	for node in [_promotion_modal, _pause_modal, _placement_confirm_modal, _wave_shop_modal]:
 		if node != null and node.get_parent() == hud_layer and node.is_visible_in_tree():
-			hud_layer.move_child(node, hud_layer.get_child_count() - 1)
+			if node.get_index() != hud_layer.get_child_count() - 1:
+				hud_layer.move_child(node, hud_layer.get_child_count() - 1)
 	if _details != null and _details.overlay != null and _details.overlay.get_parent() == hud_layer:
 		if _details.overlay.has_meta("backdrop"):
 			var backdrop: Node = _details.overlay.get_meta("backdrop")
@@ -1240,10 +1233,10 @@ func _layout_tower_panel(selected: Tower) -> void:
 			_tower_panel_box.add_theme_constant_override("separation", 4)
 		return
 
-	var panel_h: float = 249.0
+	var panel_h: float = 260.0
 	var hard_room: float = shop_y - panel_top - 8.0
 	panel_h = minf(panel_h, maxf(120.0, hard_room))
-	var panel_w: float = minf(296.0, maxf(300.0, viewport.x - margin_l - margin_r))
+	var panel_w := minf(338., viewport.x - margin_l - margin_r)
 	var size: Vector2 = Vector2(panel_w, panel_h)
 	var low_y: float = maxf(panel_top, shop_y - size.y - 10.0)
 	var x: float = margin_l
@@ -1329,9 +1322,12 @@ func _process(_delta: float) -> void:
 
 	# Confirmation windows expire so an armed destructive action cannot fire
 	# seconds later on an unrelated tap.
-	if view_state.confirm_sell and now_ms - _sell_confirm_start_ms > 3000:
+	if view_state.confirm_sell and (now_ms - _sell_confirm_start_ms >= 3000 \
+			or _sell_confirm_tower_id != view_state.selected_tower_id or game_state.paused):
 		view_state.confirm_sell = false
-	if view_state.confirm_quit and now_ms - _quit_confirm_start_ms > 4000:
+	if view_state.confirm_restart and now_ms - _restart_confirm_start_ms >= 4000:
+		view_state.confirm_restart = false
+	if view_state.confirm_quit and now_ms - _quit_confirm_start_ms >= 4000:
 		view_state.confirm_quit = false
 		_quit_leave_unsaved = false
 
@@ -1371,19 +1367,24 @@ func _ui_icon(name: String) -> Texture2D:
 	return _ui_icon_cache[name]
 
 func _update_hud(now_ms: int) -> void:
-	if game_state.wave > _prev_wave:
-		_show_wave_banner(game_state.wave)
-		_prev_wave = game_state.wave
-		
 	# Live clear count in the persistent top bar; the only old progress cue was
 	# a 5px bar near the shop.
 	var in_wave: bool = not game_state.wave_ready and not game_state.wave_shop_pending
+	# The wave counter advances *before* the Patch screen. Wait for combat.
+	var wave_started := in_wave and (not _was_in_wave or game_state.wave != _prev_wave)
+	_prev_wave = game_state.wave
+	_was_in_wave = in_wave
+	if wave_started:
+		_wave_banner.announce(_prev_wave, now_ms)
+		var boss := _BRAND.BOSS_NAMES.has(_prev_wave)
+		JuiceManager.play(JuiceManager.SFX.BOSS_APPEAR if boss else JuiceManager.SFX.WAVE_START)
 	var total: int = game_state.wave_target_count()
 	var resolved: int = game_state.wave_resolved_count()
-	_wave_label.text = "Wave %d / %d" % [game_state.wave, _MAPS.MAX_WAVE]
 	if in_wave:
 		_wave_label.text = "Wave %d/%d  ·  %d/%d" % [
 			game_state.wave, _MAPS.MAX_WAVE, resolved, total]
+	else:
+		_wave_label.text = "Wave %d / %d" % [game_state.wave, _MAPS.MAX_WAVE]
 	_wave_btn.icon = null
 	_wave_btn.text = "Start Boss Wave" if game_state.wave % 5 == 0 else _BRAND.START_WAVE
 
@@ -1453,6 +1454,8 @@ func _update_hud(now_ms: int) -> void:
 		else:
 			_instruction_banner.visible = false
 
+	_wave_banner.update_cue(now_ms, _instruction_banner,
+		in_wave and not blocking_menu_visible and sel == null and not _instruction_banner.visible)
 	_update_placement_confirm_bar()
 
 	# Toast / message. Warning toasts read as warnings, not routine status.
@@ -1460,8 +1463,9 @@ func _update_hud(now_ms: int) -> void:
 	_msg_label.text = toast if toast != "" else (status if status != "" else "Network defense")
 	var warning_toast: bool = toast.begins_with("Integrity") or toast.contains("Need ") \
 		or toast.contains("Cannot") or toast.contains("INVALID") or toast.contains("failed")
-	_msg_label.add_theme_color_override("font_color",
-		_THEME.RED if warning_toast else _THEME.MUTED)
+	var message_color := _THEME.RED if warning_toast else _THEME.MUTED
+	if _msg_label.get_theme_color("font_color") != message_color:
+		_msg_label.add_theme_color_override("font_color", message_color)
 	if _instruction_label != null:
 		var banner_text: String = _instruction_label.text
 		var banner_color: Color = _THEME.GOLD
@@ -1471,7 +1475,8 @@ func _update_hud(now_ms: int) -> void:
 			banner_color = _THEME.GREEN
 		elif compact_hud and warning_toast:
 			banner_color = _THEME.RED
-		_instruction_label.add_theme_color_override("font_color", banner_color)
+		if _instruction_label.get_theme_color("font_color") != banner_color:
+			_instruction_label.add_theme_color_override("font_color", banner_color)
 
 	if _shop_scroll != null:
 		_shop_scroll.visible = not blocking_menu_visible and not _compact_tower_panel
@@ -1481,6 +1486,9 @@ func _update_hud(now_ms: int) -> void:
 		_shop_bar.visible = not blocking_menu_visible
 	if _speed_strip != null:
 		_speed_strip.visible = not _compact_tower_panel
+
+	if _modifier_badge:
+		_modifier_badge.visible = not blocking_menu_visible and not _instruction_banner.visible and not _wave_banner.visible
 
 	# Wave button visibility
 	_wave_btn.visible = game_state.wave_ready and game_state.game_state == "playing" \
@@ -1507,25 +1515,25 @@ func _update_hud(now_ms: int) -> void:
 	if sel != null:
 		if was_panel_hidden:
 			_base_upg_btn.grab_focus()
-		_layout_tower_panel(sel)
-		if _tower_panel_box:
-			var pad: float = 6.0 if _compact_tower_panel else 12.0
-			_tower_panel_box.custom_minimum_size.x = maxf(208.0, _tower_panel.size.x - pad * 2.0 - 8.0)
+		# Towers are stationary. Resizing invalidates the panel in _apply_responsive_layout.
+		if was_panel_hidden or _panel_tower != sel or _panel_wave_visible != _wave_btn.visible:
+			_panel_tower = sel
+			_panel_wave_visible = _wave_btn.visible
+			_layout_tower_panel(sel)
+			for btn in _path_upg_btns:
+				btn.add_theme_font_size_override("font_size", 12 if _tower_panel.size.x < 380.0 else 14)
 		var pnames := ["Top","Middle","Bottom"]
 		if _portrait_key != sel.ttype:
 			_portrait_key = sel.ttype
 			(_tower_portrait.texture as AtlasTexture).region = _DECK.HEADS[sel.ttype]
 		_tower_name_label.text = "%s\nLv. %d" % [sel.tower_name, sel.level]
 		_tower_name_label.tooltip_text = sel.tower_name
-		var dmg: int = sel.get_effective_damage(game_state.sim_now())
-		var rate: float = 1000.0 / float(maxi(1, sel.effective_cooldown()))
-		var rng: float = sel.effective_range() / _TOWER_RANGE_UI_SCALE
-		_tower_stats_label.text = "DMG %d   RATE %.1f/s   RANGE %.1f" % [dmg, rate, rng]
+		_tower_stats_label.text = _BRAND.tower_stats(sel.get_effective_damage(game_state.sim_now()),
+			sel.effective_cooldown(), sel.effective_range())
 
 		# Base Upgrade Delta
 		if sel.level < 5:
 			var base_cost: int = sel.base_upgrade_cost()
-			var cur_dmg := sel.get_effective_damage(game_state.sim_now())
 			var next_dmg := int(float(sel.base_damage) * pow(1.15, float(sel.level)))
 			var d_dmg := next_dmg - int(float(sel.base_damage) * pow(1.15, float(sel.level-1)))
 			_base_upg_btn.text = "UPGRADE (%s)   DMG +%d" % [_BRAND.credits_amount_suffix(base_cost), d_dmg]
@@ -1544,7 +1552,7 @@ func _update_hud(now_ms: int) -> void:
 			if can:
 				var next_mult: float = p_data["tiers"][lvl]
 				var cur_mult: float = p_data["tiers"][lvl-1] if lvl > 0 else 1.0
-				var d_pct := int((next_mult - cur_mult) * 100.0)
+				var d_pct := roundi((next_mult - cur_mult) * 100.0)
 				# Branch position instead of a 7-character name truncation: the
 				# branch is the choice, and "Vulnerability Exploit" became "Vulner".
 				_path_upg_btns[i].text = "%s +%d%%\n%s" % [
@@ -1555,19 +1563,20 @@ func _update_hud(now_ms: int) -> void:
 				_path_upg_btns[i].text = ("%s\nLOCKED" % path) if lvl == 0 else ("%s\nMAX" % path)
 				_path_upg_btns[i].tooltip_text = p_data["name"]
 				_path_upg_btns[i].disabled = true
-			_path_upg_btns[i].add_theme_font_size_override(
-				"font_size", 11 if _tower_panel.size.x < 380.0 else 12)
 				
 		_target_btn.text = "Target: %s" % sel.target_mode.capitalize()
 		var sell_val: int = sel.sell_value(game_state.wave)
 		_sell_btn.text = ("Sell +%s" % _BRAND.credits_amount_suffix(sell_val)) if not view_state.confirm_sell else "Confirm Sell?"
 		_sell_btn.disabled = game_state.sell_disabled
+		var sell_kind := "warn" if view_state.confirm_sell else "quiet"
+		if _sell_btn.get_meta("finish") != sell_kind:
+			UI.style(_sell_btn, sell_kind, 13)
 
 	if _promotion_modal:
 		_promotion_modal.visible = promo_visible
 		if promo_visible and sel != null:
 			var pending_path: String = sel.tracker.pending_promotion_path
-			_promotion_title.text = "Promote %s as secondary and lock the third path?" % pending_path
+			_promotion_title.text = "Promote %s as your secondary path?\nThis locks the third path." % pending_path
 		if promo_visible and not _dpad_promo_open:
 			_promotion_confirm_btn.grab_focus()
 		elif not promo_visible and _dpad_promo_open:
@@ -1577,32 +1586,9 @@ func _update_hud(now_ms: int) -> void:
 	if _pause_modal:
 		_pause_modal.visible = pause_visible
 		if pause_visible:
-			_pause_title.text = "Paused"
-			_pause_status_lbl.text = "Wave %d    %s %d    %s %d" % [
-				game_state.wave, _BRAND.CORE_RESOURCE, game_state.lives,
-				_BRAND.CURRENCY_RUN, game_state.gold]
-			if view_state.confirm_restart:
-				var elapsed_ms: int = now_ms - _restart_confirm_start_ms
-				var remaining_s: int = maxi(0, 4 - elapsed_ms / 1000)
-				if remaining_s == 0 and _restart_confirm_start_ms > 0:
-					view_state.confirm_restart = false
-					_restart_confirm_start_ms = 0
-					_restart_btn.text = "Restart Run"
-					if _restart_confirm_bar != null:
-						_restart_confirm_bar.visible = false
-				else:
-					_restart_btn.text = "Confirm Restart (%ds)" % remaining_s
-					if _restart_confirm_bar != null:
-						_restart_confirm_bar.visible = true
-						_restart_confirm_bar.value = clampf(1.0 - float(elapsed_ms) / 4000.0, 0.0, 1.0)
-			else:
-				_restart_btn.text = "Restart Run"
-				if _restart_confirm_bar != null:
-					_restart_confirm_bar.visible = false
-			_placement_mode_btn.text = "Placement: %s" % view_state.placement_mode.capitalize()
-			_placement_confirm_toggle_btn.text = "Placement Confirm: %s" % ("On" if view_state.confirm_placement_enabled else "Off")
-		else:
-			view_state.confirm_restart = false
+			_refresh_pause(now_ms)
+		elif _dpad_pause_open:
+			_clear_pause_confirmations()
 		if pause_visible and not _dpad_pause_open:
 			_resume_btn.grab_focus()
 			# follow_focus can park the scroll on Resume, hiding the title and
@@ -1642,15 +1628,15 @@ func _update_hud(now_ms: int) -> void:
 			_shop_btns[ttype].modulate.a = 0.4 if hard_disabled else (0.85 if not can_afford else 1.0)
 			_faces[ttype].dim = not can_afford
 			_faces[ttype].queue_redraw()
-		if ttype in _shop_cost_labels:
+			_shop_cost_labels[ttype].add_theme_color_override(
+				"font_color",
+				_SHOP_COST_AFFORD if can_afford and not hard_disabled else _SHOP_COST_DENY
+			)
+		if not blocking_menu_visible:
 			var cost_lbl: Label = _shop_cost_labels[ttype]
 			var cost_text: String = _BRAND.credits_amount_suffix(cost)
 			if cost_lbl.text != cost_text:
 				cost_lbl.text = cost_text
-			cost_lbl.add_theme_color_override(
-				"font_color",
-				_SHOP_COST_AFFORD if can_afford and not hard_disabled else _SHOP_COST_DENY
-			)
 
 	# Wave shop: open modal when simulation signals shop is pending
 	if game_state.wave_shop_pending and _wave_shop_modal != null and not _wave_shop_modal.visible:
@@ -1692,6 +1678,9 @@ func _apply_wave_progress_style(ratio: float) -> void:
 		fill_color = _THEME.GOLD
 	else:
 		fill_color = _THEME.ORANGE
+	if _wave_fill == fill_color:
+		return
+	_wave_fill = fill_color
 	var bg := StyleBoxFlat.new()
 	bg.bg_color = Color(0.10, 0.12, 0.18, 0.75)
 	bg.set_corner_radius_all(2)
@@ -1711,6 +1700,9 @@ func _apply_integrity_bar_style(ratio: float) -> void:
 		fill_color = _THEME.GOLD
 	else:
 		fill_color = _THEME.RED
+	if _integrity_fill == fill_color:
+		return
+	_integrity_fill = fill_color
 	var bg := StyleBoxFlat.new()
 	bg.bg_color = Color(0.08, 0.10, 0.14, 0.85)
 	bg.set_corner_radius_all(3)
@@ -1721,20 +1713,12 @@ func _apply_integrity_bar_style(ratio: float) -> void:
 	_integrity_bar.add_theme_stylebox_override("fill", fill)
 
 func _juice_label(label: Label) -> void:
+	if Progression.get_settings().get("reduce_motion", false):
+		return
 	var tween := create_tween()
 	label.pivot_offset = label.size * 0.5
 	tween.tween_property(label, "scale", Vector2(1.2, 1.2), 0.05).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tween.tween_property(label, "scale", Vector2.ONE, 0.15).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-
-func _show_wave_banner(wave_num: int) -> void:
-	var banner := preload("res://ui/widgets/WaveBanner.gd").new()
-	hud_layer.add_child(banner)
-	if wave_num in [5, 10, 15]:
-		banner.display("BOSS WAVE %d INBOUND" % wave_num)
-	else:
-		banner.display("WAVE %d INBOUND" % wave_num)
-	var sfx := JuiceManager.SFX.BOSS_APPEAR if wave_num in [5, 10, 15] else JuiceManager.SFX.WAVE_START
-	JuiceManager.play(sfx)
 
 func _placement_check(pos: Vector2, tower_type: String) -> Array:
 	if game_state == null or tower_type == "":
@@ -1970,7 +1954,7 @@ func _handle_action_result(result: Dictionary, action: Dictionary, now_ms: int) 
 		"select_tower":
 			_hud_rects_ready = false   # refresh upgrade rect tower_ids
 		"toggle_pause":
-			view_state.confirm_restart = false
+			_clear_pause_confirmations()
 			view_state.show_toast(result.get("message",""), now_ms, 600)
 			if not game_state.paused:
 				_dpad_return_focus()
@@ -1998,6 +1982,10 @@ func _on_resume_pressed() -> void:
 
 func _on_restart_pressed() -> void:
 	var now_ms: int = Time.get_ticks_msec()
+	view_state.confirm_quit = false
+	_quit_leave_unsaved = false
+	if now_ms - _restart_confirm_start_ms >= 4000:
+		view_state.confirm_restart = false
 	if Progression.get_settings().get("confirm_restart", true) and not view_state.confirm_restart:
 		view_state.confirm_restart = true
 		_restart_confirm_start_ms = now_ms
@@ -2007,7 +1995,8 @@ func _on_restart_pressed() -> void:
 
 func _on_quit_pressed() -> void:
 	var now_ms: int = Time.get_ticks_msec()
-	if view_state.confirm_quit and now_ms - _quit_confirm_start_ms > 4000:
+	view_state.confirm_restart = false
+	if view_state.confirm_quit and now_ms - _quit_confirm_start_ms >= 4000:
 		view_state.confirm_quit = false
 		_quit_leave_unsaved = false
 	if not view_state.confirm_quit:
@@ -2086,14 +2075,15 @@ func _on_sell_pressed() -> void:
 		_dispatch({"type": "sell_tower", "tower_id": view_state.selected_tower_id},
 				  Time.get_ticks_msec())
 		return
-	if view_state.confirm_sell:
+	if view_state.confirm_sell and _sell_confirm_tower_id == view_state.selected_tower_id \
+			and Time.get_ticks_msec() - _sell_confirm_start_ms < 3000:
 		_dispatch({"type": "sell_tower", "tower_id": view_state.selected_tower_id},
 				  Time.get_ticks_msec())
 		view_state.confirm_sell = false
 	else:
 		view_state.confirm_sell = true
+		_sell_confirm_tower_id = view_state.selected_tower_id
 		_sell_confirm_start_ms = Time.get_ticks_msec()
-		_THEME.apply_button(_sell_btn, "danger")
 		view_state.show_toast("Tap Sell again to confirm.", _sell_confirm_start_ms, 1200)
 
 func _shop_cost(ttype: String) -> int:
@@ -2208,6 +2198,7 @@ func _restart_current_run() -> void:
 	_prev_lives = game_state.lives
 	_integrity_max = maxi(1, game_state.lives)
 	_prev_wave = game_state.wave
+	_was_in_wave = false
 	_prev_kills = game_state.stat_enemies_killed
 	_prev_wave_shop_pending = game_state.wave_shop_pending
 	_hud_rects_ready = false
@@ -2215,9 +2206,7 @@ func _restart_current_run() -> void:
 	view_state.show_toast("Game restarted.", Time.get_ticks_msec(), 900)
 
 func _fade_to_scene(path: String) -> void:
-	var tween := create_tween()
-	tween.tween_property(self, "modulate:a", 0.0, 0.20)
-	tween.tween_callback(func(): get_tree().change_scene_to_file(path))
+	UI.go(self, path)
 
 # ---------------------------------------------------------------------------
 # Run end — record to Progression and go to EndScreen

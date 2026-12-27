@@ -144,6 +144,64 @@ def swipe_to_plaza():
         raise RuntimeError("Touch launch did not open Arcana Plaza")
 
 
+def launch_with_evidence(url):
+    """Hold the actual pack request to inspect the shell even on fast localhost."""
+    pending = []
+    page.route("**/index.pck", lambda route: pending.append(route), times=1)
+    page.goto(url, wait_until="domcontentloaded")
+    try:
+        page.wait_for_selector("#launch .track[aria-valuenow]", timeout=30000)
+        page.wait_for_function("document.querySelector('.scenery') && !window.manaFirstFrame")
+        page.screenshot(path=evidence / "launch.png")
+    finally:
+        for request in pending:
+            request.continue_()
+    page.wait_for_function("window.manaFirstFrame && !document.querySelector('#launch')", timeout=90000)
+
+
+def check_battle_menu():
+    click("pause")
+    wait("h.resume && h.quit")
+    capture("pause")
+    before = hud()["mode"]["text"]
+    click("mode")
+    wait(f"h.mode.text !== {json.dumps(before)}")
+    click("mode")
+    wait(f"h.mode.text === {json.dumps(before)}")
+    click("quit")
+    wait("h.quit.text.includes('?')")
+    capture("quit-confirm")
+    click("restart")
+    wait("h.restart.text.includes('?') && !h.quit.text.includes('?')")
+    click("resume")
+    wait("h.start && !h.resume")
+    click("pause")
+    wait("h.resume && !h.restart.text.includes('?') && !h.quit.text.includes('?')")
+    page.keyboard.press("Escape")
+    wait("h.start && !h.resume")
+    # Inspect a real purchased defender. The observer exposes no input API.
+    pos = spots["plaza"][0]
+    click("lightning")
+    board(pos)
+    if "confirm" in hud():
+        click("confirm")
+    wait("Number(h.credits.text.replace(/[^0-9]/g,'')) < 600")
+    click("lightning")
+    board(pos)
+    wait("h.details")
+    click("details")
+    wait("h.closeDetails && !h.resume")
+    capture("upgrade-paths")
+    page.mouse.move(360, 260)
+    page.mouse.wheel(0, 580)
+    page.wait_for_timeout(300)
+    click("closeDetails")
+    wait("h.details && !h.closeDetails && !h.resume")
+    click("closePanel")
+    wait("h.start && !h.details")
+    print("Battle menu checks passed", flush=True)
+
+
 def browse_menus():
     """Use only player inputs and the read-only HUD, with a fresh browser profile."""
     wait("h.play", 90)
@@ -203,6 +261,7 @@ def browse_menus():
     if balance() != 600:
         raise RuntimeError("Expected a clean Arcana Plaza start")
     print("Pre-game browser checks passed", flush=True)
+    check_battle_menu()
 
 
 def play():
@@ -350,7 +409,11 @@ with sync_playwright() as pw:
     page.on("pageerror", report_error)
     page.on("console", lambda m: report_error(m.text) if m.type == "error" else None)
     try:
-        page.goto(args.url.split("#")[0] + ("" if args.manual else "#playtest"))
+        target = args.url.split("#")[0] + ("" if args.manual else "#playtest")
+        if args.menus:
+            launch_with_evidence(target)
+        else:
+            page.goto(target)
         if args.manual:
             input("Play in the browser. Press Enter here to close.")
         elif args.touch_menus:

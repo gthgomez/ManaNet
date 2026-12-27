@@ -154,6 +154,12 @@ func _test_game_screen_clicks() -> void:
 	_check(game._tower_stats_label.text.contains("DMG") and not game._tower_stats_label.text.contains("⚔"),
 		"tower stats use readable labels instead of missing emoji glyphs")
 
+	await _click_control(game._info_btn)
+	_check(game._details.is_open() and gs.paused and not game._pause_modal.visible,
+		"the details overlay owns the pause")
+	await _click_control(game._details.close_btn)
+	_check(not game._details.is_open() and not gs.paused, "closing defender info restores the run")
+
 	# Speed and pause/resume.
 	await _click_control(game._speed_btns[1])
 	_check(gs.speed_multiplier == 2.0, "clicking x2 sets run speed to 2x")
@@ -177,12 +183,19 @@ func _test_game_screen_clicks() -> void:
 	await _click_control(game._wave_btn)
 	_check(not gs.wave_ready, "clicking Start Wave begins the wave")
 
+	game._update_hud(Time.get_ticks_msec())
+	_check(game._prev_wave == gs.wave, "the inbound cue belongs to the active wave")
+	var fill: StyleBox = game._integrity_bar.get_theme_stylebox("fill")
+	game._update_hud(Time.get_ticks_msec())
+	_check(game._integrity_bar.get_theme_stylebox("fill") == fill, "unchanged Integrity reuses the existing fill")
+
 	# Wave shop: click the real Choose button.
 	gs.wave_shop_pending = true
 	gs.wave_ready = false
 	game._update_hud(Time.get_ticks_msec())
 	await get_tree().process_frame
 	_check(game._wave_shop_modal.visible, "wave-shop modal opens from the simulation gate")
+	_check(not game._wave_banner.visible, "the incoming wave banner stays out of the Patch menu")
 	if game._wave_shop_modal.visible:
 		game._wave_shop._card_btns[0].grab_focus()
 		await _click_control(game._wave_shop._card_btns[0])

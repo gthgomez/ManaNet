@@ -94,6 +94,11 @@ static func wave_briefing(wave: int) -> String:
 		15: return "Healing boss. Focus fire to beat 45 HP of healing per second."
 	return WAVE_SHOP_HELP
 
+## Match the compact tower panel and the expanded upgrade view.
+static func tower_stats(damage: int, cooldown_ms: int, reach: float) -> String:
+	return "DMG %d   RATE %.1f/s   RANGE %.1f" % [
+		damage, 1000.0 / float(maxi(1, cooldown_ms)), reach / 37.0]
+
 static func pause_status(wave: int, lives: int, gold: int) -> String:
 	return "Paused  |  Wave %d  %s %d  %s %d" % [
 		wave, CORE_RESOURCE, lives, CURRENCY_RUN, gold

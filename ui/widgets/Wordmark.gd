@@ -9,15 +9,18 @@ const GLYPHS := {
 }
 const OFFSETS := [0,131,252,362,482,596,683]
 
+static func glyph_at(i: int) -> Array:
+	if i == 3:
+		return [[0,94],[61,0],[119,94],[90,94],[60,42],[29,94]]
+	return GLYPHS[BrandCopy.PRODUCT_NAME[i]]
+
 func _draw() -> void:
 	var scale_factor := minf(size.x/800., size.y/100.)
 	if scale_factor <= 0:
 		return
 	var offset := (size-Vector2(800,100)*scale_factor)*.5
 	for i in BrandCopy.PRODUCT_NAME.length():
-		var glyph: Array = GLYPHS[BrandCopy.PRODUCT_NAME[i]]
-		if i == 3:
-			glyph = [[0,94],[61,0],[119,94],[90,94],[60,42],[29,94]]
+		var glyph := glyph_at(i)
 		var points := PackedVector2Array()
 		var colors := PackedColorArray()
 		for p in glyph:

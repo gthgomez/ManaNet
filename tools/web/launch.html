@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
+<title>$GODOT_PROJECT_NAME</title>
+<meta name="theme-color" content="#081323">
+$GODOT_HEAD_INCLUDE
+<style>
+*{box-sizing:border-box}
+html,body,#canvas,#launch{margin:0;width:100%;height:100%;overflow:hidden;background:#081323}
+#canvas{display:block;outline:none;touch-action:none}
+#launch{position:fixed;inset:0;display:grid;place-items:center;text-align:center;color:#eff6ff;
+ font:600 clamp(12px,1.8vmin,17px)/1.35 system-ui,sans-serif;isolation:isolate}
+#launch::after{content:"";position:absolute;inset:0;z-index:-1;
+ background:linear-gradient(#081323bc,transparent 25%,transparent 72%,#081323c5),radial-gradient(ellipse,#16325444 0%,#04122522 50%,#04122566)}
+.scenery{position:absolute;z-index:-2;background:url(district.webp) no-repeat}
+.sky,.road{left:12%;width:76%}
+.sky{top:0;height:44%;background-size:100% 549.04%;background-position:0 85.55%;mask-image:linear-gradient(black 15%,transparent)}
+.road{bottom:0;height:24%;background-size:100% 845.93%;background-position:bottom;mask-image:linear-gradient(transparent,black 84%)}
+.west,.east{width:clamp(25vw,51vh,34vw);height:100%;top:0}
+.west{left:0;background-size:232.76% 142.93%;mask-image:linear-gradient(90deg,black 64%,transparent)}
+.east{right:0;background-size:238.41% 142.93%;background-position:74% 0;mask-image:linear-gradient(-90deg,black 64%,transparent)}
+main{width:min(60vw,89vh,850px);filter:drop-shadow(0 4px 15px #071222);padding-block:10px}
+h1{font-size:inherit;margin:0}
+svg{display:block;overflow:visible;filter:drop-shadow(0 3px 2px #050e18)}
+.tagline{display:flex;align-items:center;gap:1em;justify-content:center;color:#c5d6eb;
+ margin:1.2em 0 clamp(26px,10vh,90px);letter-spacing:.21em;font-size:clamp(10px,1.72vmin,17px)}
+.tagline::before,.tagline::after{content:"";height:1px;flex:1;background:linear-gradient(90deg,transparent,#82b1ce)}
+.tagline::after{transform:rotate(180deg)}
+#transfer{width:min(90%,510px);margin:auto}
+.track{height:10px;padding:2px;overflow:hidden;transform:skew(-27deg);border:1px solid #506885;background:#091423}
+#fill{height:100%;background:linear-gradient(90deg,#33b2ec,#64f5d0);transform-origin:left;box-shadow:0 0 10px #64f5d0}
+.track:not([aria-valuenow]) #fill{width:30%;animation:sweep 1.4s ease-in-out infinite alternate}
+@keyframes sweep{to{transform:translateX(233%)}}
+.readout{display:flex;justify-content:space-between;gap:8px;margin-bottom:10px;letter-spacing:.055em}
+#percent{color:#64f5d0;font-variant-numeric:tabular-nums}
+footer{position:absolute;bottom:max(5%,env(safe-area-inset-bottom));color:#aec5db;font-size:.86em;letter-spacing:.19em}
+footer::before{content:"";display:inline-block;width:7px;height:7px;background:#ffcf68;transform:rotate(45deg);margin-right:.9em}
+#reason{font-weight:500;margin:0 0 14px}
+button{font:inherit;border:2px solid #fff1bb;color:#091423;background:#ffce6c;border-radius:6px;min-width:160px;min-height:48px;cursor:pointer}
+@media(max-aspect-ratio:1/1){
+ main{width:85vw;padding:7vw 2vw;background:#081323d6;box-shadow:0 0 40px 30px #081323d6}
+ .tagline{letter-spacing:.09em;margin-bottom:6vh;gap:.3em}
+ .west,.east{width:49vw;height:63%;top:19%;mask-image:linear-gradient(transparent,black 20%,black 75%,transparent)}
+}
+@media(max-height:355px){footer{display:none}.tagline{margin:9px 0 18px}}
+@media(prefers-reduced-motion:reduce){.track:not([aria-valuenow]) #fill{animation:none}}
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="0" aria-label="ManaNet" oncontextmenu="event.preventDefault()"></canvas>
+<div id="launch">
+ <div class="scenery sky"></div><div class="scenery road"></div>
+ <div class="scenery west"></div><div class="scenery east"></div>
+ <main>
+  <h1><svg viewBox="0 0 800 100" role="img" aria-label="ManaNet">@LOGO@</svg></h1>
+  <div class="tagline">@TAGLINE@</div>
+  <div id="transfer">
+   <div class="readout"><span id="stage" role="status">Connecting to Arcana</span><span id="percent"></span></div>
+   <div class="track" role="progressbar" aria-label="Game download"><div id="fill"></div></div>
+  </div>
+  <section id="failure" hidden><p id="reason" role="alert"></p><button type="button">Try again</button></section>
+  <noscript>Enable JavaScript to launch ManaNet.</noscript>
+ </main>
+ <footer>@ID@</footer>
+</div>
+<script>
+function showFailure(message) {
+ document.querySelector('#transfer').hidden = true;
+ document.querySelector('#failure').hidden = false;
+ document.querySelector('#reason').textContent = message;
+ const retry = document.querySelector('button');
+ retry.onclick = () => location.reload();
+ retry.focus();
+}
+</script>
+<script src="$GODOT_URL" onerror="showFailure('Could not download ManaNet. Check your connection and try again.')"></script>
+<script>
+const config = $GODOT_CONFIG;
+const track = document.querySelector('.track');
+const fill = document.querySelector('#fill');
+const stage = document.querySelector('#stage');
+const percent = document.querySelector('#percent');
+function progress(bytes, total) {
+ if (total <= 0) return;
+ const value = Math.min(100, Math.floor(100 * bytes / total));
+ const message = value < 100 ? 'Loading game files' : 'Starting ManaNet';
+ if (stage.textContent !== message) stage.textContent = message;
+ track.setAttribute('aria-valuenow', value);
+ fill.style.transform = 'scaleX(' + value / 100 + ')';
+ percent.textContent = value + '%';
+}
+async function launch() {
+ const missing = Engine.getMissingFeatures({threads: $GODOT_THREADS_ENABLED});
+ if (missing.length) {
+  showFailure('Your browser needs ' + missing.join(', ') + ' to run ManaNet.');
+  return;
+ }
+ await new Engine(config).startGame({onProgress: progress});
+ // Engine startup can finish before the lobby is painted.
+ const started = performance.now();
+ function reveal() {
+  if (window.manaFirstFrame) {
+   document.querySelector('#launch').remove();
+   document.querySelector('#canvas').focus();
+  } else if (performance.now() - started > 30000) {
+   showFailure('The game could not start. Reload to reconnect.');
+  } else requestAnimationFrame(reveal);
+ }
+ requestAnimationFrame(reveal);
+}
+if (typeof Engine !== 'undefined') launch().catch(error => {
+ console.error(error);
+ showFailure('Could not start ManaNet. Check your connection and try again.');
+});
+</script>
+</body>
+</html>

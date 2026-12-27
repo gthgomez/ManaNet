@@ -28,6 +28,21 @@ static func plate(bg: Color, line: Color, width := 1, pad := 0, cut := 8) -> Sty
 	box.set_content_margin_all(pad)
 	return box
 
+## Shared frame for battle overlays. The thin inner keyline leaves focus rings clear.
+static func modal(panel: PanelContainer, pad := 14) -> void:
+	var box := plate(Color("0b192bfc"), EDGE, 2, pad, 14)
+	box.shadow_size = 14
+	box.shadow_color = Color("01071188")
+	panel.add_theme_stylebox_override("panel", box)
+	panel.clip_contents = true
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+
+static func section(title: String, tint := MINT) -> Label:
+	var node := label(title, 12, tint)
+	font(node, true, 2)
+	node.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	return node
+
 static func font(ctrl: Control, bold := false, tracking := 0) -> void:
 	var face := FontVariation.new()
 	face.base_font = ThemeDB.fallback_font
@@ -185,14 +200,20 @@ static func list(scroll: ScrollContainer) -> void:
 	for key in ["grabber", "grabber_highlight", "grabber_pressed"]:
 		rail.add_theme_stylebox_override(key, plate(EDGE if key == "grabber" else CYAN, EDGE, 0, 4, 3))
 
-static func go(screen: Control, path: String) -> void:
+static func go(screen: CanvasItem, path: String) -> void:
 	if screen.has_meta("leaving"):
 		return
 	screen.set_meta("leaving", true)
 	if not Progression.get_settings().get("reduce_motion", false):
 		var fade := screen.create_tween()
 		fade.tween_property(screen, "modulate:a", .35, .09)
-		await fade.finished
+		# The scene can close while fading. A callback bound to its tween
+		# does not leave a suspended coroutine holding that tween alive.
+		fade.tween_callback(_finish_transition.bind(screen, path))
+	else:
+		_finish_transition(screen, path)
+
+static func _finish_transition(screen: CanvasItem, path: String) -> void:
 	var err := screen.get_tree().change_scene_to_file(path)
 	if err != OK:
 		screen.remove_meta("leaving")
