@@ -2,6 +2,10 @@
 
 Start at **Play** to browse sectors. Use a swipe, wheel, the named controls under the cards, or left and right on a focused Play button. The indicator shows which cards are in view. The pink dot marks the entrance and the gold dot marks the exit. The same map ID selects the scene and supplies the route, difficulty, deployment bonus and tip.
 
+Tap the mode above the map cards to cycle Beginner (15 waves, 10 hits), Standard (30, 8), Hard (45, 6) and Expert (60, 4). The shown capacity includes the current loadout. Map bonuses and starting Credits stay with the sector. Each fresh start begins at wave 1. **Resume** restores the saved sector, mode, defender choices, Patches and economy. There is one active checkpoint. A later checkpoint replaces it.
+
+Open **Threat Archive** from the home screen to review first appearances, counter suggestions and defeats. An enemy you saw but failed to destroy appears with zero defeats. Unseen threats remain silhouettes. Records update when a checkpoint or result saves.
+
 **Cyber-Deck** shows the Shard balance. Unlock starters in order, then equip one. Upgrades apply automatically. Select purchased challenges under the map cards. Both placement and kill goals count toward a variant. Equip one variant per defender. Changing a setting or equipping an item preserves the list and its focused control.
 
 The old free-choice offer has no selection step in `RunSetup`. Geomancer already unlocks through its play goals. The two redundant charges are disabled in the catalogue. Existing profile entries and save format are preserved.
