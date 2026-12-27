@@ -27,6 +27,8 @@ func _init() -> void:
 	_test_burn_dps_is_tick_independent()
 	_test_boss_regen_works_at_sixty_fps()
 	_test_emp_regeneration()
+	_test_upgrade_projections()
+	_test_pause_rebase()
 	_test_mage_vulnerability_applies_to_hit()
 	_test_projectile_swept_hit_at_high_speed()
 	_test_wave_shop_actions_require_pending()
@@ -330,6 +332,39 @@ func _test_burn_dps_is_tick_independent() -> void:
 	_check(absf(float(c) - 30.0) <= 2.0, "30 dps burn deals ~30 dmg/s at 32ms ticks (got %d)" % c)
 	_check(absi(a - b) <= 1 and absi(b - c) <= 1,
 		"burn damage is tick-size independent (%d/%d/%d)" % [a, b, c])
+
+func _test_pause_rebase() -> void:
+	var state := _make_straight_state()
+	state.wave_ready = false
+	state.next_spawn_ms = 999999999
+	state.update_simulation(100000)
+	state.update_simulation(100016)
+	var before := state.sim_now()
+	state.toggle_pause()
+	state.toggle_pause()
+	state.resume_clock(130016)
+	state.update_simulation(130016)
+	_check(state.sim_now() == before, "Frozen scene skips 30 seconds without catch-up")
+	state.update_simulation(130032)
+	_check(state.sim_now() == before + 16, "Combat advances normally after pause")
+	state.dispose()
+
+func _test_upgrade_projections() -> void:
+	const Paths = preload("res://data/upgrade_paths.gd")
+	for kind in Paths.UPGRADE_PATHS:
+		var tower := TowerScript.new(Vector2.ZERO, kind, 1)
+		for path in _MAPS.PATH_KEYS:
+			for tier in range(6):
+				tower.tracker.path_levels[path] = tier
+				var before := tower.tracker.to_dict()
+				var summary: String = Paths.change(tower, path)
+				_check(not summary.is_empty() and before == tower.tracker.to_dict(),
+					"Projection preserves %s %s %d" % [kind, path, tier])
+				if kind == "archer" and path == "Top" and tier == 1:
+					_check(summary == "Root 8% → 11% · 1.2s", "Grid-Toxin shows actual root odds")
+				if tier == 5:
+					_check(Paths.restriction(tower, path) == "Max tier", "Tier five has no sixth price")
+			tower.tracker.path_levels[path] = 0
 
 func _test_emp_regeneration() -> void:
 	for speed in [1, 2, 3]:
