@@ -6,18 +6,18 @@ const Layout := preload("res://ui/layout/ResponsiveLayout.gd")
 const Towers := preload("res://data/tower_types.gd")
 const TABS := {"shop":"Starters","perks":"Upgrades","mods":"Challenges","variants":"Variants"}
 const HELP := {
-	"shop":"Spend Shards in order. Equip one starter to deploy it free at the entrance.",
+	"shop":"Earn Shards in runs. Unlock these defenders in order, then equip one for a free start.",
 	"perks":"These upgrades apply every run. Only the highest tier of each bonus counts.",
 	"mods":"Buy once, then choose up to two compatible challenges on Select Map.",
-	"variants":"Reach both goals with the listed defender. Equip one variant per defender for future runs.",
+	"variants":"Meet both goals to unlock a variant. Equip one per defender for future runs.",
 }
 const ROLES := {
 	"archer":"Fires quickly at single targets. Good for breaking shields.",
 	"frost":"Slows enemies so nearby defenders can fire again. Detects stealth.",
-	"mage":"Hits groups of enemies as they pass through tight bends.",
+	"mage":"Hits hard at short range. Upgrade for splash damage against groups.",
 	"lightning":"Strikes rapidly and detects hidden enemies.",
 	"sniper":"Covers distant lanes and spots hidden enemies.",
-	"cannon":"Blasts tightly packed enemies. Upgrade its splash radius for wider coverage.",
+	"cannon":"Fires heavy shells. Upgrade for splash damage or a stun.",
 }
 const CHALLENGES := {
 	"mod_iron_economy":"Start with 50 fewer Credits and no selling. Earn 15% more per kill.",
@@ -83,7 +83,7 @@ func _apply_layout() -> void:
 	UI.compact_balance(_pill,tight)
 	UI.place_header($TopBar,area)
 	Layout.apply_rect(_tab_bar,Rect2(area.position.x,area.position.y+58,w,48))
-	var help_h := 60 if w < 685 else 40
+	var help_h := 78 if w < 385 else (60 if w < 710 else 40)
 	_hint.add_theme_font_size_override("font_size",13 if tight else 15)
 	Layout.apply_rect(_hint,Rect2(area.position.x,area.position.y+109,w,help_h))
 	var top := 110+help_h

@@ -420,10 +420,9 @@ func _check_menu_and_end(label: String, w: int, h: int) -> void:
 	for child in map_sel._card_container.get_children():
 		if child is PanelContainer:
 			cards += 1
-			if child.description.visible:
-				var d: Label = child.description
-				_check(d.get_rect().end.y < child.play.position.y and d.get_visible_line_count() == d.get_line_count(),
-					"%s: full description fits above Play for %s" % [label, child.title.text])
+			var d: Label = child.description
+			_check(d.visible and d.get_rect().end.y < child.play.position.y and d.get_visible_line_count() == d.get_line_count(),
+				"%s: full description fits above Play for %s" % [label, child.title.text])
 	_check(cards == 4, "%s: map select shows 4 maps (got %d)" % [label, cards])
 	# Every Play button must be reachable at every supported landscape size.
 	# Scrolling horizontally is acceptable; clipping the primary action is not.

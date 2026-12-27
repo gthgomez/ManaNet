@@ -62,6 +62,9 @@ func _highlight() -> void:
 func _arrange() -> void:
 	var w := size.x
 	var h := size.y
+	if h < 244:
+		_arrange_short(w,h)
+		return
 	var compact := h < 360
 	var detail := h >= 360
 	var pad := 10. if compact else 15.
@@ -69,7 +72,7 @@ func _arrange() -> void:
 	var ph := 48. if compact else 53.
 	var title_h := 26. if compact else 33.
 	var sub_h := 22. if detail else 0.
-	var desc_h := 0. if h < 219 else (72. if compact else 87.)
+	var desc_h := 72. if compact else 87.
 	var art_h := clampf(h-pad*2-ph-title_h-sub_h-desc_h-49,0,245)
 	var y := pad
 	thumb.visible = art_h >= 38
@@ -81,6 +84,7 @@ func _arrange() -> void:
 		flag.visible = thumb.visible
 		flag.position = Vector2(13,14)
 		flag.size = Vector2(128,25)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size",clampi(int(width/9.),16,23) if not compact else 17)
 	title.position = Vector2(pad,y)
 	title.size = Vector2(width,title_h)
@@ -94,10 +98,34 @@ func _arrange() -> void:
 	difficulty.position = Vector2((w-96)*.5,y+4)
 	difficulty.size = Vector2(96,26)
 	y += 35
-	description.visible = desc_h > 0
-	if description.visible:
-		description.add_theme_font_size_override("font_size",13 if compact else (14 if width < 258 else 15))
-		description.position = Vector2(pad,y)
-		description.size = Vector2(width,h-pad-ph-y-5)
+	description.add_theme_font_size_override("font_size",13 if compact else (14 if width < 258 else 15))
+	description.position = Vector2(pad,y)
+	description.size = Vector2(width,h-pad-ph-y-5)
 	play.position = Vector2(pad,h-pad-ph)
 	play.size = Vector2(width,ph)
+
+# A short landscape window needs the text beside the illustration. On the
+# smallest layout, retain the route tip and the full 48 px Play target first.
+func _arrange_short(w: float, h: float) -> void:
+	thumb.visible = w > 465 and h >= 150
+	var left := floorf(w*.38) if thumb.visible else 10.
+	var width := w-left-10
+	subtitle.visible = false
+	if thumb.visible:
+		thumb.position = Vector2(7,7)
+		thumb.size = Vector2(left-17,h-14)
+	if flag:
+		flag.visible = thumb.visible
+		flag.position = Vector2(12,12)
+		flag.size = Vector2(128,25)
+	title.add_theme_font_size_override("font_size",16)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	title.position = Vector2(left,6)
+	title.size = Vector2(width-90,25)
+	difficulty.position = Vector2(w-98,6)
+	difficulty.size = Vector2(87,25)
+	description.add_theme_font_size_override("font_size",12 if h < 150 else 14)
+	description.position = Vector2(left,33)
+	description.size = Vector2(width,h-93)
+	play.position = Vector2(left,h-55)
+	play.size = Vector2(width,48)

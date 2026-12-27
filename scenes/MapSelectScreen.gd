@@ -83,7 +83,7 @@ func _apply_layout() -> void:
 	if _mod_scroll.visible:
 		Layout.apply_rect(_mod_scroll,Rect2(area.position.x,bottom-mod_h,w,58))
 	var h := minf(565,bottom-top-mod_h-(6 if size.y < 420 else 14))
-	_columns = clampi(floori((w+GAP)/285.),1,3)
+	_columns = 1 if h < 244 else clampi(floori((w+GAP)/285.),1,3)
 	var card_w := floori((w+GAP)/_columns)-GAP
 	_step = card_w+GAP
 	var span := _columns*_step-GAP
