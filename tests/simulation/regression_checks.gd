@@ -31,6 +31,7 @@ func _init() -> void:
 	_test_emp_regeneration()
 	_test_campaign_schedule()
 	_test_support_units()
+	_test_summoned_units_apply_run_hp_multiplier()
 	_test_standard_campaign()
 	_test_upgrade_projections()
 	_test_pause_rebase()
@@ -484,6 +485,71 @@ func _test_support_units() -> void:
 	state.update_simulation(100016)
 	_check(state.enemies.is_empty() and state.gold == credits, "Summons cannot farm Credits")
 	state.dispose()
+
+func _test_summoned_units_apply_run_hp_multiplier() -> void:
+	# Regression: with a run HP multiplier above 1 (Hardened sets 1.4), units
+	# summoned during combat must get wave scaling AND the run multiplier
+	# exactly once, with health == max_health. Brood pods and the Archon's
+	# reinforcements previously applied only the wave multiplier.
+	const Director = preload("res://simulation/core/WaveDirector.gd")
+	var state := GameStateScript.new(
+		_MAPS.MAPS[0]["path"], {"hp_mult_enemies": 1.4, "rng_seed": 4242}, 0)
+	state.wave = 10
+	var wave_mult: float = state._current_enemy_hp_multiplier()
+	var run_mult: float = state._enemy_hp_mult
+	_check(is_equal_approx(run_mult, 1.4) and wave_mult > 1.0,
+		"summon HP fixture has Hardened run multiplier and wave scaling")
+
+	# Brood pod path: a BroodEngine pulse summons SwarmMinions via _summon_pod.
+	var pod_base: int = EnemyScript.SwarmMinion.new(state.path).health
+	var expected_pod: int = maxi(1, roundi(float(pod_base) * wave_mult * run_mult))
+	var brood := Director.create("BroodEngine", state.path)
+	var pod_pending: Array = []
+	state._chapter_ability(brood, 0, pod_pending)   # prime the pulse timer
+	state._chapter_ability(brood, 1600, pod_pending)
+	_check(pod_pending.size() == 2, "BroodEngine pulse summons two pods (got %d)"
+		% pod_pending.size())
+	for pod in pod_pending:
+		_check(pod.health == expected_pod and pod.max_health == expected_pod,
+			"brood pod HP is base*wave*run exactly once (got %d, expect %d)"
+				% [pod.health, expected_pod])
+		_check(pod.summoned, "brood pod is marked summoned")
+
+	# Archon reinforcement path: BossArchon summons Restorer + WardWeaver escorts.
+	var expected_escort := {}
+	for escort_id in ["Restorer", "WardWeaver"]:
+		var escort_base: int = Director.create(escort_id, state.path).health
+		expected_escort[escort_id] = roundi(float(escort_base) * wave_mult * run_mult)
+	var archon := Director.create("BossArchon", state.path)
+	var escort_pending: Array = []
+	state._chapter_ability(archon, 0, escort_pending)   # prime the pulse timer
+	state._chapter_ability(archon, 1600, escort_pending)
+	_check(escort_pending.size() == 2, "BossArchon pulse summons two escorts (got %d)"
+		% escort_pending.size())
+	for escort in escort_pending:
+		var expected: int = int(expected_escort.get(escort.type_name, -1))
+		_check(escort.health == expected and escort.max_health == expected,
+			"%s escort HP is base*wave*run exactly once (got %d, expect %d)"
+				% [escort.type_name, escort.health, expected])
+		_check(escort.summoned, "%s escort is marked summoned" % escort.type_name)
+	_check(state.wave_summons == 4, "summons counter counts pods and escorts (got %d)"
+		% state.wave_summons)
+	state.dispose()
+
+	# Default control: without a run multiplier, pods keep wave-only scaling.
+	var plain := _make_state()
+	plain.wave = 10
+	var plain_expected: int = maxi(
+		1, roundi(float(pod_base) * plain._current_enemy_hp_multiplier()))
+	var plain_pending: Array = []
+	var plain_brood := Director.create("BroodEngine", plain.path)
+	plain._summon_pod(plain_brood, 1, plain_pending)
+	_check(plain_pending.size() == 1
+		and plain_pending[0].health == plain_expected
+		and plain_pending[0].max_health == plain_expected,
+		"default pod HP keeps wave-only scaling (got %d, expect %d)"
+			% [plain_pending[0].health, plain_expected])
+	plain.dispose()
 
 func _test_emp_regeneration() -> void:
 	for speed in [1, 2, 3]:
