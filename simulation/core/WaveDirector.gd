@@ -1,12 +1,25 @@
 extends RefCounted
 ## Authored formations use a separate seed stream. Each row lists the groups
 ## in travel order. Repeating an ID allocates another share of the wave.
-const GOALS := {"beginner": 15, "standard": 30}
-const LIVES := {"beginner": 10, "standard": 8}
-const CHAPTERS := [15, 30]
-const BOSSES := {5: "BossShieldBrute", 10: "BossSwarmCarrier", 15: "BossRegenerator", 20: "BossColossus", 25: "BossPhantom", 30: "BossArchon"}
+const GOALS := {"beginner": 15, "standard": 30, "hard": 45, "expert": 60}
+const LIVES := {"beginner": 10, "standard": 8, "hard": 6, "expert": 4}
+const CHAPTERS := [15, 30, 45, 60]
+const BOSSES := {5: "BossShieldBrute", 10: "BossSwarmCarrier", 15: "BossRegenerator", 20: "BossColossus", 25: "BossPhantom", 30: "BossArchon",
+	35:"BossBrood", 40:"BossNull", 45:"BossDragon", 50:"BossTime", 55:"BossEmperor", 60:"BossSingularity"}
 const BOSS_GAP := 600
 const ROSTER := {
+	"PrismGuardian": ["Prism Guardian","Mix tower types",6,"ArmoredTank","PrismGuardian",210,1.5,"Resists repeated hits from one defender type for a second."],
+	"Nullcaster": ["Nullcaster","Space towers or EMP",6,"Enemy","Nullcaster",132,1.65,"Marks a circle before suppressing nearby defenders."],
+	"Ghostblade": ["Ghostblade","Detect and pierce",6,"FastScout","Ghostblade",124,2.85,"Combines stealth and armor on a fast chassis."],
+	"BroodEngine": ["Brood Engine","Burst or splash",6,"HeavyBrute","BroodEngine",180,1.28,"Launches two pairs of Fragments unless interrupted."],
+	"Chronophage": ["Chronophage","Slow escorts or EMP",6,"FlyingDrone","Chronophage",138,1.74,"Pulses haste to nearby escorts. Haste never stacks."],
+	"VoidSentinel": ["Void Sentinel","Pierce and EMP",6,"ArmoredTank","VoidSentinel",194,1.45,"Alternates plated and shielded stances."],
+	"BossBrood": ["Brood Queen","Splash or EMP",36,"BossSwarmCarrier","BossBrood",1390,1.14,"Unpacks up to three pods of four Fragments."],
+	"BossNull": ["Null Architect","Spread or EMP",36,"BossShieldBrute","BossNull",1520,1.1,"Marks a wide suppression zone before briefly disabling defenders."],
+	"BossDragon": ["Eclipse Dragon","Reveal on takeoff",36,"BossSwarmCarrier","BossDragon",1400,1.28,"Folds armored wings on landing and veils in flight."],
+	"BossTime": ["Time Devourer","Slow or disrupt",36,"BossRegenerator","BossTime",1510,1.13,"Speeds nearby escorts with a broad clock pulse."],
+	"BossEmperor": ["Void Emperor","EMP and pierce",36,"BossShieldBrute","BossEmperor",1670,1.08,"Rotates between heavy plating and shields."],
+	"BossSingularity": ["The Singularity","Break · splash · focus",36,"BossRegenerator","BossSingularity",1700,1,"Break its shield, clear two swarms, then focus the exposed core."],
 	"PhaseRunner": ["Phase Runner", "Slow before phase", 4, "FastScout", "phase"],
 	"ManaLeech": ["Mana Leech", "Range or EMP", 5, "FlyingDrone", "drain"],
 	"BossColossus": ["Iron Colossus", "Break plates with hits", 25, "BossShieldBrute", "plates"],
@@ -56,16 +69,64 @@ const FORMATIONS := [
 	"ArmoredTank ManaLeech Enemy Dashling SwarmMinion Enemy Enemy",
 	"Splitter SwarmMinion Enemy Splitter Dashling Enemy Splitter Enemy",
 	"Enemy SwarmMinion Enemy Enemy Dashling WardWeaver Enemy",
-	"Enemy ArmoredTank Enemy PhaseRunner Enemy ManaLeech Enemy Dashling"
+	"Enemy ArmoredTank Enemy PhaseRunner Enemy ManaLeech Enemy Dashling",
+	"PrismGuardian Enemy ArmoredTank Enemy SwarmMinion Enemy FastScout Enemy",
+	"Enemy HeavyBrute Dashling Enemy PrismGuardian Enemy SwarmMinion",
+	"ArmoredTank Enemy Restorer Enemy PhaseRunner Enemy SwarmMinion Enemy",
+	"Enemy Nullcaster ArmoredTank Enemy Dashling Enemy FastScout Enemy",
+	"Enemy Splitter Enemy ArmoredTank Enemy SwarmMinion Enemy",
+	"Enemy SwarmMinion WardWeaver Enemy Dashling Enemy PhaseRunner Enemy",
+	"Enemy Ghostblade Enemy Dashling ArmoredTank Enemy SwarmMinion Enemy",
+	"SwarmMinion Enemy Splitter Enemy HeavyBrute Enemy Dashling Enemy",
+	"ArmoredTank Ghostblade Enemy Enemy ArmoredTank Ghostblade Enemy Dashling Enemy",
+	"Enemy Nullcaster Enemy PhaseRunner Enemy ArmoredTank SwarmMinion Enemy",
+	"Enemy BroodEngine SwarmMinion Enemy Dashling Enemy HeavyBrute Enemy",
+	"Dashling Enemy FlyingDrone Enemy SwarmMinion Enemy PhaseRunner Enemy",
+	"PrismGuardian Enemy Restorer ArmoredTank Enemy Ghostblade Enemy Enemy",
+	"HeavyBrute WardWeaver Enemy ManaLeech Enemy Dashling Enemy",
+	"Enemy FlyingDrone Enemy Ghostblade Enemy ArmoredTank Enemy SwarmMinion Enemy",
+	"Enemy Chronophage Dashling Enemy ArmoredTank Enemy SwarmMinion Enemy",
+	"ArmoredTank Enemy Restorer Enemy Ghostblade Enemy PrismGuardian Enemy",
+	"Enemy SwarmMinion Enemy Dashling Enemy Splitter Enemy",
+	"HeavyBrute Enemy ManaLeech Enemy PhaseRunner Enemy Chronophage Enemy",
+	"Enemy ArmoredTank Enemy Dashling Enemy Ghostblade SwarmMinion Enemy",
+	"Enemy VoidSentinel Enemy HeavyBrute Enemy SwarmMinion Dashling Enemy",
+	"Dashling Enemy SwarmMinion Enemy FastScout Enemy PhaseRunner Enemy",
+	"PrismGuardian Enemy WardWeaver Enemy VoidSentinel Enemy Dashling Enemy",
+	"ArmoredTank Enemy Ghostblade Enemy Nullcaster Enemy BroodEngine Enemy",
+	"Enemy VoidSentinel Enemy Dashling Enemy FlyingDrone Enemy SwarmMinion Enemy",
+	"Enemy SwarmMinion Enemy Dashling Enemy Splitter Enemy",
+	"ArmoredTank Chronophage Enemy PhaseRunner Enemy Ghostblade Enemy",
+	"PrismGuardian Restorer Enemy HeavyBrute Enemy WardWeaver Enemy",
+	"ArmoredTank Ghostblade Enemy Nullcaster Enemy BroodEngine Enemy VoidSentinel Enemy Chronophage Enemy",
+	"Enemy Dashling Enemy SwarmMinion Enemy ArmoredTank Enemy Ghostblade Enemy"
 ]
 const FEATURE := ["Enemy", "SwarmMinion", "Dashling", "ArmoredTank", "BossShieldBrute",
 	"FastScout", "FastScout", "FlyingDrone", "FastScout", "BossSwarmCarrier", "HeavyBrute",
 	"FlyingDrone", "HeavyBrute", "FlyingDrone", "BossRegenerator",
 	"Splitter", "FastScout", "Restorer", "Dashling", "BossColossus",
 	"WardWeaver", "Restorer", "FastScout", "PhaseRunner", "BossPhantom",
-	"WardWeaver", "ManaLeech", "Splitter", "WardWeaver", "BossArchon"]
+	"WardWeaver", "ManaLeech", "Splitter", "WardWeaver", "BossArchon",
+	"PrismGuardian", "PrismGuardian", "Restorer", "Nullcaster", "BossBrood", "PhaseRunner", "Ghostblade", "Splitter", "Ghostblade", "BossNull", "BroodEngine", "FlyingDrone", "Restorer", "ManaLeech", "BossDragon", "Chronophage", "Ghostblade", "Splitter", "Chronophage", "BossTime", "VoidSentinel", "FastScout", "VoidSentinel", "Nullcaster", "BossEmperor", "Splitter", "Chronophage", "WardWeaver", "VoidSentinel", "BossSingularity"]
 
 static func create(id: String, path: Array) -> Enemy:
+	if ROSTER.has(id) and ROSTER[id].size() >= 8:
+		var actor := Enemy.new(path)
+		actor.type_name = id
+		actor.max_health = ROSTER[id][5]
+		actor.health = actor.max_health
+		actor.speed = ROSTER[id][6]
+		actor.reward = 130 if id.begins_with("Boss") else 27
+		actor.radius = 23 if id.begins_with("Boss") else 16
+		if id == "Ghostblade":
+			actor.stealthed = true
+			actor.armor = 0.22
+		if id in ["VoidSentinel", "BossDragon", "BossEmperor"]:
+			actor.armor = 0.32
+		if id == "BossSingularity":
+			actor.shields = 2600
+			actor.max_shields = actor.shields
+		return actor
 	if id in ["PhaseRunner", "ManaLeech", "BossColossus", "BossPhantom", "BossArchon"]:
 		var special := Enemy.new(path)
 		special.type_name = id
@@ -107,11 +168,27 @@ static func create(id: String, path: Array) -> Enemy:
 			return unit
 	return null
 
-static func group(id: String, start: int, interval: int, count: int, boss := false) -> Dictionary:
-	if not ROSTER.has(id) or start < 0 or interval <= 0 or count <= 0:
+const MODIFIERS := ["Veiled", "Fortified", "Regenerating", "Overclocked", "Barrier", "Volatile"]
+
+static func compatible(id: String, mods: Array) -> bool:
+	if not ROSTER.has(id) or mods.size() > 2:
+		return false
+	if not mods.is_empty() and id not in ["Enemy", "SwarmMinion", "ArmoredTank", "Dashling"]:
+		return false
+	for tag in mods:
+		if tag not in MODIFIERS or mods.count(tag) != 1:
+			return false
+	if "Veiled" in mods and ("Overclocked" in mods or "Volatile" in mods):
+		return false
+	if "Volatile" in mods and id != "Enemy":
+		return false
+	return not ("Fortified" in mods and "Barrier" in mods)
+
+static func group(id: String, start: int, interval: int, count: int, boss := false, mods: Array = []) -> Dictionary:
+	if not compatible(id, mods) or start < 0 or interval <= 0 or count <= 0:
 		return {}
 	var entry := {"id": id, "start": start, "interval": interval, "count": count,
-		"boss": boss, "modifiers": [], "conditional": 4 if id == "BossSwarmCarrier" else (3 if id == "Splitter" else 0)}
+		"boss": boss, "modifiers": mods.duplicate(), "conditional": 4 if id == "BossSwarmCarrier" else (3 if id == "Splitter" else (2 if "Volatile" in mods else 0))}
 	entry.modifiers.make_read_only()
 	entry.make_read_only()
 	return entry
@@ -128,13 +205,14 @@ static func build(run_seed: int, map_id: int, mode: String, wave: int, count: in
 		start = gap + BOSS_GAP
 	var ids: PackedStringArray = FORMATIONS[wave - 1].split(" ")
 	var remaining := count
+	var modified := false
 	for i in ids.size():
 		if remaining <= 0:
 			break
 		var n := ceili(float(remaining) / (ids.size() - i))
 		if i + 1 < ids.size() and n > 2:
 			n = clampi(n + stream.randi_range(-1, 1), 1, remaining - (ids.size() - i - 1))
-		if ids[i] in ["Restorer", "WardWeaver", "ManaLeech"]:
+		if ids[i] in ["Restorer", "WardWeaver", "ManaLeech", "BroodEngine", "Nullcaster", "Chronophage"]:
 			n = mini(n, 2)
 		if ids[i] == "Splitter":
 			n = mini(n, 3 if wave == 28 else 4)
@@ -145,7 +223,18 @@ static func build(run_seed: int, map_id: int, mode: String, wave: int, count: in
 			interval = 210
 		if wave == 28 and ids[i] == "Enemy":
 			interval += 180
-		groups.append(group(ids[i], start, interval, n))
+		var tags := []
+		if wave >= 31 and not modified and ids[i] == "Enemy" and i + 1 < ids.size():
+			modified = true
+			tags.append(MODIFIERS[(wave - 31) % 6])
+			if "Volatile" in tags:
+				n = mini(3, n)
+			if wave >= 39 and mode != "standard":
+				for extra in MODIFIERS:
+					if compatible(ids[i], tags + [extra]):
+						tags.append(extra)
+						break
+		groups.append(group(ids[i], start, interval, n, false, tags))
 		start += interval * n
 		remaining -= n
 	groups.make_read_only()
