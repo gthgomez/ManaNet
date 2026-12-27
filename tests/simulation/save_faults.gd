@@ -775,6 +775,7 @@ func _test_campaign_checkpoint() -> void:
 	p.initialize(path)
 	var gs := _make_run_state("won")
 	gs.run_id = "checkpoint-test"
+	gs.encounters = {"Enemy": 8, "Dashling": 0}
 	gs.wave = 15
 	gs.stat_waves_survived = 15
 	var tower := gs._configure_tower(Tower.new(Vector2(330, 220), "archer", 1))
@@ -794,6 +795,7 @@ func _test_campaign_checkpoint() -> void:
 	var checkpoint := reload.checkpoint()
 	_check(not checkpoint.is_empty(), "Reload finds secured win")
 	_check(reload.record_run(gs, 0).get("duplicate", false) and reload.get_banked_rp() == balance, "Durable win receipt prevents double award")
+	_check(reload.get_profile().get("threats", {}) == {"Enemy":8, "Dashling":0}, "Seen but undefeated and unknown archive entries remain distinct after retry")
 	var bad := checkpoint.duplicate(true)
 	bad.version = 999
 	_check(Snapshot.decode(bad) == null, "Reject future checkpoint")
@@ -815,10 +817,12 @@ func _test_campaign_checkpoint() -> void:
 			"Pending Patch choices survive without reroll")
 		if pending != null:
 			pending.dispose()
+		restored.encounters.Enemy = 10
 		restored.stat_tower_kills_by_type.archer += 2
 		restored.game_state = "game_over"
 		restored.lives = 0
 		var loss := reload.record_run(restored, 0)
+		_check(reload.get_profile().get("threats", {}).get("Enemy") == 10, "Only new archive kills banked")
 		_check(loss.persisted and reload.get_banked_rp() == balance, "Loss preserves secured grant")
 		_check(reload.get_profile().tower_kill_counts.archer == 43, "Only incremental kill counts banked")
 		_check(reload.get_profile().run_history[0].won and reload.checkpoint().is_empty(), "Defeat retires checkpoint without erasing win")
