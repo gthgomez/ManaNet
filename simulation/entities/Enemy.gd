@@ -28,6 +28,14 @@ var flash_until: int
 var rooted_until: int = 0
 var transmute_until: int = 0
 var disrupt_until: int = 0
+var summoned := false
+var pulse_due := 0
+var cue_start := 0
+var link_target: Enemy
+var link_until := 0
+var ward_until := 0
+var ward_hp := 0
+var supported_until := 0
 var rewind_count: int = 0
 var facing_right: bool = true
 var marked_until: int = 0   # Longshot Sniper variant — all towers deal +15% to marked targets
@@ -138,6 +146,10 @@ func move(now_ms: int, sim_dt_ms: float) -> bool:
 
 func take_damage(dmg: int) -> bool:
 	var rem: int = dmg
+	if ward_hp > 0:
+		var absorbed := mini(rem, ward_hp)
+		ward_hp -= absorbed
+		rem -= absorbed
 	if shields > 0:
 		var s_dmg: int = mini(shields, rem)
 		shields -= s_dmg
