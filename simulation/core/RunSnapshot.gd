@@ -12,10 +12,10 @@ const FIELDS := [
 	"_ws_armor_ignore", "_ws_spawn_interval_mult", "_ws_frost_vanguard_remaining", "_ws_expose_active",
 	"_perm_cd_mult", "_perm_range_mult", "_perm_kill_bonus", "_variant_deltas",
 	"stat_towers_placed", "stat_enemies_killed", "stat_gold_earned", "stat_waves_survived",
-	"stat_perfect_waves", "stat_tower_use_by_type", "stat_tower_kills_by_type", "first_leak", "peak_live"
+	"stat_perfect_waves", "stat_tower_use_by_type", "stat_tower_kills_by_type", "first_leak", "peak_live", "encounters"
 ]
 const TOWER_FIELDS := ["level", "spent_gold", "target_mode", "last_shot_ms", "burst_until",
-	"volley_counter", "drained_until"]
+	"volley_counter", "drained_until", "suppressed_until"]
 
 static func encode(gs: GameState) -> Dictionary:
 	if gs.run_id.is_empty() or not gs.enemies.is_empty() or gs.lives <= 0:
@@ -65,6 +65,8 @@ static func decode(record: Dictionary) -> GameState:
 	var state: Dictionary = data[2]
 	var gs := GameState.new(Maps.MAPS[map_id].path, config, map_id)
 	for key in FIELDS:
+		if key == "encounters" and not state.has(key):
+			continue
 		if not state.has(key) or typeof(state[key]) != typeof(gs.get(key)):
 			return null
 		gs.set(key, state[key])
@@ -90,6 +92,8 @@ static func decode(record: Dictionary) -> GameState:
 				return null
 		var tower := Tower.new(item.pos, item.type, item.id)
 		for key in TOWER_FIELDS:
+			if key == "suppressed_until" and not item.has(key):
+				item[key] = 0
 			if not item.has(key) or typeof(tower.get(key)) != typeof(item[key]):
 				gs.dispose()
 				return null
