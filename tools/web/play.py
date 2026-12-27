@@ -711,6 +711,9 @@ def play():
             elif wave != goal or "VICTORY" not in hud()["result"]["text"].upper():
                 raise RuntimeError(f"Defeat on wave {wave}")
             elif continuation and (not args.stop_after or wave < args.stop_after):
+                if continuation == "endless":
+                    secured = int(re.search(r"(\d+) available", hud()["reward"]["text"])[1])
+                    entry_wave = wave
                 click(continuation)
                 if not args.stop_after or continuation != "next":
                     continuation = None
@@ -737,7 +740,11 @@ def play():
                 click("quit")
                 wait("h.play", 60)
                 capture("retired")
-                print("Retired after", wave, flush=True)
+                expected = secured + 6 * ((wave - entry_wave) // 5)
+                actual = int(re.sub(r"\D", "", hud()["bank"]["text"]))
+                if actual != expected or "1 retired" not in hud()["record"]["text"]:
+                    raise RuntimeError(f"Expected {expected} Shards and one retirement, got {actual}")
+                print("Retired after", wave, "bank", actual, "secured", secured, flush=True)
             print(f"Stopped after wave {wave}, no victory claimed", flush=True)
             return
         click("patch0")
