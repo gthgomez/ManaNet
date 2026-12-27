@@ -154,6 +154,36 @@ func crit_multiplier() -> float:
 		return 1.0 + 0.35 * float(tracker.path_levels["Top"])
 	return 1.0
 
+const ROOT_DURATION_MS := 1200
+
+func critical_chance() -> float:
+	if ttype != "sniper" or tracker.path_levels["Top"] == 0:
+		return 0.0
+	return 0.12 + 0.04 * float(tracker.path_levels["Top"])
+
+# Detached stat projection. Never edit the targeting or promotion state of
+# a live defender while the inspector is open with auto-pause disabled.
+func preview_copy() -> Tower:
+	var copy := Tower.new(pos, ttype, id)
+	copy.level = level
+	copy.base_range = base_range
+	copy.base_damage = base_damage
+	copy.base_cooldown = base_cooldown
+	copy.variant_key = variant_key
+	copy.range_mult_bonus = range_mult_bonus
+	copy.damage_mult_bonus = damage_mult_bonus
+	copy.cooldown_mult_bonus = cooldown_mult_bonus
+	copy.chill_mult_bonus = chill_mult_bonus
+	copy.splash_mult_bonus = splash_mult_bonus
+	copy.perm_cd_mult = perm_cd_mult
+	copy.perm_range_mult = perm_range_mult
+	copy.target_hit_count = target_hit_count
+	copy.burst_until = burst_until
+	copy.tracker.path_levels = tracker.path_levels.duplicate()
+	copy.tracker.primary_path = tracker.primary_path
+	copy.tracker.secondary_path = tracker.secondary_path
+	return copy
+
 func root_chance() -> float:
 	if ttype == "archer" and tracker.path_levels["Top"] > 0:
 		return 0.05 + 0.03 * float(tracker.path_levels["Top"])
