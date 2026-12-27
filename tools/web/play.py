@@ -96,6 +96,15 @@ def click(key):
     point(c["x"], c["y"])
 
 
+def buy_path(key):
+    before = balance()
+    click(key)
+    if "promote" in hud():
+        click("promote")
+        wait("!h.promote")
+    wait(f"h.credits && Number(h.credits.text.replace(/[^0-9]/g,'')) < {before}", 8)
+
+
 def board(pos):
     x, y, scale = hud()["board"]
     point(x + pos[0] * scale, y + pos[1] * scale)
@@ -537,7 +546,7 @@ def play():
                 board(pos)
                 if "path2" in hud() and not hud()["path2"]["disabled"]:
                     before = balance()
-                    click("path2")
+                    buy_path("path2")
                     if balance() < before:
                         decisions.append([wave, warning, kind, pos, "Bottom", before-balance()])
                         print("Counter", decisions[-1], flush=True)
@@ -573,7 +582,7 @@ def play():
                 board(pos)
                 if "path0" in hud() and not hud()["path0"]["disabled"]:
                     before = balance()
-                    click("path0")
+                    buy_path("path0")
                     if balance() < before:
                         decisions.append([wave, warning, "sniper", pos, "Top", before - balance()])
                 if "closePanel" in hud():
@@ -582,6 +591,7 @@ def play():
                     break
         print(f"Wave {wave}: {len(built)} built, {len(maxed)} at max base level", flush=True)
         capture(f"{wave:02}-ready")
+        wait("h.start && !h.promote")
         wave_integrity = hud()["integrity"]["text"]
         click("start")
         wait("!h.start || h.result")
