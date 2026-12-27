@@ -37,6 +37,7 @@ func _ready() -> void:
 	var waves: int         = stats.get("waves", get_meta("waves", 0))
 	var perfect_waves: int = stats.get("perfect_waves", get_meta("perfect_waves", 0))
 	var lives: int         = stats.get("lives", get_meta("lives", 0))
+	var goal: int = stats.get("goal", GameState.Director.GOALS.beginner)
 	var map_id: int        = stats.get("map_id", get_meta("map_id", 0))
 	var towers: int        = stats.get("towers_placed", get_meta("towers_placed", 0))
 	var kills: int         = stats.get("enemies_killed", get_meta("enemies_killed", 0))
@@ -59,9 +60,9 @@ func _ready() -> void:
 		_sub_lbl.add_theme_color_override("font_color", UI.SUN)
 		_add_retry_save_button()
 	elif won:
-		_sub_lbl.text = "%s   ·   All %d waves cleared" % [map_name, _MAPS_DATA.MAX_WAVE]
+		_sub_lbl.text = "%s   ·   All %d waves cleared" % [map_name, goal]
 	else:
-		_sub_lbl.text = "%s   ·   Survived %d of %d waves" % [map_name, waves, _MAPS_DATA.MAX_WAVE]
+		_sub_lbl.text = "%s   ·   Survived %d of %d waves" % [map_name, waves, goal]
 
 	if not save_failed:
 		# Fixed reward line: visible even when the stats region scrolls on a
