@@ -43,7 +43,9 @@ func _ready() -> void:
 	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	_scroll.get_h_scroll_bar().value_changed.connect(_update_controls)
 	_scroll.scroll_started.connect(_cancel_slide)
-	_scroll.scroll_ended.connect(_snap)
+	# Seeking sets scroll_horizontal, which can cancel a touch drag. Wait
+	# until Godot has finished emitting scroll_ended before changing it.
+	_scroll.scroll_ended.connect(_snap, CONNECT_DEFERRED)
 	_card_container.add_theme_constant_override("separation",GAP)
 	for id in ORDER:
 		var card := Card.new(Maps.MAPS[id],_on_play_map.bind(id))
