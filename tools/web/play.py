@@ -17,6 +17,7 @@ parser.add_argument("--touch-menus", action="store_true", help="Swipe through se
 parser.add_argument("--menus", action="store_true", help="Check pre-game navigation and launch Arcana Plaza")
 parser.add_argument("--manual", action="store_true", help="Play yourself in Chromium")
 parser.add_argument("--showcase", action="store_true", help="Capture the six-defender Plaza at reference resolution")
+parser.add_argument("--reload-before", type=int, help="Save and exit before this wave, reload the browser and resume")
 parser.add_argument("--mode", choices=["beginner", "standard", "hard", "expert"], default="beginner")
 parser.add_argument("--continue-to", choices=["next", "endless"])
 parser.add_argument("--stop-after", type=int, help="Stop after resolving this wave, without claiming victory")
@@ -414,8 +415,11 @@ def play():
     click("play")
     wait("h.map2")
     capture("maps")
-    if args.mode != "beginner":
-        click(args.mode)
+    for _ in range(4):
+        if args.mode in hud()["runMode"]["text"].lower():
+            break
+        click("runMode")
+    wait(f"h.runMode.text.toLowerCase().includes({json.dumps(args.mode)})")
     target_map = "map" + str(["spiral", "gauntlet", "s-curve", "plaza"].index(args.map))
     for _ in range(3):
         panel = hud()
@@ -442,6 +446,23 @@ def play():
     while True:
         wave += 1
         wait("h.start && !h.patch0")
+        if args.reload_before == wave:
+            before_reload = hud()
+            click("pause")
+            wait("h.saveExit")
+            click("saveExit")
+            wait("h.play")
+            page.wait_for_timeout(2500)
+            page.reload()
+            wait("h.play", 90)
+            click("play")
+            wait("h.checkpoint")
+            click("checkpoint")
+            wait("h.start && !h.patch0", 60)
+            for field in ("credits", "integrity", "wave"):
+                if before_reload[field]["text"] != hud()[field]["text"]:
+                    raise RuntimeError(f"Reload changed {field}")
+            capture(f"resume-{wave}")
         label = hud()["wave"]["text"]
         goal_match = re.search(r"(\d+)\s*/\s*(\d+|∞)", label)
         if not goal_match or int(goal_match[1]) != wave:
@@ -544,6 +565,21 @@ def play():
                     maxed.add(pos)
                 if "closePanel" in hud():
                     click("closePanel")
+        if args.adaptive and wave >= 16 and balance() >= 80:
+            # Reinvest surplus in the longest-covered sightlines before the convoy.
+            for index, pos in enumerate(built[:min(len(built), wave - 13)]):
+                if balance() < 80 or purchase(index) != "sniper":
+                    continue
+                board(pos)
+                if "path0" in hud() and not hud()["path0"]["disabled"]:
+                    before = balance()
+                    click("path0")
+                    if balance() < before:
+                        decisions.append([wave, warning, "sniper", pos, "Top", before - balance()])
+                if "closePanel" in hud():
+                    click("closePanel")
+                if decisions and decisions[-1][0] == wave:
+                    break
         print(f"Wave {wave}: {len(built)} built, {len(maxed)} at max base level", flush=True)
         capture(f"{wave:02}-ready")
         wave_integrity = hud()["integrity"]["text"]
