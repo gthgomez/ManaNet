@@ -19,7 +19,9 @@ parser.add_argument("--showcase", action="store_true", help="Capture the six-def
 parser.add_argument("--hold", action="store_true", help="Keep the original seven-tower Spiral strategy")
 parser.add_argument("--speed", type=int, default=3, choices=[1, 2, 3])
 parser.add_argument("--map", choices=["spiral", "gauntlet", "s-curve", "plaza"], default="spiral")
+parser.add_argument("--pause-probe", action="store_true")
 args = parser.parse_args()
+args.hold = args.pause_probe = True
 if args.showcase:
     args.map = "plaza"
 evidence = root / "build" / "evidence"
@@ -280,6 +282,35 @@ def browse_menus():
     check_battle_menu()
 
 
+def measure_pause():
+    # Browser frame intervals include software WebGL and compositor overhead.
+    for label, duration in (("active", 1500), ("paused", 30000)):
+        if label == "paused":
+            click("pause")
+            wait("h.resume")
+        capture(label)
+        frames = page.evaluate("""duration => new Promise(resolve => {
+            const times = [];
+            function sample(t) {
+                times.push(t);
+                if (t - times[0] >= duration) resolve(times);
+                else requestAnimationFrame(sample);
+            }
+            requestAnimationFrame(sample);
+        })""", duration)
+        intervals = sorted(b-a for a, b in zip(frames, frames[1:]))
+        print(label, "rAF ms p50/p95", intervals[len(intervals)//2],
+              intervals[int(.95*len(intervals))], flush=True)
+        (evidence / (label + ".json")).write_text(json.dumps(frames))
+    page.set_viewport_size({"width": 900, "height": 600})
+    wait("h.resume && h.width === 900")
+    capture("paused-resized")
+    click("resume")
+    wait("!h.resume")
+    page.set_viewport_size({"width": 720, "height": 480})
+    wait("h.width === 720")
+
+
 def play():
     wait("h.play", 90)
     capture("menu")
@@ -384,6 +415,8 @@ def play():
         wait("!h.start || h.result")
         if args.map == "plaza":
             page.wait_for_timeout(2400)
+        if wave == 3 and args.pause_probe:
+            measure_pause()
         capture(f"{wave:02}-combat")
         if args.map == "plaza" and wave == 7 and not hud().get("patch0"):
             board(built[1])
