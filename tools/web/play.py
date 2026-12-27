@@ -467,6 +467,7 @@ def play():
     continuation = args.continue_to
     decisions = []
     finished_paths = set()
+    supported = set()
     while True:
         wave += 1
         wait("h.start && !h.patch0")
@@ -617,6 +618,22 @@ def play():
                     before = balance()
                     buy_path("path0")
                     decisions.append([wave, warning, "sniper", pos, "Top", before - balance()])
+                if "closePanel" in hud():
+                    click("closePanel")
+                break
+        # Stagger range and reveal coverage after the first two chapters.
+        if args.adaptive and wave > 30 and balance() >= 450:
+            for index, pos in enumerate(built):
+                if pos in supported or purchase(index) not in ("lightning", "sniper"):
+                    continue
+                board(pos)
+                for _ in range(2):
+                    if "path1" not in hud() or hud()["path1"]["disabled"]:
+                        break
+                    before = balance()
+                    buy_path("path1")
+                    decisions.append([wave, warning, purchase(index), pos, "Middle", before - balance()])
+                supported.add(pos)
                 if "closePanel" in hud():
                     click("closePanel")
                 break
