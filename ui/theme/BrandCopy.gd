@@ -26,7 +26,7 @@ const CORE_RESOURCE := "Integrity"
 const CORE_SHORT := "INT"
 const META_SCREEN := "Cyber-Deck"
 const WAVE_SHOP_TITLE := "CHOOSE A PATCH"
-const BOSS_NAMES := {5: "Shield Brute", 10: "Swarm Carrier", 15: "Regenerator"}
+const BOSS_NAMES := {5: "Gatekeeper", 10: "Hive Mother", 15: "Regenerator"}
 const WAVE_SHOP_HELP := "Pick one network bonus, or skip to continue."
 const START_WAVE := "Start Wave"
 const INSTRUCTION_PICK_TOWER := "Pick a defender to secure the grid"
@@ -91,7 +91,7 @@ static func wave_briefing(wave: int) -> String:
 		11: return "Reinforce the last bend before the heavier waves."
 		13: return "Two heavy waves ahead. Spend spare Credits on upgrades."
 		14: return "Fastest spawns yet. Add splash damage at a busy bend."
-		15: return "Healing boss. Focus fire to beat 45 HP of healing per second."
+		15: return "Healing boss. EMP stops healing. Focus fire deals sustained damage."
 	return WAVE_SHOP_HELP
 
 ## Match the compact tower panel and the expanded upgrade view.
