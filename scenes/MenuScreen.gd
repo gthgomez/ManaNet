@@ -97,7 +97,7 @@ func _retry_save() -> void:
 func _refresh_history() -> void:
 	_rp_pill_label.text = str(Progression.get_banked_rp())
 	var history: Array = Progression.get_profile().get("run_history", [])
-	_context.text = "%d maps   •   %d waves per run" % [Maps.MAPS.size(), Maps.MAX_WAVE]
+	_context.text = "%d maps   ·   %d to %d waves" % [Maps.MAPS.size(), Intel.CHAPTERS.front(), Intel.CHAPTERS.back()]
 	_record.text = ""
 	if history.is_empty():
 		return
@@ -187,7 +187,9 @@ func _open_archive() -> void:
 	_mute_pill.hide()
 	_archive.hide()
 	_library = PanelContainer.new()
-	_library.add_theme_stylebox_override("panel", UI.plate(Color("0c192b"), UI.EDGE))
+	var frame_style := UI.plate(Color("0c192b"), UI.EDGE)
+	frame_style.set_content_margin_all(12)
+	_library.add_theme_stylebox_override("panel", frame_style)
 	add_child(_library)
 	_library.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var body := VBoxContainer.new()
@@ -236,7 +238,7 @@ func _open_archive() -> void:
 			copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			row.add_child(copy)
 			if not known.has(id):
-				portrait.modulate = Color("243953")
+				portrait.modulate = Color("4c617a")
 				copy.add_child(UI.label("Unknown  ·  Wave %d" % (index+1),16,UI.DIM))
 				continue
 			copy.add_child(UI.label("%s  ·  Wave %d  ·  %d defeated" % [data[0],index+1,known[id]],16,UI.ICE,true,true))
