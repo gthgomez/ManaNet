@@ -674,7 +674,17 @@ func _build_hud() -> void:
 	_instruction_label.custom_minimum_size = Vector2(400, 0)
 	_THEME.apply_label(_instruction_label, "heading")
 	_instruction_label.add_theme_font_size_override("font_size", 20)
-	_instruction_banner.add_child(_instruction_label)
+	var notice := HBoxContainer.new()
+	notice.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_instruction_banner.add_child(notice)
+	_preview_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_preview_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_preview_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_preview_icon.custom_minimum_size.x = 28
+	_preview_icon.hide()
+	notice.add_child(_preview_icon)
+	_instruction_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	notice.add_child(_instruction_label)
 
 	# ---- Wave progress bar ----
 	_wave_progress_bar = ProgressBar.new()
@@ -706,6 +716,7 @@ func _build_hud() -> void:
 	_wave_shop_modal = _wave_shop.modal
 	_details = _DETAILS_CTRL.new(hud_layer)
 	_details.resolve_game_state = _current_game_state
+	_details.buy_path = _on_path_upgrade_pressed
 	_details.raise_to_top = _raise_visible_modal_controls
 	_wire_hud_dpad()
 
@@ -998,6 +1009,8 @@ func _apply_responsive_layout() -> void:
 	_world_scale = _world_rect.size.x / _LAYOUT.BASE_SIZE.x
 	renderer.position = _world_rect.position
 	renderer.scale = Vector2(_world_scale, _world_scale)
+	if _world_frozen:
+		renderer.freeze_world(Vector2i(viewport.ceil()))
 
 	var margins: Dictionary = _LAYOUT.content_margins(viewport, self)
 	var margin_l: float = float(margins["left"])
@@ -1103,7 +1116,7 @@ func _apply_responsive_layout() -> void:
 		var banner_y: float = minf(speed_bottom + 8.0, wave_y - banner_h - 4.0)
 		banner_y = maxf(banner_y, speed_bottom + 2.0)
 		_instruction_label.add_theme_font_size_override("font_size", banner_font)
-		_instruction_label.custom_minimum_size = Vector2(maxf(80.0, banner_w - 28.0), 0)
+		_instruction_label.custom_minimum_size = Vector2(maxf(80.0, banner_w - 56.0), 0)
 		_instruction_banner.custom_minimum_size = Vector2.ZERO
 		_LAYOUT.apply_modal(_instruction_banner, Rect2(
 			Vector2(margin_l + (viewport.x - margin_l - margin_r - banner_w) * 0.5, banner_y),
@@ -1228,6 +1241,7 @@ func _layout_tower_panel(selected: Tower) -> void:
 		var sheet_top: float = top + top_bar_h + 2.0
 		var sheet_h: float = maxf(140.0, viewport.y - bottom - sheet_top)
 		_compact_tower_panel = true
+		_configure_tower_panel_density(true)
 		var sheet_w: float = maxf(240.0, viewport.x - margin_l - margin_r)
 		_LAYOUT.apply_modal(_tower_panel, Rect2(
 			Vector2(margin_l, sheet_top), Vector2(sheet_w, sheet_h)))
@@ -1243,6 +1257,7 @@ func _layout_tower_panel(selected: Tower) -> void:
 			_tower_panel_box.add_theme_constant_override("separation", 4)
 		return
 
+	_configure_tower_panel_density(false)
 	var panel_h: float = 260.0
 	var hard_room: float = shop_y - panel_top - 8.0
 	panel_h = minf(panel_h, maxf(120.0, hard_room))
@@ -1319,6 +1334,10 @@ func _refresh_hud_rects() -> void:
 # Game loop
 # ---------------------------------------------------------------------------
 
+var _world_frozen := false
+var _preview_wave := -1
+var _preview_icon := TextureRect.new()
+var _path_signature := []
 var _hud_rects_ready: bool = false
 var _last_speed_mult: float = -1.0
 var _shop_visual_state: Dictionary = {}
@@ -1353,6 +1372,16 @@ func _process(_delta: float) -> void:
 		JuiceManager.play_and_vibrate(JuiceManager.SFX.INTEGRITY_LOST, 60)
 	_prev_lives = game_state.lives
 
+	if game_state.paused:
+		if not _world_frozen:
+			renderer.freeze_world(Vector2i(_LAYOUT.viewport_size(self).ceil()))
+			_world_frozen = true
+		_update_hud(now_ms)
+		return
+	if _world_frozen:
+		renderer.thaw_world()
+		game_state.resume_clock(now_ms)
+		_world_frozen = false
 	view_state.tick(now_ms)
 	game_state.update_simulation(now_ms)
 	# Juice: kills and wave-clear (rising edges after sim step)
@@ -1375,6 +1404,37 @@ func _ui_icon(name: String) -> Texture2D:
 	if not _ui_icon_cache.has(name):
 		_ui_icon_cache[name] = load(_UI_ICON_PATHS[name])
 	return _ui_icon_cache[name]
+
+# Only the first boss spawn is guaranteed. Never roll a second enemy
+# to illustrate the random groups.
+func _show_incoming(wave: int) -> void:
+	var key := "ArmoredTank"
+	var hint := "Armor possible · Try Kernel Pierce"
+	match wave:
+		5:
+			key = "BossShieldBrute"
+			hint = "Hit shield · Use rapid fire"
+		10:
+			key = "BossSwarmCarrier"
+			hint = "Swarm on death · Add splash"
+		15:
+			key = "BossRegenerator"
+			hint = "Self-healing · Use EMP Surge"
+		_:
+			if wave >= 3:
+				key = "FastScout"
+				hint = "Stealth possible · Use Laser Focus"
+	_instruction_label.text = hint
+	if _preview_wave != wave:
+		_preview_wave = wave
+		_preview_icon.texture = null
+		if renderer.arcana and renderer.units.textures.has(key):
+			var icon := AtlasTexture.new()
+			icon.atlas = renderer.units.textures[key]
+			var side := 384 if key.begins_with("Boss") else 256
+			icon.region = Rect2(0, 0, side, side)
+			_preview_icon.texture = icon
+	_preview_icon.visible = _preview_icon.texture != null
 
 func _update_hud(now_ms: int) -> void:
 	# Live clear count in the persistent top bar; the only old progress cue was
@@ -1425,6 +1485,8 @@ func _update_hud(now_ms: int) -> void:
 	var fast_promotion: bool = Progression.get_settings().get("fast_promotion_enabled", false)
 	var promo_visible: bool = view_state.promotion_pending and sel != null and not fast_promotion
 	var details_visible: bool = _details.is_open()
+	if details_visible and sel != null:
+		_details.refresh_prices(sel, game_state.gold)
 	# The tower-details overlay auto-pauses; it must not summon a pause modal on
 	# top of itself (the two were rendering simultaneously).
 	var pause_visible: bool = game_state.paused and game_state.game_state == "playing" and not details_visible
@@ -1441,6 +1503,7 @@ func _update_hud(now_ms: int) -> void:
 	# A pending placement owns the banner until the player confirms or cancels.
 	# Compact HUDs also use this space for toasts during ordinary gameplay.
 	if _instruction_banner != null:
+		_preview_icon.hide()
 		if menu_overlay_visible or (sel != null and _tower_panel.visible):
 			_instruction_banner.visible = false
 		elif view_state.has_pending_placement():
@@ -1459,9 +1522,9 @@ func _update_hud(now_ms: int) -> void:
 		elif view_state.placement_active:
 			_instruction_banner.visible = true
 			_instruction_label.text = _placement_hint_text()
-		elif game_state.wave_ready and game_state.wave == 1 and game_state.enemies.size() == 0:
+		elif game_state.wave_ready and game_state.enemies.is_empty():
 			_instruction_banner.visible = true
-			_instruction_label.text = _BRAND.INSTRUCTION_START_WAVE
+			_show_incoming(game_state.wave)
 		else:
 			_instruction_banner.visible = false
 
@@ -1553,28 +1616,34 @@ func _update_hud(now_ms: int) -> void:
 			_base_upg_btn.text = "MAX LEVEL"
 			_base_upg_btn.disabled = true
 			
+		var signature := [sel, sel.level, sel.tracker.path_levels.duplicate(),
+			sel.tracker.pending_promotion_path, sel.tracker.secondary_path, _compact_tower_panel,
+			sel.effective_range(), sel.effective_cooldown()]
+		var changed := signature != _path_signature
+		_path_signature = signature
 		for i in _path_upg_btns.size():
 			var path: String = pnames[i]
-			var can: bool = sel.tracker.can_attempt_upgrade(path)
-			var pcost: int = sel.path_upgrade_cost(path)
 			var lvl: int = sel.tracker.path_levels[path]
-			var p_data := _UP.get_path_data(sel.ttype, path)
-			
-			if can:
-				var next_mult: float = p_data["tiers"][lvl]
-				var cur_mult: float = p_data["tiers"][lvl-1] if lvl > 0 else 1.0
-				var d_pct := roundi((next_mult - cur_mult) * 100.0)
-				# Branch position instead of a 7-character name truncation: the
-				# branch is the choice, and "Vulnerability Exploit" became "Vulner".
-				_path_upg_btns[i].text = "%s +%d%%\n%s" % [
-					path, d_pct, _BRAND.credits_amount_suffix(pcost)]
-				_path_upg_btns[i].tooltip_text = "%s — %s" % [p_data["name"], p_data["desc"]]
-				_path_upg_btns[i].disabled = game_state.gold < pcost
+			var btn: Button = _path_upg_btns[i]
+			var price := sel.path_upgrade_cost(path) if lvl < 5 else -1
+			var pending := fast_promotion and sel.tracker.pending_promotion_path == path
+			btn.disabled = game_state.gold < price or (not pending and not sel.tracker.can_attempt_upgrade(path))
+			if not changed:
+				continue
+			var data := _UP.get_path_data(sel.ttype, path)
+			var reason := _UP.restriction(sel, path)
+			var effect := _UP.change(sel, path)
+			btn.tooltip_text = "%s · %s\n%s" % [data.name, effect, data.desc]
+			var cost := _BRAND.credits_amount_suffix(price) if price >= 0 else ""
+			var status := reason if reason != "" else "%d → %d · %s" % [lvl, lvl + 1, cost]
+			if pending:
+				status = "Confirm · " + cost
+			if _compact_tower_panel:
+				btn.add_theme_font_size_override("font_size", 11)
+				btn.text = "%s\n%s\n%s" % [data.name, effect, status]
 			else:
-				_path_upg_btns[i].text = ("%s\nLOCKED" % path) if lvl == 0 else ("%s\nMAX" % path)
-				_path_upg_btns[i].tooltip_text = p_data["name"]
-				_path_upg_btns[i].disabled = true
-				
+				btn.text = "%s %d\n%s" % [path, lvl, cost if reason == "" else reason]
+
 		_target_btn.text = "Target: %s" % sel.target_mode.capitalize()
 		var sell_val: int = sel.sell_value(game_state.wave)
 		_sell_btn.text = ("Sell +%s" % _BRAND.credits_amount_suffix(sell_val)) if not view_state.confirm_sell else "Confirm Sell?"
