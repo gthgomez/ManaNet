@@ -452,6 +452,13 @@ def play():
     click(target_map)
     wait("h.start && h.sniper", 45)
     click(f"speed{args.speed}")
+    click("pause")
+    wait("h.runInfo && h.resume")
+    replay_info = hud()["runInfo"]["text"]
+    print("Run", replay_info, flush=True)
+    capture("run-info")
+    click("resume")
+    wait("h.start && !h.resume")
     # Reject clicks that could start combat instead of buying a defender.
     h = hud()
     x, y, scale = h["board"]
@@ -475,6 +482,8 @@ def play():
             before_reload = hud()
             click("pause")
             wait("h.saveExit")
+            if replay_info.split("#")[-1] != hud()["runInfo"]["text"].split("#")[-1]:
+                raise RuntimeError("Continuation changed the seed")
             click("saveExit")
             wait("h.play")
             click("archive")
@@ -500,6 +509,12 @@ def play():
             for field in ("credits", "integrity", "wave"):
                 if before_reload[field]["text"] != hud()[field]["text"]:
                     raise RuntimeError(f"Reload changed {field}")
+            click("pause")
+            wait("h.runInfo && h.resume")
+            if replay_info.split("#")[-1] != hud()["runInfo"]["text"].split("#")[-1]:
+                raise RuntimeError("Reload changed the seed")
+            click("resume")
+            wait("h.start && !h.resume")
             capture(f"resume-{wave}")
         label = hud()["wave"]["text"]
         goal_match = re.search(r"(\d+)\s*/\s*(\d+|∞|Endless)", label)
@@ -668,7 +683,7 @@ def play():
                 raise TimeoutError(f"Wave {wave} did not resolve")
             page.wait_for_timeout(300)
         history.append(dict(wave=wave, elapsed=round(time.monotonic()-started, 2),
-                            first_leak=first_leak, map=args.map, mode=args.mode, goal=goal,
+                            first_leak=first_leak, map=args.map, mode=args.mode, goal=goal, run_info=replay_info,
                             hold=args.hold, adaptive=args.adaptive, decisions=decisions.copy(),
                             undefended=args.undefended, placements=built.copy(),
                             max_base=len(maxed), hud=current))
