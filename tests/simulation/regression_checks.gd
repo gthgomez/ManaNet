@@ -29,6 +29,7 @@ func _init() -> void:
 	_test_emp_regeneration()
 	_test_campaign_schedule()
 	_test_support_units()
+	_test_standard_campaign()
 	_test_upgrade_projections()
 	_test_pause_rebase()
 	_test_mage_vulnerability_applies_to_hit()
@@ -399,6 +400,47 @@ func _test_campaign_schedule() -> void:
 		_check(state.enemies_spawned == state.get_wave_spawn_total(), "All groups counted")
 		_check(state.rng.state == rng_before, "Schedules and jitter preserve combat RNG")
 	state.dispose()
+
+func _test_standard_campaign() -> void:
+	var state := GameStateScript.new(_MAPS.MAPS[3].path, {"mode":"standard", "rng_seed":4242}, 3)
+	_check(state.goal == 30 and state.lives == 8 and state.gold == 600, "Standard preserves Plaza deployment budget")
+	for number in range(16, 31):
+		state.wave = number
+		state.wave_enemy_total = 42
+		state.spawn_interval_ms = state._current_spawn_interval_ms()
+		var groups := state.schedule()
+		var ids := groups.map(func(g): return g.id)
+		_check(not groups.is_empty() and state.get_wave_spawn_total() == 42 + int(number % 5 == 0),
+			"Standard counts scheduled escorts and bosses %d" % number)
+		if number == 18:
+			_check(ids.slice(0, 3) == ["ArmoredTank", "Restorer", "Dashling"], "Convoy healer follows armor before runners")
+		if number == 28:
+			_check(ids.count("Splitter") == 3, "Fragment Storm has three discrete bursts")
+	state.dispose()
+	var normal := _convoy_trial(false)
+	var interrupted := _convoy_trial(true)
+	print("Convoy same seeded formation, measuring post-hit healing, hp restored %d vs %d" % [normal, interrupted])
+	_check(normal > interrupted and interrupted == 0, "EMP cuts convoy regeneration before first pulse")
+
+func _convoy_trial(interrupt: bool) -> int:
+	var state := GameStateScript.new(_MAPS.MAPS[2].path, {"mode":"standard", "rng_seed":4242}, 2)
+	state.wave = 18
+	state.wave_enemy_total = 42
+	var ids := state.schedule()
+	var tank := GameState.Director.create(ids[0].id, state.path)
+	var support := GameState.Director.create(ids[1].id, state.path)
+	tank.health = 60
+	state.enemies.append_array([tank, support])
+	state._tick_support(support, 0)
+	if interrupt:
+		var tower := TowerScript.new(Vector2.ZERO, "lightning", 1)
+		tower.tracker.path_levels.Bottom = 1
+		state.apply_hit(tower, support, 1, 1200)
+	var before := tank.health
+	state._tick_support(support, 1800)
+	var gain := tank.health - before
+	state.dispose()
+	return gain
 
 func _test_support_units() -> void:
 	const Director = preload("res://simulation/core/WaveDirector.gd")
