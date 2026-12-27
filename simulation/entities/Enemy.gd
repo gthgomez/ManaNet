@@ -28,6 +28,11 @@ var flash_until: int
 var rooted_until: int = 0
 var transmute_until: int = 0
 var disrupt_until: int = 0
+var modifiers := []
+var haste_until := 0
+var resist_type := ""
+var resist_until := 0
+var stage := 1
 var plates := 0
 var phase_until := 0
 var pulses := 0
@@ -127,7 +132,7 @@ func current_speed(now_ms: int) -> float:
 		return 0.0
 	if now_ms < chilled_until:
 		return speed * 0.6
-	return speed
+	return minf(4.6, speed * 1.18) if now_ms < haste_until else speed
 
 func move(now_ms: int, sim_dt_ms: float) -> bool:
 	if path_index >= path.size() - 1:
@@ -164,6 +169,8 @@ func take_damage(dmg: int) -> bool:
 	if rem > 0:
 		var effective: int = maxi(1, int(round(float(rem) * (1.0 - armor))))
 		health -= effective
+		if type_name == "BossSingularity" and stage < 3:
+			health = maxi(health, ceili(max_health * (0.66 if stage == 1 else 0.33)))
 	return health <= 0
 
 
