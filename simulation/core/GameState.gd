@@ -875,9 +875,13 @@ func _chapter_ability(unit: Enemy, now: int, pending: Array) -> void:
 				_summon_pod(unit, 4 if queen else 2, pending)
 		"Chronophage", "BossTime":
 			var radius := 195.0 if unit.type_name == "BossTime" else 125.0
+			var budget := 4 if unit.type_name == "BossTime" else 2
 			for ally: Enemy in enemies:
 				if ally != unit and not ally.type_name.begins_with("Boss") and ally.pos.distance_to(unit.pos) <= radius:
 					ally.haste_until = now + 1400
+					budget -= 1
+					if budget == 0:
+						break
 		"VoidSentinel", "BossEmperor":
 			unit.armor = 0.0 if unit.pulses % 2 else 0.32
 			unit.max_shields = 450 if unit.type_name == "BossEmperor" else 125
