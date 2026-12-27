@@ -18,6 +18,16 @@ const _BRAND := preload("res://ui/theme/BrandCopy.gd")
 @onready var _menu_btn: Button     = $Panel/VBox/MenuBtn
 var _reward_lbl: Label = null
 
+var _next_btn: Button
+
+func _next_chapter() -> void:
+	var saved := Progression.checkpoint()
+	if saved.is_empty() or saved.id != Progression.pending_end_stats.get("run_id"):
+		return
+	Progression.pending_resume = "next"
+	Progression.pending_map_id = int(saved.map)
+	_fade_to("res://scenes/GameScreen.tscn")
+
 func _ready() -> void:
 	UI.city(self, true)
 	get_viewport().size_changed.connect(_apply_layout)
@@ -47,6 +57,13 @@ func _ready() -> void:
 	var banked_rp: int = profile.get("banked_rp", 0)
 	var save_failed: bool = bool(stats.get("save_failed", false)) or Progression.has_pending_run()
 
+	if won and goal < GameState.Director.CHAPTERS.back() and stats.has("run_id"):
+		deck_btn.hide()
+		var following: int = GameState.Director.CHAPTERS[GameState.Director.CHAPTERS.find(goal) + 1]
+		_next_btn = UI.button("Continue · %d" % following, _next_chapter, "gold", 13)
+		_next_btn.disabled = save_failed
+		$Panel/VBox/BtnRow.add_child(_next_btn)
+		_apply_layout()
 	if won:
 		_title_lbl.text = "VICTORY!"
 		_title_lbl.add_theme_color_override("font_color", UI.MINT)
@@ -217,6 +234,8 @@ func _on_retry_save() -> void:
 	_sub_lbl.add_theme_color_override("font_color", UI.MINT)
 	Progression.pending_end_stats["save_failed"] = false
 	Progression.pending_end_stats["persisted"] = true
+	if _next_btn:
+		_next_btn.disabled = false
 	if retry_save is Button:
 		retry_save.text = _BRAND.SAVE_OK
 		retry_save.disabled = true
