@@ -78,6 +78,7 @@ func _process(delta: float) -> void:
 			show_control(out, "pause", scene._pause_btn)
 			show_control(out, "resume", scene._resume_btn)
 			show_control(out, "saveExit", scene._save_btn)
+			show_control(out, "runInfo", scene._pause_sector)
 			show_control(out, "quit", scene._quit_btn)
 			show_control(out, "restart", scene._restart_btn)
 			show_control(out, "mode", scene._placement_mode_btn)
