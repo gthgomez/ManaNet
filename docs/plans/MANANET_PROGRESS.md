@@ -1,6 +1,6 @@
 # ManaNet campaign implementation ledger
 
-Continue on [PR 23](https://github.com/gthgomez/ManaNet/pull/23) from main c643002. [Assignment](https://github.com/gthgomez/ManaNet/blob/docs/mananet-p0-p4/docs/plans/MANANET_AGENT_PROMPT.md) · [Acceptance matrix](https://github.com/gthgomez/ManaNet/blob/1fafbe4c4061200a9bbf33881955eff02f5f162c/docs/plans/MANANET_P0_P4.md)
+Continue on [PR 26](https://github.com/gthgomez/ManaNet/pull/26) from main c643002. [Assignment](https://github.com/gthgomez/ManaNet/blob/docs/mananet-p0-p4/docs/plans/MANANET_AGENT_PROMPT.md) · [Acceptance matrix](https://github.com/gthgomez/ManaNet/blob/1fafbe4c4061200a9bbf33881955eff02f5f162c/docs/plans/MANANET_P0_P4.md)
 
 A check marks code pushed. Exit evidence is tracked separately. Nothing released.
 
@@ -43,12 +43,20 @@ A check marks code pushed. Exit evidence is tracked separately. Nothing released
 - [x] [PR 25](https://github.com/gthgomez/ManaNet/pull/25) follows 52a0c93. Authored groups and chapter combat 46ceb0d, 646d265, 1e6745e and 70a1a46. Serialization a765092, incremental awards 1a47051. Screens 3e09238, a4adce7, a855c36 and 91c293f.
 - [x] [Nine Blender candidate sheets and masters](https://github.com/gthgomez/ManaNet/actions/runs/52057143309/artifacts/17955485328) at 076d4ef from foundry 8bae1b0. Six regular sheets of 536–584 KiB, three boss sheets about 1.2 MiB each. Twelve poses per sheet. No human promotion yet. Use CANDIDATES=1 BLENDS=/tmp/masters SAMPLES=12 DENOISE=1 blender -b --factory-startup --python-exit-code 1 -P tools/arcana/foundry.py.
 - [x] [CI and full verifier at 03f8e78](https://github.com/gthgomez/ManaNet/actions/runs/52057338648) passed the 23f3653 failed save, retry, resume and loss scenario. Reproduce with an isolated profile and tests/simulation/save_faults.gd.
-- [ ] [Browser journeys](https://github.com/gthgomez/ManaNet/actions/runs/52057338663) use 8e19f21, e003ec8 and feec93e. Reproduce with python3 tools/web/play.py --mode standard --map spiral --adaptive or python3 tools/web/play.py --map spiral --adaptive --continue-to next --reload-before 17. Check all four direct maps, 18 and 28. Verify the controlled convoy regression 90af2d0.
+- [x] [Initial browser journeys](https://github.com/gthgomez/ManaNet/actions/runs/52057338663) use 8e19f21, e003ec8 and feec93e. Reproduce with python3 tools/web/play.py --mode standard --map spiral --adaptive or python3 tools/web/play.py --map spiral --adaptive --continue-to next --reload-before 17. Check all four direct maps, 18 and 28. Verify the controlled convoy regression 90af2d0.
+
+- [x] ab84252 [full verifier](https://github.com/gthgomez/ManaNet/actions/runs/52061766214) and [five browser wins](https://github.com/gthgomez/ManaNet/actions/runs/52061766243). No observed Integrity loss. Wave 30 launch Credits and finish seconds for Plaza 308/838, Gauntlet 3455/695, S-Curve 2872/805, Spiral 6789/803 and Beginner continuation on Spiral 3900/808. Reload before wave 17 preserved HUD. The isolated convoy healed 30 HP vs 0 under EMP. Wave 28 distributes Splitters over three bursts.
+- [x] Bars and pulses 627b7a4 and d605814. Confirmation handling c97ed6c and 54c7460. Income reduction ba652bf and 4fbd18b exposed two wave 30 losses. Reinvest in critical hits 7168556 and remove duplicate boss scaling ab84252. Spare Credits and reliance on Ballistas remain concerns.
+
+## P3 — Hard and Expert
+
+- [x] de5b483 schedules, 7be1aea and bb18f3d entities, 5dc9d3a combat, 378972e Archive, a9a4214 signals, eb87c8b regression tests, 73649df Blender candidates. 7b32345 fixes burn against phase gates and e0959a3 tests discovery persistence.
+- [ ] Check [CI](https://github.com/gthgomez/ManaNet/actions/runs/52064917664), [candidate bake](https://github.com/gthgomez/ManaNet/actions/runs/52064917585) and [browser matrix](https://github.com/gthgomez/ManaNet/actions/runs/52064917631). Run python3 tools/web/play.py --adaptive --map spiral --mode expert and python3 tools/web/play.py --adaptive --map spiral --continue-to next --stop-after 60 --reload-before 46.
 
 ## Remaining phases
 
 - [x] P1 — deterministic schedules and shared rules, authored 1–15, three support enemies, browser routes and hold versus adaptive comparisons on all maps.
-- [ ] P2 — Standard 16–30, convoy and burst tuning, transactional checkpoint ledger, migration and save-failure recovery, Blender candidates and human review.
+- [x] P2 — Standard 16–30, convoy and burst tuning, transactional checkpoint ledger, migration and save-failure recovery, Blender candidates. Human review outstanding.
 - [ ] P3 — Hard and Expert through 60, 18 regular types, 12 bosses, six modifiers, Archive and finale. Check every direct goal and continuation.
 - [ ] P4 — bounded Endless, 1,000+ generated schedules, combat soaks, provenance and retirement, browser continuation through 65 and reload.
 - [ ] Review approved assets, verify deployed revision and device coverage. Do not promote candidate art automatically.
