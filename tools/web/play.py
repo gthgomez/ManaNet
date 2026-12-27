@@ -1,5 +1,7 @@
 """Run the shipped game with browser clicks. No simulation or save APIs."""
 import argparse
+import base64
+import os
 import json
 import re
 import threading
@@ -115,6 +117,11 @@ def capture(name):
                            if k in ("wave", "integrity", "credits", "result", "summary", "preview")}),
           flush=True)
     page.screenshot(path=evidence / f"{name}.png", timeout=60000)
+    if server and name in os.getenv("MANANET_REVIEW_FRAMES", "").split(","):
+        frame = page.screenshot(type="jpeg", quality=63, timeout=60000)
+        data = base64.b64encode(frame).decode("ascii")
+        for i in range(0, len(data), 3000):
+            print(f"FRAME-{name} " + data[i:i+3000], flush=True)
 
 
 def balance():
@@ -316,6 +323,13 @@ def browse_menus():
     """Use only player inputs and the read-only HUD, with a fresh browser profile."""
     wait("h.play", 90)
     capture("home")
+    click("archive")
+    wait("h.intel")
+    if "0 / 30" not in hud()["intel"]["text"]:
+        raise RuntimeError("Discoveries before a first encounter")
+    capture("unknown")
+    click("back")
+    wait("h.play")
     click("settings")
     wait("h.fast_promotion_enabled")
     capture("settings")
