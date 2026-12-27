@@ -139,6 +139,8 @@ static func build(run_seed: int, map_id: int, mode: String, wave: int, count: in
 		if ids[i] == "Splitter":
 			n = mini(n, 3 if wave == 28 else 4)
 		var interval: int = maxi(1, roundi(gap * 0.75)) if ids[i] == "SwarmMinion" else gap
+		if wave == 18 and ids[i] in ["ArmoredTank", "Restorer"]:
+			interval = 280
 		if wave == 28 and ids[i] == "Splitter":
 			interval = 210
 		if wave == 28 and ids[i] == "Enemy":
