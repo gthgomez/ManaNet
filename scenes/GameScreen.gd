@@ -1446,7 +1446,7 @@ func _show_incoming(wave: int) -> void:
 			var side := 384 if key.begins_with("Boss") else 256
 			icon.region = Rect2(0, 0, side, side)
 			_preview_icon.texture = icon
-		_wave_btn.tooltip_text = " → ".join(lines)
+		_wave_btn.tooltip_text = " > ".join(lines)
 		_preview_hint = "%d × %s · %s" % [count, entry[0], entry[1]]
 		if not tags.is_empty():
 			_preview_hint = "%s · %s · %s" % [entry[0], "+".join(tags), entry[1]]
@@ -1653,10 +1653,10 @@ func _update_hud(now_ms: int) -> void:
 				continue
 			var data := _UP.get_path_data(sel.ttype, path)
 			var reason := _UP.restriction(sel, path)
-			var effect := _UP.change(sel, path)
-			btn.tooltip_text = "%s · %s\n%s" % [data.name, effect, data.desc]
+			var effect := _UP.change(sel, path).replace("→", "to")
+			btn.tooltip_text = "%s · %s\n%s" % [data.name, effect, data.desc.replace("→", "to")]
 			var cost: String = _BRAND.credits_amount_suffix(price) if price >= 0 else ""
-			var path_status: String = reason if reason != "" else "%d → %d · %s" % [lvl, lvl + 1, cost]
+			var path_status: String = reason if reason != "" else "%d to %d · %s" % [lvl, lvl + 1, cost]
 			if pending:
 				path_status = "Confirm · " + cost
 			if _compact_tower_panel:
