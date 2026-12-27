@@ -70,7 +70,7 @@ func _arrange() -> void:
 	var pad := 10. if compact else 15.
 	var width := w-pad*2
 	var ph := 48. if compact else 53.
-	var title_h := 26. if compact else 33.
+	var title_h := 33.
 	var sub_h := 22. if detail else 0.
 	var desc_h := 72. if compact else 87.
 	var art_h := clampf(h-pad*2-ph-title_h-sub_h-desc_h-49,0,245)

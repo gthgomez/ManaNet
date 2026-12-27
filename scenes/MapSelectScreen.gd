@@ -40,7 +40,7 @@ func _ready() -> void:
 	_build_modifier_strip()
 	_scroll.scroll_deadzone = 8
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
-	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	_scroll.get_h_scroll_bar().value_changed.connect(_update_controls)
 	_scroll.scroll_started.connect(_cancel_slide)
 	_scroll.scroll_ended.connect(_snap)
@@ -72,7 +72,6 @@ func _apply_layout() -> void:
 		return
 	_cancel_slide()
 	var first := _index()
-	var previous_columns := _columns
 	var area := Layout.centered_rect(size,Layout.top_margin(size,self),Layout.bottom_margin(size,self),1290,self)
 	var w := area.size.x
 	UI.compact_balance(_shards_pill,w < 540)
@@ -97,9 +96,13 @@ func _apply_layout() -> void:
 	Layout.apply_rect(_next,Rect2(area.end.x-bw,bottom,bw,48))
 	Layout.apply_rect(_count,Rect2(area.position.x+bw,bottom,w-2*bw,48))
 	for i in _play_btns.size():
-		if _play_btns[i].has_focus() and i >= first and i < first+previous_columns:
-			first = maxi(first, i-_columns+1)
-	_seek.call_deferred(first, false)
+		if _play_btns[i].has_focus():
+			first = clampi(first, i-_columns+1, i)
+	# A resize changes both card width and the range of the scrollbar.
+	# Seek only after the HBox has finished measuring the new children.
+	await get_tree().process_frame
+	if is_inside_tree():
+		_seek(first,false)
 
 func _index() -> int:
 	return clampi(roundi(float(_scroll.scroll_horizontal)/_step),0,ORDER.size()-_columns)

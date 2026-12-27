@@ -95,6 +95,36 @@ func _run() -> void:
 	for vp in VIEWPORTS:
 		if bool(vp[3]):
 			await _check_settings_and_deck(vp[0], int(vp[1]), int(vp[2]))
+	await _check_map_rotation()
+
+# Keep the same instance alive through rotations. Fresh mounts alone miss
+# stale scroll ranges and the previous layout's minimum card height.
+func _check_map_rotation() -> void:
+	var profile := Progression.get_profile()
+	var original: Array = profile.unlocked.duplicate()
+	for mod in Progression.MAP_MODIFIERS:
+		if mod[0] not in profile.unlocked:
+			profile.unlocked.append(mod[0])
+	var maps: Node = await _mount("res://scenes/MapSelectScreen.tscn")
+	await get_tree().create_timer(.07).timeout
+	var plaza: Button = maps._play_btns.back()
+	plaza.grab_focus()
+	for dimensions in [Vector2i(568,320),Vector2i(640,360),Vector2i(900,600),Vector2i(1280,720),Vector2i(320,568),Vector2i(390,844),Vector2i(568,320)]:
+		await _set_viewport(dimensions.x, dimensions.y)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var region: Rect2 = maps._scroll.get_global_rect()
+		_check(plaza.has_focus() and region.encloses(plaza.get_global_rect()),
+			"%s: Plaza stays focused and visible after resizing" % str(dimensions))
+		_check(region.end.y <= maps._mod_scroll.get_global_rect().position.y,
+			"%s: returning players can reach challenge controls" % str(dimensions))
+		for card in maps._card_container.get_children():
+			var d: Label = card.description
+			_check(d.visible and d.get_visible_line_count() == d.get_line_count()
+				and not card.difficulty.get_rect().intersects(card.title.get_rect()),
+				"%s: readable %s card with challenges unlocked" % [str(dimensions),card.title.text])
+	await _unmount(maps)
+	profile.unlocked = original
 
 # ---------------------------------------------------------------------------
 # Game screen: essential HUD controls must be on-screen and touchable.
