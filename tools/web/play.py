@@ -12,6 +12,7 @@ root = Path(__file__).resolve().parents[2]
 parser = argparse.ArgumentParser()
 parser.add_argument("--url", help="Use an existing web export instead of localhost")
 parser.add_argument("--headed", action="store_true")
+parser.add_argument("--touch-menus", action="store_true", help="Swipe through sectors in mobile Chromium")
 parser.add_argument("--menus", action="store_true", help="Check pre-game navigation and launch Arcana Plaza")
 parser.add_argument("--manual", action="store_true", help="Play yourself in Chromium")
 parser.add_argument("--showcase", action="store_true", help="Capture the six-defender Plaza at reference resolution")
@@ -95,6 +96,52 @@ def purchase(index):
 
 def price(kind):
     return int(re.sub(r"\D", "", hud()[kind + "Cost"]["text"]))
+
+
+def swipe_to_plaza():
+    """Exercise a real mobile touch sequence and leave the scroll container."""
+    def tap(key):
+        h = hud()
+        control = h[key]
+        box = page.locator("#canvas").bounding_box()
+        page.touchscreen.tap(box["x"] + control["x"] * box["width"] / h["width"],
+                             box["y"] + control["y"] * box["height"] / h["height"])
+        page.wait_for_timeout(650)
+
+    wait("h.play", 90)
+    tap("settings")
+    wait("h.Controls")
+    tap("Controls")
+    wait("h.placement_mode")
+    tap("back")
+    wait("h.deck")
+    tap("deck")
+    wait("h.variants")
+    tap("variants")
+    wait("h.hint.text.includes('both goals')")
+    tap("back")
+    wait("h.play")
+    tap("play")
+    wait("h.map3 && h.map3.x > h.width")
+
+    # Playwright's touchscreen.tap has no drag companion. Use Chromium's
+    # input domain to send a finger across the center of the card row.
+    session = page.context.new_cdp_session(page)
+    for i in range(13):
+        session.send("Input.dispatchTouchEvent", {
+            "type": "touchMove" if i else "touchStart",
+            "touchPoints": [{"x": 762 - 38 * i, "y": 207}],
+        })
+        page.wait_for_timeout(32)
+    session.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    session.detach()
+    wait("h.nextMaps.disabled && h.map3.x < h.width && h.map0.x < 0")
+    capture("swipe-plaza")
+    tap("map3")
+    wait("h.start && h.credits", 60)
+    capture("touch-plaza")
+    if balance() != 600:
+        raise RuntimeError("Touch launch did not open Arcana Plaza")
 
 
 def browse_menus():
@@ -292,17 +339,28 @@ if not args.url:
 with sync_playwright() as pw:
     browser = pw.chromium.launch(headless=not (args.headed or args.manual),
                                  args=["--enable-unsafe-swiftshader", "--use-angle=swiftshader"])
-    page = browser.new_page(viewport={"width": 720, "height": 480})
-    page.on("pageerror", lambda e: print("Browser error", e, flush=True))
-    page.on("console", lambda m: print(m.text, flush=True) if m.type == "error" else None)
+    page = (browser.new_page(viewport={"width": 960, "height": 540}, has_touch=True, is_mobile=True)
+            if args.touch_menus else browser.new_page(viewport={"width": 720, "height": 480}))
+    errors = []
+
+    def report_error(message):
+        errors.append(str(message))
+        print(message, flush=True)
+
+    page.on("pageerror", report_error)
+    page.on("console", lambda m: report_error(m.text) if m.type == "error" else None)
     try:
         page.goto(args.url.split("#")[0] + ("" if args.manual else "#playtest"))
         if args.manual:
             input("Play in the browser. Press Enter here to close.")
+        elif args.touch_menus:
+            swipe_to_plaza()
         elif args.menus:
             browse_menus()
         else:
             play()
+        if errors and (args.touch_menus or args.menus):
+            raise RuntimeError("Browser errors during menu journey: " + " ".join(errors))
     except Exception:
         print(hud())
         page.screenshot(path=evidence / "failure.png")
