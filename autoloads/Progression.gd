@@ -290,6 +290,15 @@ func checkpoint() -> Dictionary:
 	gs.dispose()
 	return record.duplicate(true)
 
+const BLOCK_REWARD := 6
+
+func _record_key(gs: GameState) -> String:
+	var route := "continued" if gs.continued else "direct"
+	return "%d/%s/%s%s" % [gs.map_id, gs.mode, "endless/" if gs.endless else "", route]
+
+func _blocks(gs: GameState) -> int:
+	return maxi(0, gs.stat_waves_survived - gs.entry_goal) / 5 if gs.endless else 0
+
 func store_checkpoint(gs: GameState) -> bool:
 	if has_pending_run() or writes_blocked():
 		return false
@@ -298,6 +307,21 @@ func store_checkpoint(gs: GameState) -> bool:
 		return false
 	var previous := _profile.duplicate(true)
 	_track_threats(gs.run_id, gs.encounters)
+	if gs.endless:
+		var receipt: Dictionary = _profile.reward_ledger[gs.run_id]
+		if receipt.get("closed", false):
+			_profile = previous
+			return false
+		var blocks := _blocks(gs)
+		var delta := maxi(0, blocks - int(receipt.get("blocks", 0))) * BLOCK_REWARD
+		receipt.blocks = maxi(blocks, int(receipt.get("blocks", 0)))
+		receipt.paid = int(receipt.get("paid", 0)) + delta
+		_profile.total_rp += delta
+		_profile.banked_rp += delta
+		var records: Dictionary = _profile.get("records", {})
+		var key := _record_key(gs)
+		records[key] = maxi(gs.stat_waves_survived, int(records.get(key, 0)))
+		_profile.records = records
 	_profile.checkpoint = record
 	if save_profile():
 		return true
@@ -307,11 +331,12 @@ func store_checkpoint(gs: GameState) -> bool:
 func resume_state() -> GameState:
 	if pending_resume.is_empty():
 		return null
+	var destination := pending_resume
 	pending_resume = ""
 	var gs := Snapshot.decode(checkpoint())
 	if gs == null:
 		return null
-	if gs.game_state == "won" and not gs.continue_chapter():
+	if gs.game_state == "won" and not (gs.begin_endless() if destination == "endless" else gs.continue_chapter()):
 		gs.dispose()
 		return null
 	pending_mode = gs.mode
@@ -966,12 +991,15 @@ func record_run(gs: Object, map_id: int, abandoned: bool = false) -> Dictionary:
 	if not run_id.is_empty():
 		var win: bool = gs.game_state == "won"
 		var paid := int(prior.get("paid", 0))
-		var totals := {"paid": maxi(rp, paid), "uses": gs.stat_tower_use_by_type.duplicate(),
+		var blocks := maxi(int(prior.get("blocks", 0)), _blocks(gs))
+		if gs.endless:
+			rp = paid + (blocks - int(prior.get("blocks", 0))) * BLOCK_REWARD
+		var totals := {"blocks": blocks, "paid": maxi(rp, paid), "uses": gs.stat_tower_use_by_type.duplicate(),
 			"kills": gs.stat_tower_kills_by_type.duplicate(), "fingerprint": fingerprint,
 			"waves": gs.stat_waves_survived, "closed": not win,
 			"secured": maxi(int(prior.get("secured", 0)), gs.goal if win else 0)}
 		campaign = {"id": run_id, "totals": totals, "seen": gs.encounters.duplicate(), "waves": gs.stat_waves_survived,
-			"key": "%d/%s/%s" % [map_id, gs.mode, "continued" if gs.continued else "direct"],
+			"key": _record_key(gs),
 			"snapshot": Snapshot.encode(gs) if win else {}}
 		rp = maxi(0, rp - paid)
 		_commit_campaign(campaign)
@@ -999,6 +1027,9 @@ func record_run(gs: Object, map_id: int, abandoned: bool = false) -> Dictionary:
 	var entry: Dictionary = {
 		"run_id": run_id,
 		"route": campaign.get("key", ""),
+		"seed": str(gs.run_seed) if gs is GameState else "",
+		"rules": GameState.Director.RULES,
+		"entry_goal": gs.entry_goal if gs is GameState else 0,
 		"secured": campaign.get("totals", {}).get("secured", 0),
 		"map_id":      map_id,
 		"waves":       gs.stat_waves_survived,
