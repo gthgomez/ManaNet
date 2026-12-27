@@ -175,3 +175,37 @@ jobs:
         with:
           name: advanced-${{ matrix.route }}-${{ matrix.start }}-${{ github.run_attempt }}
           path: build/evidence/
+
+  endless:
+    needs: play
+    if: github.head_ref == 'codex/campaign-endless'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        route: [spiral]
+        start: [beginner, expert]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: mananet-web
+          path: build/web/
+      - env:
+          ROUTE: ${{ matrix.route }}
+          START: ${{ matrix.start }}
+        run: |
+          python3 -m pip install -r tools/web/requirements.txt
+          python3 -m playwright install --with-deps --only-shell chromium
+          flags=(--mode "$START" --continue-to endless --stop-after 65)
+          if [[ "$START" == expert ]]; then flags+=(--reload-before 62); fi
+          export MANANET_REVIEW_FRAMES=result,61-ready,65-combat,endless-next,retired
+          python3 tools/web/play.py --adaptive --map "$ROUTE" "${flags[@]}" --evidence-dir "build/evidence/$ROUTE-$START"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: endless-${{ matrix.route }}-${{ matrix.start }}-${{ github.run_attempt }}
+          path: build/evidence/
