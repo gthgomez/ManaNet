@@ -30,10 +30,25 @@ func _process(delta: float) -> void:
 			var menu = scene.get_node_or_null("MenuScreen") if scene.name == &"Main" else scene
 			if menu:
 				show_control(out, "play", menu._play_btn)
+				show_control(out, "deck", menu._base_btn)
+				show_control(out, "settings", menu._settings_btn)
 		"MapSelectScreen":
-			show_control(out, "map3", scene._plaza)
+			show_control(out, "nextMaps", scene._next)
+			show_control(out, "prevMaps", scene._previous)
+			show_control(out, "mapRange", scene._count)
 			for i in scene._play_btns.size():
 				show_control(out, "map%d" % i, scene._play_btns[i])
+		"CyberDeckScreen":
+			show_control(out, "back", scene._back_btn)
+			for key in scene._tab_btns:
+				show_control(out, key, scene._tab_btns[key])
+			show_control(out, "hint", scene._hint)
+		"SettingsScreen":
+			show_control(out, "back", scene._back_btn)
+			for key in scene._tab_buttons:
+				show_control(out, key, scene._tab_buttons[key])
+			for key in scene._buttons:
+				show_control(out, key, scene._buttons[key])
 		"GameScreen":
 			show_control(out, "wave", scene._wave_label)
 			show_control(out, "credits", scene._gold_label)

@@ -1,319 +1,204 @@
 extends Control
 class_name SettingsScreen
 
-# Port of screens/settings.py — global gameplay settings.
+const UI := preload("res://ui/theme/MenuTheme.gd")
+const Layout := preload("res://ui/layout/ResponsiveLayout.gd")
+# Key, title, help, then optional display labels and persisted values.
+const GROUPS := {
+	"Gameplay": [
+		["default_speed","Starting speed","Choose the pace of the first wave.",["1×","2×","3×"],[1.,2.,3.]],
+		["default_target_mode","Target priority","New defenders aim at this enemy first.",["First","Strongest","Closest"],["first","strong","close"]],
+		["fast_promotion_enabled","Fast Promotion","Double-tap a branch to promote without opening a confirmation."],
+		["pause_on_tower_info","Pause for details","Pause combat while you read upgrade details."],
+		["gold_efficiency_enabled","Spending bonus","Earn up to 20 extra Shards by spending the Credits you earn."],
+	],
+	"Controls": [
+		["placement_mode","Placement style","Choose how you put defenders on the map.",["Drag & release","Tap to drop"],["drag","drop"]],
+		["continuous_placement","Repeat placement","Keep the same defender selected after you build."],
+		["confirm_placement_enabled","Confirm placement","Review a placement before spending Credits."],
+		["confirm_sell","Confirm sale","Ask again before selling a defender."],
+		["confirm_restart","Confirm restart","Ask again before starting a run over."],
+		["cursor_acceleration","Cursor acceleration","Hold a direction to move the virtual cursor faster."],
+		["cursor_sensitivity","Cursor speed","Set how quickly the virtual cursor moves.",["Low","Normal","High","Ultra"],[.6,1.,1.6,2.5]],
+	],
+	"Audio & motion": [
+		["audio_muted","Mute all sound","Also controls the Sound switch on the main menu."],
+		["sfx_enabled","Sound effects","Play menu clicks and battle sounds when sound is on."],
+		["sfx_volume_db","Effect volume","Set the volume of menu and battle sounds.",["−24 dB","−12 dB","−6 dB","Full"],[-24.,-12.,-6.,0.]],
+		["haptics_enabled","Vibration","Feel heavy impacts and Integrity loss on Android."],
+		["reduce_motion","Reduce motion","Skip menu transitions and reduce camera movement in combat."],
+	],
+}
 
-const _LAYOUT := preload("res://ui/layout/ResponsiveLayout.gd")
-const _THEME := preload("res://ui/theme/GameTheme.gd")
-const _BACKDROP := preload("res://rendering/backdrop/TechBackdrop.gd")
-
-const _SETTING_ROWS := [
-	["gold_efficiency_enabled",  "Credits Efficiency Shards Bonus",
-	 "Adds Shards for spending credits efficiently over the run.",            true],
-	["fast_promotion_enabled",   "Fast Promotion",
-	 "Double-tap a new branch to commit promotion without a modal.",   false],
-	["confirm_restart",          "Confirm Restart",
-	 "Requires a second tap before restarting an active run.",         true],
-	["confirm_sell",             "Confirm Sell",
-	 "Requires a second tap before selling a placed tower.",           true],
-	["continuous_placement",      "Continuous Placement",
-	 "Automatically keep the build tool active after placement.",      true],
-	["cursor_acceleration",       "Cursor Acceleration",
-	 "Gradually increases cursor speed while moving for smoother navigation.", true],
-	["pause_on_tower_info",       "Pause on Tower Info",
-	 "Automatically pauses the game while the '!' upgrade info panel is open.", true],
-	["sfx_enabled",               "Sound Effects",
-	 "Play UI and gameplay sound effects (master mute still applies).", true],
-	["haptics_enabled",           "Haptics",
-	 "Vibrate on Integrity loss and major impacts (Android).",         true],
-	["reduce_motion",             "Reduce Motion",
-	 "Disable screen shake and camera movement for motion sensitivity.", false],
-]
-
-const _OPTION_ROWS := [
-	["default_speed",       "Default Speed",       "Initial run speed for each new game.", ["1x", "2x", "3x"], [1.0, 2.0, 3.0]],
-	["default_target_mode", "Default Target Mode", "Initial targeting mode for newly built towers.", ["First", "Strong", "Close"], ["first", "strong", "close"]],
-	["placement_mode",      "Placement Style",     "How towers are moved onto the map.", ["Drag & Release", "Tap to Drop"], ["drag", "drop"]],
-	["cursor_sensitivity",  "Cursor Sensitivity",  "Base movement speed for the virtual tactical cursor.", ["Low", "Normal", "High", "Ultra"], [0.6, 1.0, 1.6, 2.5]],
-	["sfx_volume_db",       "Sound Volume",        "Volume of UI and gameplay effects.", ["-24 dB", "-12 dB", "-6 dB", "Full"], [-24.0, -12.0, -6.0, 0.0]],
-]
-
-@onready var _rows_box: VBoxContainer = $Scroll/Content/RowsBox
-@onready var _back_btn: Button        = $TopBar/BackBtn
-@onready var _top_bar: HBoxContainer  = $TopBar
-@onready var _title: Label            = $TopBar/Title
+@onready var _back_btn: Button = $TopBar/BackBtn
 @onready var _scroll: ScrollContainer = $Scroll
-@onready var _content: VBoxContainer  = $Scroll/Content
-var _right_spacer: Control = null
-var _glass: Panel = null
-var _layout_settled: bool = false
+@onready var _rows_box: VBoxContainer = $Scroll/Content/RowsBox
+var _tabs := HBoxContainer.new()
+var _tab_buttons := {}
+var _buttons := {}
+var _reset: Button
+var _status := UI.label("",14,UI.MINT)
+var _confirming := false
+var _expiry := Timer.new()
 
 func _ready() -> void:
-	# Start invisible for fade-in
-	self.modulate.a = 0.0
-	var fade_tween := create_tween()
-	fade_tween.tween_property(self, "modulate:a", 1.0, 0.3).set_trans(Tween.TRANS_SINE)
-
-	_add_backdrop()
+	UI.city(self)
+	UI.header($TopBar,$TopBar/Title,_back_btn)
 	_back_btn.pressed.connect(_on_back)
 	FocusManager.back_pressed.connect(_on_back)
-	
-	get_viewport().size_changed.connect(_on_viewport_changed)
-	_ensure_header_spacer()
-	_apply_visuals()
+	UI.list(_scroll)
+	_rows_box.add_theme_constant_override("separation",7)
+	_tabs.add_theme_constant_override("separation",8)
+	add_child(_tabs)
+	for group in GROUPS:
+		var tab := UI.button(group,_show_group.bind(group))
+		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_tabs.add_child(tab)
+		_tab_buttons[group] = tab
+		tab.focus_neighbor_top = _back_btn.get_path()
+		for row in GROUPS[group]:
+			_add_row(row,group)
+	FocusManager.setup_dpad_neighbors(_tab_buttons.values(),false)
+	_reset = UI.button("Reset Settings",_on_reset_settings,"quiet",15)
+	_reset.custom_minimum_size.x = 160
+	_reset.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_rows_box.add_child(_reset)
+	_expiry.one_shot = true
+	_expiry.timeout.connect(_cancel_reset)
+	add_child(_expiry)
+	add_child(_status)
+	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_status.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_refresh()
+	_show_group("Gameplay")
+	resized.connect(_apply_layout)
 	_apply_layout()
-	_scroll.scroll_deadzone = 12
-	_scroll.follow_focus = true
-	_scroll.mouse_filter = Control.MOUSE_FILTER_PASS
-	_content.mouse_filter = Control.MOUSE_FILTER_PASS
-	_rows_box.mouse_filter = Control.MOUSE_FILTER_PASS
-	_build()
-	
-	# Handle Fire TV / Remote focus
 	FocusManager.register_initial_focus(_back_btn)
 
-func _on_viewport_changed() -> void:
-	_layout_settled = false
-	_apply_layout()
-
-func _process(_delta: float) -> void:
-	if not _layout_settled:
-		var viewport: Vector2 = _LAYOUT.viewport_size(self)
-		if viewport.x > 10.0 and viewport.y > 10.0:
-			_apply_layout()
-			_layout_settled = true
-
-func _ensure_glass() -> void:
-	if _glass != null:
-		return
-	_glass = Panel.new()
-	_glass.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_glass)
-	# Behind TopBar (3) and Scroll (4) but in front of BG (0) and Backdrop (-1)
-	# Wait, if Backdrop is at 0, and we want Glass at 1, and BG at 2... 
-	# Actually, standard TD stack: Backdrop(0) -> BG(1) -> Glass(2) -> Content(3+)
-	# Let's use that.
-	move_child(_glass, 2) 
-	_THEME.apply_glass_panel(_glass)
-
-func _add_backdrop() -> void:
-	var backdrop := _BACKDROP.new()
-	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(backdrop)
-	move_child(backdrop, 0) # Absolute bottom
-	
-	# Ensure BG is at 1 (above backdrop)
-	var bg = get_node_or_null("BG")
-	if bg:
-		move_child(bg, 1)
-
-func _apply_visuals() -> void:
-	_THEME.apply_button(_back_btn, "secondary")
-	_THEME.apply_label(_title, "heading")
-
-func _ensure_header_spacer() -> void:
-	if _right_spacer != null:
-		return
-	_right_spacer = Control.new()
-	_right_spacer.custom_minimum_size = Vector2(132.0, 1.0)
-	_top_bar.add_child(_right_spacer)
-
 func _apply_layout() -> void:
-	var viewport: Vector2 = _LAYOUT.viewport_size(self)
-	var margin: float = _LAYOUT.edge_margin(viewport)
-	var top: float = _LAYOUT.top_margin(viewport)
-	_LAYOUT.apply_rect(_top_bar, Rect2(Vector2(margin, top), Vector2(maxf(0.0, viewport.x - margin * 2.0), 52.0)))
-	_back_btn.custom_minimum_size = Vector2(132.0, _LAYOUT.TOUCH_HEIGHT)
-	if _right_spacer:
-		_right_spacer.custom_minimum_size = Vector2(132.0, 1.0)
-	_title.add_theme_font_size_override("font_size", 32 if viewport.x >= 1050.0 else 28)
+	var area := Layout.centered_rect(size,Layout.top_margin(size,self),Layout.bottom_margin(size,self),990,self)
+	UI.place_header($TopBar,area)
+	var width := area.size.x
+	var compact := width < 530
+	Layout.apply_rect(_tabs,Rect2(area.position.x,area.position.y+59,width,48))
+	Layout.apply_rect(_scroll,Rect2(area.position.x,area.position.y+117,width,area.size.y-117))
+	_status.visible = not compact
+	Layout.apply_rect(_status,Rect2(area.end.x-164,area.position.y,160,48))
+	for group in _tab_buttons:
+		var tab: Button = _tab_buttons[group]
+		tab.text = "Audio" if group == "Audio & motion" and compact else group
+		tab.add_theme_font_size_override("font_size",12 if compact else 16)
+	for btn in _buttons.values():
+		btn.custom_minimum_size.x = 121 if compact else 167
+		btn.add_theme_font_size_override("font_size",12 if compact else 16)
 
-	var content_rect: Rect2 = _LAYOUT.centered_rect(viewport, top + 66.0, _LAYOUT.bottom_margin(viewport), 1320.0)
-	_ensure_glass()
-	_LAYOUT.apply_rect(_glass, content_rect)
-	_LAYOUT.apply_rect(_scroll, content_rect)
-	_content.custom_minimum_size = Vector2(maxf(0.0, content_rect.size.x - 42.0), 0.0)
-	_rows_box.custom_minimum_size = Vector2(maxf(0.0, content_rect.size.x - 42.0), 0.0)
+func _add_row(spec: Array, group: String) -> void:
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_PASS
+	row.custom_minimum_size.y = 73
+	row.add_theme_constant_override("separation",14)
+	row.set_meta("group",group)
+	_rows_box.add_child(row)
+	var panel := UI.plate(UI.SURFACE,Color("304965"))
+	row.draw.connect(func(): row.draw_style_box(panel,Rect2(Vector2.ZERO,row.size)))
+	var inset := Control.new()
+	inset.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(inset)
+	var copy := VBoxContainer.new()
+	copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	copy.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	copy.add_theme_constant_override("separation",1)
+	copy.add_child(UI.label(spec[1],17,UI.ICE,true,true))
+	copy.add_child(UI.label(spec[2],14,UI.BODY,false,true))
+	row.add_child(copy)
+	var btn := UI.button("",_change.bind(spec))
+	btn.name = spec[0]
+	btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	btn.accessibility_description = spec[2]
+	btn.set_meta("spec",spec)
+	if spec.size() > 3:
+		btn.tooltip_text = "Cycle through " + " / ".join(spec[3])
+		btn.gui_input.connect(_cycle_key.bind(btn,spec))
+	row.add_child(btn)
+	row.add_child(inset.duplicate())
+	_buttons[spec[0]] = btn
 
-func _build() -> void:
-	# Clear old rows
-	for child in _rows_box.get_children():
-		child.queue_free()
+func _cycle_key(event: InputEvent, btn: Button, spec: Array) -> void:
+	if event.is_action_pressed("ui_left") or event.is_action_pressed("ui_right"):
+		btn.accept_event()
+		_change(spec,-1 if event.is_action_pressed("ui_left") else 1)
 
+func _show_group(group: String) -> void:
+	_cancel_reset()
+	var active: Button = _tab_buttons[group]
+	var order := [active]
+	for key in _tab_buttons:
+		UI.style(_tab_buttons[key],"selected" if group == key else "quiet",12 if size.x < 540 else 16)
+	for btn in _buttons.values():
+		var row: Control = btn.get_parent()
+		row.visible = row.get_meta("group") == group
+		if row.visible:
+			order.append(btn)
+	order.append(_reset)
+	FocusManager.setup_dpad_neighbors(order)
+	for tab in _tab_buttons.values():
+		tab.focus_neighbor_bottom = order[1].get_path()
+	_back_btn.focus_neighbor_bottom = active.get_path()
+	_scroll.scroll_vertical = 0
+
+func _refresh() -> void:
 	var settings: Dictionary = Progression.get_settings()
+	for key in _buttons:
+		var btn: Button = _buttons[key]
+		var row: Array = btn.get_meta("spec")
+		var value = settings[key]
+		var kind := "nav"
+		if row.size() > 3:
+			var index: int = maxi(0, row[4].find(value))
+			btn.text = row[3][index] + "  ›"
+		else:
+			btn.text = "On" if value else "Off"
+			kind = "on" if value else "quiet"
+		btn.accessibility_name = "%s, %s" % [row[1],btn.text]
+		if btn.get_meta("finish") != kind:
+			UI.style(btn,kind,12 if size.x < 540 else 16)
 
-	# Breathing room at the top of the scroll; the first row's ascenders were
-	# flush with the scroll clip and looked cut.
-	var top_pad := Control.new()
-	top_pad.custom_minimum_size = Vector2(0.0, 8.0)
-	top_pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_rows_box.add_child(top_pad)
-
-	for row_def in _SETTING_ROWS:
-		var key: String   = row_def[0]
-		var title: String = row_def[1]
-		var desc: String  = row_def[2]
-		var default: bool = row_def[3]
-		var enabled: bool = settings.get(key, default)
-
-		var row := HBoxContainer.new()
-		row.mouse_filter = Control.MOUSE_FILTER_PASS
-		row.add_theme_constant_override("separation", 24)
-		row.custom_minimum_size = Vector2(0, 76)
-
-		var col := VBoxContainer.new()
-		col.mouse_filter = Control.MOUSE_FILTER_PASS
-		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var name_lbl := Label.new()
-		name_lbl.text = title
-		_THEME.apply_label(name_lbl, "body")
-		col.add_child(name_lbl)
-		var desc_lbl := Label.new()
-		desc_lbl.text = desc
-		_THEME.apply_label(desc_lbl, "muted")
-		desc_lbl.add_theme_font_size_override("font_size", 12)
-		desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		col.add_child(desc_lbl)
-		row.add_child(col)
-
-		var tog_btn := Button.new()
-		tog_btn.text = "ON" if enabled else "OFF"
-		_THEME.apply_button(tog_btn, "primary" if enabled else "danger")
-		# Standardized width for all settings buttons
-		tog_btn.custom_minimum_size = Vector2(140, _LAYOUT.TOUCH_HEIGHT)
-		tog_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		tog_btn.pressed.connect(_on_toggle.bind(key, enabled))
-		row.add_child(tog_btn)
-
-		_rows_box.add_child(row)
-		_rows_box.add_child(HSeparator.new())
-
-	# ---- Data Section (Maintenance) ----
-	var data_header := Label.new()
-	data_header.text = "Data Management"
-	_THEME.apply_label(data_header, "heading")
-	data_header.add_theme_font_size_override("font_size", 20)
-	_rows_box.add_child(data_header)
-	
-	var data_row := HBoxContainer.new()
-	data_row.mouse_filter = Control.MOUSE_FILTER_PASS
-	data_row.add_theme_constant_override("separation", 24)
-	data_row.custom_minimum_size = Vector2(0, 76)
-	
-	var data_col := VBoxContainer.new()
-	data_col.mouse_filter = Control.MOUSE_FILTER_PASS
-	data_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var data_lbl := Label.new()
-	data_lbl.text = "Maintenance Actions"
-	_THEME.apply_label(data_lbl, "body")
-	data_col.add_child(data_lbl)
-	var data_desc := Label.new()
-	data_desc.text = "Reset all local gameplay settings to their defaults."
-	_THEME.apply_label(data_desc, "muted")
-	data_desc.add_theme_font_size_override("font_size", 12)
-	data_col.add_child(data_desc)
-	data_row.add_child(data_col)
-	
-	var btn_vbox := VBoxContainer.new()
-	btn_vbox.mouse_filter = Control.MOUSE_FILTER_PASS
-	btn_vbox.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	btn_vbox.add_theme_constant_override("separation", 8)
-	
-	var res_set_btn := Button.new()
-	res_set_btn.text = "Reset Settings"
-	_THEME.apply_button(res_set_btn, "danger")
-	res_set_btn.custom_minimum_size = Vector2(160, _LAYOUT.MIN_TOUCH_HEIGHT)
-	res_set_btn.pressed.connect(_on_reset_settings)
-	btn_vbox.add_child(res_set_btn)
-	
-	data_row.add_child(btn_vbox)
-	_rows_box.add_child(data_row)
-	_rows_box.add_child(HSeparator.new())
-
-	for row_def in _OPTION_ROWS:
-		var key: String = row_def[0]
-		var title: String = row_def[1]
-		var desc: String = row_def[2]
-		var labels: Array = row_def[3]
-		var values: Array = row_def[4]
-		var current = settings.get(key, values[0])
-
-		var row := HBoxContainer.new()
-		row.mouse_filter = Control.MOUSE_FILTER_PASS
-		row.add_theme_constant_override("separation", 24)
-		row.custom_minimum_size = Vector2(0, 76)
-
-		var col := VBoxContainer.new()
-		col.mouse_filter = Control.MOUSE_FILTER_PASS
-		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var name_lbl := Label.new()
-		name_lbl.text = title
-		_THEME.apply_label(name_lbl, "body")
-		col.add_child(name_lbl)
-		var desc_lbl := Label.new()
-		desc_lbl.text = desc
-		_THEME.apply_label(desc_lbl, "muted")
-		desc_lbl.add_theme_font_size_override("font_size", 12)
-		desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		col.add_child(desc_lbl)
-		row.add_child(col)
-
-		var current_idx: int = values.find(current)
-		if current_idx < 0:
-			current_idx = 0
-		var opt_btn := Button.new()
-		opt_btn.text = labels[current_idx]
-		_THEME.apply_button(opt_btn, "secondary")
-		# Standardized width for all settings buttons
-		opt_btn.custom_minimum_size = Vector2(140, _LAYOUT.TOUCH_HEIGHT)
-		opt_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		opt_btn.pressed.connect(_on_cycle_option.bind(key, values, current_idx))
-		row.add_child(opt_btn)
-
-		_rows_box.add_child(row)
-		_rows_box.add_child(HSeparator.new())
-
-	# Link all buttons for vertical navigation
-	var all_btns: Array[Control] = []
-	all_btns.append(_back_btn)
-	for child in _rows_box.get_children():
-		if child is HBoxContainer:
-			for sub in child.get_children():
-				if sub is Button:
-					all_btns.append(sub)
-	FocusManager.setup_dpad_neighbors(all_btns, true)
-
-func _on_toggle(key: String, current: bool) -> void:
-	Progression.set_setting(key, not current)
-	if key in ["sfx_enabled", "haptics_enabled", "audio_muted"]:
+func _change(row: Array, step := 1) -> void:
+	_cancel_reset()
+	var key: String = row[0]
+	var current = Progression.get_settings()[key]
+	var value
+	if row.size() > 3:
+		var values: Array = row[4]
+		value = values[posmod(values.find(current)+step,values.size())]
+	else:
+		value = not current
+	var saved := Progression.set_setting(key,value)
+	_status.text = "Saved" if saved else "Save failed"
+	if saved and key in ["sfx_enabled","audio_muted","sfx_volume_db","haptics_enabled"]:
 		JuiceManager.configure_from_progression()
-	_build()
+	_refresh()
 
-func _on_cycle_option(key: String, values: Array, current_idx: int) -> void:
-	var next_idx: int = (current_idx + 1) % values.size()
-	Progression.set_setting(key, values[next_idx])
-	if key == "sfx_volume_db":
-		JuiceManager.configure_from_progression()
-	_build()
-
-func _on_reset_tutorials() -> void:
-	Progression.set_setting("show_upgrade_tutorial", true)
-	_build()
+func _cancel_reset() -> void:
+	if _confirming:
+		_reset.text = "Reset Settings"
+		UI.style(_reset,"quiet",15)
+		_confirming = false
+		_expiry.stop()
+		_status.text = ""
 
 func _on_reset_settings() -> void:
+	if not _confirming:
+		_confirming = true
+		_reset.text = "Confirm reset"
+		UI.style(_reset,"warn",15)
+		_expiry.start(4.)
+		_status.text = "Reset all tabs?"
+		return
+	_cancel_reset()
 	Progression.reset_settings()
 	JuiceManager.configure_from_progression()
-	_build()
+	_refresh()
 
 func _on_back() -> void:
-	_fade_to("res://scenes/MenuScreen.tscn")
-
-func _fade_to(path: String) -> void:
-	var tween := create_tween()
-	tween.tween_property(self, "modulate:a", 0.0, 0.25)
-	tween.tween_callback(func(): 
-		var err := get_tree().change_scene_to_file(path)
-		if err != OK:
-			printerr("Failed to change scene to %s: %d" % [path, err])
-			self.modulate.a = 1.0 # Recovery
-	)
+	UI.go(self,"res://scenes/MenuScreen.tscn")

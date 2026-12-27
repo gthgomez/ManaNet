@@ -48,7 +48,7 @@ func _run() -> void:
 	await _test_end_screen_milestones()
 	_prepare_sandbox_profile()
 	await _test_menu_with_seeded_history()
-	await _test_map_select_reference_overlays()
+	await _test_map_select_live_cards()
 	await _test_restart_with_clean_meta()
 	_test_accessibility_settings()
 	_verify_real_save_untouched()
@@ -185,21 +185,18 @@ func _test_menu_with_seeded_history() -> void:
 	var mute_btn := menu.get("_mute_btn") as CheckButton
 	var play_btn := menu.get("_play_btn") as Button
 	_check(shards.visible and shards_label.text == "120" and shards.modulate.a == 1.0,
-		"menu shows the live Shards balance over its baked zero")
+		"menu shows the live Shards balance in the header")
 	_check(mute_pill.visible and mute_pill.is_ancestor_of(mute_btn)
 			and mute_btn.button_pressed == (not Progression.get_settings().get("audio_muted", false)),
-		"menu SFX control stays live over the plate's painted status")
+		"menu master sound reflects saved settings")
 	_check(not (play_btn.get_theme_stylebox("focus") is StyleBoxEmpty),
-		"menu action keeps a visible focus outline over the reference plate")
-	var plate = menu.get("_plate")
-	var painted_play: Rect2 = plate.map_norm(0.338, 0.493, 0.322, 0.122)
-	var play_center: Vector2 = play_btn.position + play_btn.size * 0.5
-	_check(play_center.distance_to(painted_play.get_center()) < 1.0,
-		"menu Play target center %s matches the painted action center %s"
-			% [play_center, painted_play.get_center()])
+		"menu action keeps a visible focus outline")
+	_check(play_btn.is_visible_in_tree() and play_btn.text == "PLAY"
+			and play_btn.get_theme_color("font_color").a > .9 and play_btn.modulate.a > .9,
+		"Play is a visible native button")
 	await _unmount(menu)
 
-func _test_map_select_reference_overlays() -> void:
+func _test_map_select_live_cards() -> void:
 	var profile := Progression.get_profile()
 	var unlocked: Array = profile.get("unlocked", [])
 	unlocked.append("mod_iron_economy")
@@ -208,18 +205,21 @@ func _test_map_select_reference_overlays() -> void:
 	var screen: Node = await _mount("res://scenes/MapSelectScreen.tscn")
 	var shards := screen.get("_shards_pill") as PanelContainer
 	var shards_label := screen.get("_shards_lbl") as Label
-	var plate = screen.get("_plate")
-	var expected: Rect2 = plate.map_norm(0.838, 0.024, 0.146, 0.068)
-	_check(shards.visible and shards_label.text == "120",
+	_check(shards.is_visible_in_tree() and shards_label.text == "120",
 		"map select shows the live Shards balance")
-	_check(shards.position.distance_to(expected.position) < 1.0
-			and shards.size.distance_to(expected.size) < 1.0,
-		"map Shards pill covers the plate's painted zero slot")
+	_check(screen._play_btns.size() == 4, "all four maps have a play control")
+	for i in screen._play_btns.size():
+		var card: Control = screen._card_container.get_child(i)
+		var button: Button = screen._play_btns[i]
+		_check(card.is_ancestor_of(button) and card.modulate.a == 1 and button.get_theme_color("font_color").a > .9,
+			"visible Play moves with map card %d" % i)
+		_check(card.description.is_visible_in_tree() and card.description.text == preload("res://data/maps.gd").MAPS[screen.ORDER[i]].desc,
+			"map %d shows its route description" % i)
 	var back_btn := screen.get("_back_btn") as Button
 	_check(not (back_btn.get_theme_stylebox("focus") is StyleBoxEmpty),
-		"map navigation keeps a visible focus outline over the reference plate")
+		"map navigation keeps a visible focus outline")
 	var modifier_row := screen.get("_mod_scroll") as ScrollContainer
-	_check(modifier_row.visible and modifier_row.position.y >= plate.size.y,
+	_check(modifier_row.visible and modifier_row.position.y >= screen._scroll.get_rect().end.y,
 		"returning players can reach modifiers without covering the map artwork or controls")
 	await _unmount(screen)
 

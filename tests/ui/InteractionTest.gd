@@ -232,10 +232,29 @@ func _test_settings_and_deck_clicks() -> void:
 		await _click_control(toggle)
 		var after: bool = Progression.get_settings().get("fast_promotion_enabled", false)
 		_check(after != before, "clicking a settings toggle flips the persisted setting")
+		_check(is_instance_valid(toggle) and toggle == settings._buttons.fast_promotion_enabled,
+			"changing a setting keeps the same control mounted")
+		await _click_control(settings._tab_buttons["Controls"])
+		var sensitivity: Button = settings._buttons.cursor_sensitivity
+		settings._scroll.ensure_control_visible(sensitivity)
+		await get_tree().process_frame
+		var offset: int = settings._scroll.scroll_vertical
+		await _click_control(sensitivity)
+		_check(Progression.get_settings().cursor_sensitivity == 1.6 and settings._scroll.scroll_vertical == offset,
+			"changing cursor speed preserves scroll position")
+		settings._scroll.ensure_control_visible(settings._reset)
+		await get_tree().process_frame
+		await _click_control(settings._reset)
+		_check(Progression.get_settings().cursor_sensitivity == 1.6, "first reset click leaves preferences unchanged")
+		await _click_control(settings._reset)
+		_check(Progression.get_settings().cursor_sensitivity == 1., "second reset click restores default cursor speed")
 	await _unmount(settings)
 
 	# Seed Shards so the first shop purchase is affordable.
 	Progression.get_profile()["banked_rp"] = 500
+	Progression.get_profile()["unlocked"] = []
+	Progression.get_profile()["unlocked_variants"] = ["archer_veteran"]
+	Progression.get_profile().active_variants.archer = ""
 	Progression.save_profile()
 	Progression.load_profile()
 	var deck: Node = await _mount("res://scenes/CyberDeckScreen.tscn")
@@ -255,6 +274,24 @@ func _test_settings_and_deck_clicks() -> void:
 			"clicking Buy spends Shards (%d -> %d)" % [rp_before, Progression.get_banked_rp()])
 		_check(Progression.get_profile().get("unlocked", []).size() > 0,
 			"clicking Buy unlocks the first starting-tower upgrade")
+		_check(is_instance_valid(buy) and buy.text == "Equip", "the same button offers Equip after buying")
+		await _click_control(buy)
+		_check(Progression.get_run_config().starting_tower_type == "archer", "equipped starter reaches run config")
+		_check(deck._cards.start_choice.action.disabled, "unimplemented choice cannot spend Shards")
+	await _click_control(deck._tab_btns["perks"])
+	_check(deck._cards.unlock_geomancer.action.disabled, "play-earned Geomancer cannot charge Shards")
+	await _click_control(deck._tab_btns["variants"])
+	var equip: Button = deck._cards.archer_veteran.action
+	await _click_control(equip)
+	_check(Progression.get_variant_for_type("archer").get("variant_key","") == "archer_veteran" and equip.text == "Unequip",
+		"earned variant equips and updates its own control")
+	await _click_control(equip)
+	_check(Progression.get_variant_for_type("archer").is_empty(), "variant unequips")
+	deck._scroll.scroll_vertical = 174
+	await get_tree().process_frame
+	await _click_control(deck._tab_btns["shop"])
+	await _click_control(deck._tab_btns["variants"])
+	_check(deck._scroll.scroll_vertical == 174, "each Cyber-Deck tab remembers where you were")
 	await _unmount(deck)
 
 func _find_labels(node: Node, out: Array) -> Array:
@@ -291,6 +328,24 @@ func _test_modifier_clicks() -> void:
 		await _click_control(maps._mod_btns["mod_iron_economy"])
 		_check(Progression.get_active_modifier() == "mod_iron_economy",
 			"clicking a modifier chip activates it")
+	Progression.set_setting("reduce_motion",true)
+	var first: Button = maps._play_btns[0]
+	var plaza: Button = maps._play_btns[3]
+	first.grab_focus()
+	var wheel := InputEventMouseButton.new()
+	wheel.position = maps._scroll.get_global_rect().get_center()
+	wheel.button_index = MOUSE_BUTTON_WHEEL_DOWN
+	wheel.pressed = true
+	get_viewport().push_input(wheel)
+	await get_tree().process_frame
+	_check(maps._scroll.scroll_horizontal > 0 and not first.has_focus(),
+		"wheel navigation moves keyboard focus away from hidden Play buttons")
+	plaza.grab_focus()
+	await get_tree().process_frame
+	_check(maps._scroll.get_global_rect().encloses(plaza.get_global_rect()),"keyboard focus reveals the full Plaza action")
+	await _click_control(maps._previous)
+	_check(maps._scroll.scroll_horizontal < maps._step * (4-maps._columns), "Previous browses back without launching a map")
+	Progression.set_setting("reduce_motion",false)
 	await _unmount(maps)
 	Progression.set_active_modifier("")
 

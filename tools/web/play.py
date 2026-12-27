@@ -12,6 +12,7 @@ root = Path(__file__).resolve().parents[2]
 parser = argparse.ArgumentParser()
 parser.add_argument("--url", help="Use an existing web export instead of localhost")
 parser.add_argument("--headed", action="store_true")
+parser.add_argument("--menus", action="store_true", help="Check pre-game navigation and launch Arcana Plaza")
 parser.add_argument("--manual", action="store_true", help="Play yourself in Chromium")
 parser.add_argument("--showcase", action="store_true", help="Capture the six-defender Plaza at reference resolution")
 parser.add_argument("--hold", action="store_true", help="Keep the original seven-tower Spiral strategy")
@@ -96,13 +97,80 @@ def price(kind):
     return int(re.sub(r"\D", "", hud()[kind + "Cost"]["text"]))
 
 
+def browse_menus():
+    """Use only player inputs and the read-only HUD, with a fresh browser profile."""
+    wait("h.play", 90)
+    capture("home")
+    click("settings")
+    wait("h.fast_promotion_enabled")
+    capture("settings")
+    before = hud()["fast_promotion_enabled"]["text"]
+    click("fast_promotion_enabled")
+    wait(f"h.fast_promotion_enabled.text !== {json.dumps(before)}")
+    click("Controls")
+    wait("h.placement_mode")
+    capture("controls")
+    click("Audio & motion")
+    wait("h.audio_muted")
+    capture("audio")
+    click("back")
+    wait("h.play")
+    click("settings")
+    wait(f"h.fast_promotion_enabled && h.fast_promotion_enabled.text !== {json.dumps(before)}")
+    click("fast_promotion_enabled")
+    wait(f"h.fast_promotion_enabled.text === {json.dumps(before)}")
+    page.keyboard.press("Escape")
+    wait("h.play")
+    click("deck")
+    wait("h.variants")
+    capture("starters")
+    for key, phrase in [("perks", "every run"), ("mods", "Select Map"), ("variants", "both goals")]:
+        click(key)
+        wait(f"h.hint.text.includes({json.dumps(phrase)})")
+        capture(key)
+    page.mouse.move(450, 300)
+    page.mouse.wheel(0, 620)
+    page.wait_for_timeout(600)
+    capture("variants-scroll")
+    click("back")
+    wait("h.play")
+    click("play")
+    wait("h.nextMaps && h.map3.x > h.width")
+    capture("sectors")
+    page.mouse.move(350, 210)
+    page.mouse.wheel(0, 110)
+    wait("h.map0.x < 0")
+    click("prevMaps")
+    wait("h.map0.x > 0 && h.prevMaps.disabled")
+    for _ in range(3):
+        if hud()["nextMaps"]["disabled"]:
+            break
+        previous = hud()["mapRange"]["text"]
+        click("nextMaps")
+        wait(f"h.mapRange.text !== {json.dumps(previous)}")
+    wait("h.map3.x < h.width && h.nextMaps.disabled")
+    capture("plaza-card")
+    click("map3")
+    wait("h.start && h.credits", 60)
+    capture("plaza-open")
+    if balance() != 600:
+        raise RuntimeError("Expected a clean Arcana Plaza start")
+    print("Pre-game browser checks passed", flush=True)
+
+
 def play():
     wait("h.play", 90)
     capture("menu")
     click("play")
     wait("h.map2")
     capture("maps")
-    click("map" + str(["spiral", "gauntlet", "s-curve", "plaza"].index(args.map)))
+    target_map = "map" + str(["spiral", "gauntlet", "s-curve", "plaza"].index(args.map))
+    for _ in range(3):
+        panel = hud()
+        if 0 < panel[target_map]["x"] < panel["width"]:
+            break
+        click("nextMaps")
+    click(target_map)
     wait("h.start && h.sniper", 45)
     click(f"speed{args.speed}")
     # Reject clicks that could start combat instead of buying a defender.
@@ -231,6 +299,8 @@ with sync_playwright() as pw:
         page.goto(args.url.split("#")[0] + ("" if args.manual else "#playtest"))
         if args.manual:
             input("Play in the browser. Press Enter here to close.")
+        elif args.menus:
+            browse_menus()
         else:
             play()
     except Exception:
