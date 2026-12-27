@@ -77,6 +77,13 @@ func _process(delta: float) -> void:
 			show_control(out, "details", scene._info_btn)
 			if scene._details.is_open():
 				show_control(out, "closeDetails", scene._details.close_btn)
+				show_control(out, "expanded", scene._details._tier_text)
+				var row_index := 0
+				for key in scene._details._purchases:
+					var purchase: Button = scene._details._purchases[key]
+					show_control(out, "buy%d" % row_index, purchase)
+					show_control(out, "tiers%d" % row_index, purchase.get_parent().get_child(0))
+					row_index += 1
 			show_control(out, "upgrade", scene._base_upg_btn)
 			show_control(out, "closePanel", scene._close_panel_btn)
 			show_control(out, "confirm", scene._confirm_placement_btn)
