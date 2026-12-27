@@ -196,6 +196,13 @@ func _walker(c: Node2D, e: Enemy, p: Vector2, ms: int, motion: bool, tint: Color
 		tint *= Color(.57,1.,1.55)
 	_cell(c,key,step+4*row,p,size,.675,tint,row==0 and heading.x<0)
 	var center := p - Vector2(0, size * .26)
+	if e.type_name == "Restorer":
+		c.draw_line(center - Vector2(5,0), center + Vector2(5,0), EDGE, 3.)
+		c.draw_line(center - Vector2(0,5), center + Vector2(0,5), EDGE, 3.)
+	elif e.type_name == "WardWeaver":
+		c.draw_arc(center, 8., 0, TAU, 6, FOCUS, 2., true)
+	elif e.type_name == "ManaLeech" and e.cue_start <= ms and ms < e.pulse_due:
+		c.draw_arc(center, 125., 0, TAU, 30, Color(FOCUS, .55), 1.5, true)
 	if e.ward_hp > 0:
 		c.draw_arc(center, size * .4, 0, TAU, 6, EDGE, 2., true)
 	if ms >= e.disrupt_until:
@@ -223,5 +230,7 @@ func draw(c: Node2D, state: GameState, shift: Vector2, motion: bool, colors: Cal
 		var p: Vector2 = item.pos + shift
 		if item is Tower:
 			_sentry(c,item,p,ms,motion)
+			if ms < item.drained_until:
+				c.draw_line(p - Vector2(8, 0), p + Vector2(8, 0), FOCUS, 3.)
 		else:
 			_walker(c,item,p,ms,motion,colors.call(item,ms,ms))
