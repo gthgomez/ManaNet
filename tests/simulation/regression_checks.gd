@@ -31,6 +31,7 @@ func _init() -> void:
 	_test_emp_regeneration()
 	_test_campaign_schedule()
 	_test_support_units()
+	_test_summoned_enemies_use_run_hp_multiplier()
 	_test_standard_campaign()
 	_test_upgrade_projections()
 	_test_pause_rebase()
@@ -484,6 +485,47 @@ func _test_support_units() -> void:
 	state.update_simulation(100016)
 	_check(state.enemies.is_empty() and state.gold == credits, "Summons cannot farm Credits")
 	state.dispose()
+
+func _test_summoned_enemies_use_run_hp_multiplier() -> void:
+	# Scheduled spawns and Splitter fragments apply wave scaling and the run
+	# HP multiplier (e.g. Hardened 1.40) exactly once. Brood pods and the
+	# Archon's reinforcements must match that formula, with current HP equal
+	# to max HP, at both the Hardened multiplier and the default 1.0 control.
+	const Director = preload("res://simulation/core/WaveDirector.gd")
+	for hp_mult in [1.40, 1.0]:
+		var state := GameStateScript.new(_MAPS.MAPS[0]["path"],
+			{"hp_mult_enemies": hp_mult, "rng_seed": 4242}, 0)
+		state.wave = 10
+		var wave_mult: float = state._current_enemy_hp_multiplier()
+		var swarm_base: int = EnemyScript.SwarmMinion.new(state.path).health
+		var expected_swarm: int = maxi(1, roundi(float(swarm_base) * wave_mult * hp_mult))
+		var unscaled_swarm: int = maxi(1, roundi(float(swarm_base) * wave_mult))
+		if hp_mult > 1.0:
+			_check(expected_swarm != unscaled_swarm,
+				"Hardened fixture discriminates run scaling from wave-only scaling")
+		var brood := Director.create("BroodEngine", state.path)
+		brood.pulse_due = 1000
+		brood.disrupt_until = 0
+		var pods: Array = []
+		state._chapter_ability(brood, 1000, pods)
+		_check(pods.size() == 2, "BroodEngine summons two pods (got %d)" % pods.size())
+		for pod in pods:
+			_check(pod.summoned and pod.health == expected_swarm and pod.max_health == expected_swarm,
+				"Brood pod starts at wave x run HP once (hp_mult %.2f, got %d/%d, want %d)"
+					% [hp_mult, pod.health, pod.max_health, expected_swarm])
+		var archon := Director.create("BossArchon", state.path)
+		archon.pulse_due = 1000
+		archon.disrupt_until = 0
+		var escorts: Array = []
+		state._chapter_ability(archon, 1000, escorts)
+		_check(escorts.size() == 2, "BossArchon summons two reinforcements (got %d)" % escorts.size())
+		for escort in escorts:
+			var base_hp: int = Director.create(escort.type_name, state.path).health
+			var expected: int = maxi(1, roundi(float(base_hp) * wave_mult * hp_mult))
+			_check(escort.summoned and escort.health == expected and escort.max_health == expected,
+				"Archon reinforcement %s starts at wave x run HP once (hp_mult %.2f, got %d/%d, want %d)"
+					% [escort.type_name, hp_mult, escort.health, escort.max_health, expected])
+		state.dispose()
 
 func _test_emp_regeneration() -> void:
 	for speed in [1, 2, 3]:
