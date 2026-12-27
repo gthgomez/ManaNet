@@ -108,6 +108,7 @@ func _process(delta: float) -> void:
 		"EndScreen":
 			show_control(out, "retry", scene._retry_btn)
 			show_control(out, "next", scene._next_btn)
+			show_control(out, "endless", scene._endless_btn)
 			show_control(out, "result", scene._title_lbl)
 			show_control(out, "summary", scene._sub_lbl)
 			show_control(out, "menu", scene._menu_btn)
