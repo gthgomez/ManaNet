@@ -3,6 +3,7 @@ import argparse
 import json
 import re
 import threading
+import time
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -19,11 +20,13 @@ parser.add_argument("--showcase", action="store_true", help="Capture the six-def
 parser.add_argument("--hold", action="store_true", help="Keep the original seven-tower Spiral strategy")
 parser.add_argument("--speed", type=int, default=3, choices=[1, 2, 3])
 parser.add_argument("--map", choices=["spiral", "gauntlet", "s-curve", "plaza"], default="spiral")
+parser.add_argument("--evidence-dir", type=Path, help="Unique directory for screenshots and reports")
+parser.add_argument("--undefended", action="store_true", help="Verify defeat and return with no purchases")
 parser.add_argument("--pause-probe", action="store_true")
 args = parser.parse_args()
 if args.showcase:
     args.map = "plaza"
-evidence = root / "build" / "evidence"
+evidence = args.evidence_dir or root / "build" / "evidence"
 evidence.mkdir(parents=True, exist_ok=True)
 
 # Normal map coordinates, in purchase order.
@@ -80,7 +83,7 @@ def board(pos):
 
 def capture(name):
     print(name, json.dumps({k: c["text"] for k, c in hud().items()
-                           if k in ("wave", "integrity", "credits", "result", "summary")}),
+                           if k in ("wave", "integrity", "credits", "result", "summary", "preview")}),
           flush=True)
     page.screenshot(path=evidence / f"{name}.png", timeout=60000)
 
@@ -111,7 +114,10 @@ def swipe_to_plaza():
 
     wait("h.play", 90)
     tap("settings")
-    wait("h.Controls")
+    wait("h.Controls && h.pause_on_tower_info")
+    auto_pause = hud()["pause_on_tower_info"]["text"]
+    tap("pause_on_tower_info")
+    wait(f"h.pause_on_tower_info.text !== {json.dumps(auto_pause)}")
     tap("Controls")
     wait("h.placement_mode")
     tap("back")
@@ -159,6 +165,62 @@ def swipe_to_plaza():
     tap("resume")
     wait("h.start && !h.resume")
     capture("touch-resumed")
+
+    def tap_tower():
+        h = hud()
+        x, y, scale = h["board"]
+        px, py = spots["plaza"][0]
+        box = page.locator("#canvas").bounding_box()
+        page.touchscreen.tap(box["x"] + (x + px * scale) * box["width"] / h["width"],
+                             box["y"] + (y + py * scale) * box["height"] / h["height"])
+        page.wait_for_timeout(650)
+
+    tap("archer")
+    tap_tower()
+    if "confirm" in hud():
+        tap("confirm")
+    wait("Number(h.credits.text.replace(/[^0-9]/g,'')) < 600")
+    tap("archer")
+    tap_tower()
+    wait("h.details")
+    for width, height in [(568, 320), (900, 600), (1280, 720)]:
+        page.set_viewport_size({"width": width, "height": height})
+        page.wait_for_timeout(900)
+        tap("details")
+        wait("h.buy0 && h.tiers0 && h.closeDetails")
+        for idx in range(3):
+            h = hud()
+            buy = h[f"buy{idx}"]
+            if not (0 < buy["x"] < h["width"] and 0 < buy["y"] < h["height"]):
+                raise RuntimeError(f"Purchase outside {width}x{height}")
+            tap(f"tiers{idx}")
+            wait("h.expanded && h.expanded.text.includes('5 ·')")
+            capture(f"tiers-{width}-{idx}")
+        if width == 568:
+            before = balance()
+            price = int(re.search(r"\d+", hud()["buy0"]["text"])[0])
+            tap("buy0")
+            wait("!h.closeDetails && h.details")
+            if balance() != before - price:
+                raise RuntimeError("Incorrect path purchase charge")
+            tap("details")
+            wait("h.tiers0 && h.tiers0.text.includes('8% → 11%')")
+            capture("grid-toxin-568")
+        tap("closeDetails")
+        wait("!h.closeDetails && h.details")
+    tap("closePanel")
+    wait("h.start && !h.details")
+    tap("start")
+    wait("!h.start")
+    tap_tower()
+    wait("h.details")
+    tap("details")
+    wait("h.closeDetails")
+    start = hud()["sim_ms"]
+    page.wait_for_timeout(650)
+    if hud()["sim_ms"] <= start:
+        raise RuntimeError("Details froze combat with auto-pause off")
+    capture("touch-live-inspection")
 
 
 def launch_with_evidence(url):
@@ -346,6 +408,9 @@ def play():
     for px, py in spots[args.map][:7 if args.hold else None]:
         if abs(x + px * scale - h["start"]["x"]) < 105 and abs(y + py * scale - h["start"]["y"]) < 28:
             raise RuntimeError(f"Start Wave covers placement {(px, py)}")
+    started = time.monotonic()
+    first_leak = None
+    history = []
     built = []
     maxed = set()
     for wave in range(1, 16):
@@ -365,6 +430,8 @@ def play():
             click("closePanel")
         if args.showcase:
             target = 6
+        if args.undefended:
+            target = 0
         armed = None
         while len(built) < target:
             kind = purchase(len(built))
@@ -425,6 +492,7 @@ def play():
                     click("closePanel")
         print(f"Wave {wave}: {len(built)} built, {len(maxed)} at max base level", flush=True)
         capture(f"{wave:02}-ready")
+        wave_integrity = hud()["integrity"]["text"]
         click("start")
         wait("!h.start || h.result")
         if args.map == "plaza":
@@ -437,10 +505,30 @@ def play():
             if "closePanel" in hud():
                 capture("plaza-selection")
                 click("closePanel")
-        wait("h.patch0 || h.result", 240)
+        deadline = time.monotonic() + 240
+        while True:
+            current = hud()
+            integrity = current.get("integrity", {}).get("text")
+            if first_leak is None and ((integrity and integrity != wave_integrity) or
+                                       "GAME OVER" in current.get("result", {}).get("text", "").upper()):
+                first_leak = wave
+            if current.get("patch0") or current.get("result"):
+                break
+            if time.monotonic() > deadline:
+                raise TimeoutError(f"Wave {wave} did not resolve")
+            page.wait_for_timeout(300)
+        history.append(dict(wave=wave, elapsed=round(time.monotonic()-started, 2),
+                            first_leak=first_leak, map=args.map, hold=args.hold,
+                            undefended=args.undefended, placements=built.copy(),
+                            max_base=len(maxed), hud=current))
+        (evidence / "journey.json").write_text(json.dumps(history, indent=2))
+        print("First leak", first_leak, "elapsed", history[-1]["elapsed"], flush=True)
         if "result" in hud():
             capture("result")
-            if wave != 15 or "VICTORY" not in hud()["result"]["text"].upper():
+            if args.undefended:
+                if "GAME OVER" not in hud()["result"]["text"].upper():
+                    raise RuntimeError("Expected defeat without towers")
+            elif wave != 15 or "VICTORY" not in hud()["result"]["text"].upper():
                 raise RuntimeError(f"Defeat on wave {wave}")
             click("menu")
             wait("h.play")
