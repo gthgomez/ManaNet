@@ -462,9 +462,22 @@ def play():
             wait("h.saveExit")
             click("saveExit")
             wait("h.play")
+            click("archive")
+            wait("h.intel")
+            known = hud()["intel"]["text"]
+            if not 0 < int(known.split("/")[0].split()[-1]) <= 30:
+                raise RuntimeError("Missing encounters")
+            capture("archive")
             page.wait_for_timeout(2500)
             page.reload()
             wait("h.play", 90)
+            click("archive")
+            wait("h.intel")
+            if hud()["intel"]["text"] != known:
+                raise RuntimeError("Archive changed across reload")
+            print("Persistent", known, flush=True)
+            click("back")
+            wait("h.play")
             click("play")
             wait("h.checkpoint")
             click("checkpoint")
