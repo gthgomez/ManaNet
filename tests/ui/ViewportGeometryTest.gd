@@ -421,7 +421,7 @@ func _check_menu_and_end(label: String, w: int, h: int) -> void:
 		if child is PanelContainer:
 			cards += 1
 			var r: Rect2 = child.get_global_rect()
-	_check(cards == 3, "%s: map select shows 3 maps (got %d)" % [label, cards])
+	_check(cards == 4, "%s: map select shows 4 maps (got %d)" % [label, cards])
 	# Every Play button must be reachable at every supported landscape size.
 	# Scrolling horizontally is acceptable; clipping the primary action is not.
 	var plays_reachable: bool = true

@@ -102,7 +102,13 @@ def play():
     click("play")
     wait("h.map2")
     capture("maps")
-    click("map" + str(["spiral", "gauntlet", "s-curve", "plaza"].index(args.map)))
+    target_map = "map" + str(["spiral", "gauntlet", "s-curve", "plaza"].index(args.map))
+    for _ in range(3):
+        panel = hud()
+        if 0 < panel[target_map]["x"] < panel["width"]:
+            break
+        click("nextMaps")
+    click(target_map)
     wait("h.start && h.sniper", 45)
     click(f"speed{args.speed}")
     # Reject clicks that could start combat instead of buying a defender.
