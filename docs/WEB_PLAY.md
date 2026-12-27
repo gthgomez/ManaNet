@@ -16,7 +16,17 @@ python tools/web/play.py --url https://mananet-play.vercel.app/
 
 Add `--headed` to watch the run from a graphical desktop or `--manual` to take control yourself. On a server without a display, use the default headless Chromium. The game still renders every frame using WebGL. For a normal desktop playthrough without automation, open the launch link directly.
 
-The automated route selects Spiral, clicks the 3× speed button, builds seven Rail Ballistas, buys base upgrades and takes the first offered Patch. It reinforces with three more Ballistas before wave 11 and another three before wave 13. It uses the live shop, including continuous placement. The random wave and Patch rolls are untouched. It requires a wave 15 victory and a successful return to the menu. A defeat preserves the end screen and fails the victory check. Use `--hold` to test the original seven-tower Spiral strategy without late reinforcements. Other routes are available via `--map gauntlet` or `--map s-curve`. Use `--speed 1` for regular speed. These are strategies to try, with no guaranteed wins.
+The automated route selects Spiral, clicks the 3× speed button, builds seven Rail Ballistas, buys base upgrades and takes the first offered Patch. It reinforces with three more Ballistas before wave 11 and another three before wave 13. It uses the live shop, including continuous placement. Beginner groups come from the seeded schedule. The player reads the HUD goal and leaves Patch rolls untouched. It requires a victory at the visible goal and a successful return to the menu. A defeat preserves the end screen and fails the victory check. Use `--hold` to test the original seven-tower Spiral strategy without late reinforcements. Other routes are available via `--map gauntlet` or `--map s-curve`. Use `--speed 1` for regular speed. These are strategies to try, with no guaranteed wins.
+
+Use `--adaptive` to respond to the incoming hint. The player buys Kernel Pierce for armor, Laser Focus for stealth when a Repeater is available, and EMP for shields or healing when a Spire is in range of the route. This strategy also reinforces, so its results cannot isolate the contribution of a single upgrade. Use `--hold --comparison` to keep the seven-tower cap and record a genuine loss without suppressing input failures. `--undefended` expects defeat. `--pause-probe` samples browser animation intervals and engine counters on wave 3 before and during 30 seconds of pause, changes a setting twice and resizes before resuming.
+
+```sh
+python3 tools/web/play.py --map spiral --mode beginner --adaptive --evidence-dir build/evidence/spiral-adaptive
+python3 tools/web/play.py --map spiral --hold --comparison --evidence-dir build/evidence/spiral-hold
+python3 tools/web/play.py --map plaza --stop-after 5 --evidence-dir build/evidence/plaza-five
+```
+
+Each journey.json records visible purchases, wave outcomes and the first observed Integrity drop. An early stop is a partial playthrough. The runner rejects missing mode or continuation controls. Only use those routes when the game presents them.
 
 Screenshots go to `build/evidence/` and wave summaries go to stdout. Archive the directory before repeating a run if you want to keep previous screenshots. A compact window or slow software graphics can affect timing. Check the last screenshot and the console if a click times out.
 
