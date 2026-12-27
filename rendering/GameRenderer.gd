@@ -252,7 +252,47 @@ func _build_path_viewport() -> void:
 # Per-frame update — called by GameScreen
 # ---------------------------------------------------------------------------
 
+var battlefield_frames := 0
+var battlefield_draws := 0
+var _still: SubViewport
+var _snapshot: Sprite2D
+var _world_parent: Node
+var _world_index: int
+
+# Only the battlefield changes viewport. Menus and the already baked district
+# stay on the main canvas. No GPU readback or extra active-play render pass.
+func freeze_world(size_px: Vector2i) -> void:
+	if _still == null:
+		_world_parent = get_parent()
+		_world_index = get_index()
+		_still = SubViewport.new()
+		_still.disable_3d = true
+		_still.transparent_bg = true
+		_still.gui_disable_input = true
+		_world_parent.add_child(_still)
+		_snapshot = Sprite2D.new()
+		_snapshot.centered = false
+		_snapshot.texture = _still.get_texture()
+		_world_parent.add_child(_snapshot)
+		_world_parent.move_child(_snapshot, _world_index)
+		reparent(_still, false)
+	_still.size = size_px.max(Vector2i(2, 2))
+	_still.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+func thaw_world() -> void:
+	if _still == null:
+		return
+	reparent(_world_parent, false)
+	_world_parent.move_child(self, _world_index)
+	_snapshot.hide()
+	_snapshot.queue_free()
+	_still.queue_free()
+	_snapshot = null
+	_still = null
+	_world_parent = null
+
 func render_frame(now_ms: int) -> void:
+	battlefield_frames += 1
 	_consume_simulation_events()
 	queue_redraw()
 	_update_multimeshes(now_ms)
@@ -434,6 +474,7 @@ func _draw_projectile_trails(shake: Vector2) -> void:
 # ---------------------------------------------------------------------------
 
 func _draw() -> void:
+	battlefield_draws += 1
 	if game_state == null:
 		return
 	var now_ms: int = Time.get_ticks_msec()
