@@ -1,6 +1,6 @@
 # ManaNet campaign implementation ledger
 
-Continue on [PR 26](https://github.com/gthgomez/ManaNet/pull/26) from main c643002. [Assignment](https://github.com/gthgomez/ManaNet/blob/docs/mananet-p0-p4/docs/plans/MANANET_AGENT_PROMPT.md) · [Acceptance matrix](https://github.com/gthgomez/ManaNet/blob/1fafbe4c4061200a9bbf33881955eff02f5f162c/docs/plans/MANANET_P0_P4.md)
+Continue on [PR 28](https://github.com/gthgomez/ManaNet/pull/28) from main c643002. [Assignment](https://github.com/gthgomez/ManaNet/blob/docs/mananet-p0-p4/docs/plans/MANANET_AGENT_PROMPT.md) · [Acceptance matrix](https://github.com/gthgomez/ManaNet/blob/1fafbe4c4061200a9bbf33881955eff02f5f162c/docs/plans/MANANET_P0_P4.md)
 
 A check marks code pushed. Exit evidence is tracked separately. Nothing released.
 
@@ -17,7 +17,7 @@ A check marks code pushed. Exit evidence is tracked separately. Nothing released
 - [x] Wave 3 active and paused browser rAF p50/p95 in ms. Baseline 50.0/66.7 and 50.1/83.2. Review 49.9/50.1 and 50.0/83.3. Baseline lacked engine counters. [Review log](https://github.com/gthgomez/ManaNet/actions/runs/52050568087/job/160940417532) shows 39 active updates, zero repeated paused updates or battlefield draws over 563 frames, 75 paused draw calls per sampled frame, sim time fixed at 58875 ms. No browser speedup demonstrated.
 - [x] [Browser run](https://github.com/gthgomez/ManaNet/actions/runs/52051742251) and [screenshots and HUD history](https://github.com/gthgomez/ManaNet/actions/runs/52051742251/artifacts/17953246205). b82f47e, bb70bf1 and 2aa2418. Grid-Toxin purchase at 568×320 cost 80 Credits. Expanded all three paths at three sizes. Live combat advanced with auto-pause off. Undefended Spiral leaked on wave 1 and lost on 2 after 26 s. Reinforced Spiral went to 10, 13 and 17 max-base Ballistas on waves 11, 13 and 14. Entered 15 with 5,142 Credits and 16/10 Integrity, won at 406 s including pause with no observed leaks, then returned to menu. Random offers differed. The one-type win warrants counterplay testing. The probe samples mid-combat without asserting a projectile was present.
 - [x] [Full verifier, strategy, economy and captures](https://github.com/gthgomez/ManaNet/actions/runs/52051742276/artifacts/17953006185). Both Spiral seeds cleared with mage and economy strategies. Archer lost on 7 and 8. No physical-device check or manual inspection of zipped captures in this environment.
-- [ ] Next, check P1 schedules against all existing regression gates and repeat four-map browser runs.
+- [x] P1 schedule regression gates and four-map browser runs are recorded below.
 
 ## P1 — Beginner verification
 
@@ -64,15 +64,23 @@ A check marks code pushed. Exit evidence is tracked separately. Nothing released
 | Plaza | 317, 8/6, none, 1200 | 1957, 6/4, 50, 1637 |
 
 Beginner through Expert on Spiral finished in 1447 s with 10503 Credits at launch and 12/10, no observed leaks. The wave 46 reload retained 25/30 discoveries. Reviewed the actual Archive, 39 preview and 60 combat frames. The final swarm is visually busy. Ballista-heavy coverage remains strong on Spiral.
-- [ ] Recheck 0098b5c JSON count normalization against the strict zero-kill reload assertion and 81fd0e7 Expert retry in Chromium.
+- [x] c581337 passed [strict zero-kill recovery](https://github.com/gthgomez/ManaNet/actions/runs/52071989816) after 0098b5c fixed JSON counts. The [repeat matrix](https://github.com/gthgomez/ManaNet/actions/runs/52071989779) also passed Expert defeat and retry at wave 1 with 300 Credits, the chapter reload and all eight direct goals.
 
-## Remaining phases
+## P4 — Endless
+
+- [x] Generator eaf2731, combat a0bd52c and a51d57a, save format 40ea58b, reward ledger 9ddb454, victory e883e71, resume 064d503 and HUD 314e7b0. The generator samples only the current block, uses a separate seed, caps density and scales durability 8% per block for up to 60 increases.
+- [x] [Linux verification](https://github.com/gthgomez/ManaNet/actions/runs/52073193109/job/161012508935) at cd373dd. c65003c swept 1280 definitions over eight seeds including extreme indices. Longest spawn window 22,330 ms. The separate 61–85 soak with eight Ballistas and extra lives used 16,269 updates, 780,448 simulated ms, 7.82 wall seconds, 480 µs mean, 1602 µs worst, +49,248 static bytes, 48 peak live and 20 max summons. 830 leaks. This is a stress fixture. 922540d checked early entry, two saves at the same boundary, reload and retirement.
+- [x] [Uninterrupted Beginner](https://github.com/gthgomez/ManaNet/actions/runs/52073193132/artifacts/17962517754) and [Expert reload at 62](https://github.com/gthgomez/ManaNet/actions/runs/52073193132/artifacts/17962616941) on Spiral. Both reached the wave 66 build phase and retired. Launch 65 had 9920 Credits and 12/10, 11294 and 6/4 respectively. Elapsed 1438 and 1681 seconds, no observed leaks. Expert retained 30/30 Archive entries. Beginner exit showed 351 Shards after securing 291 at wave 15. Browser evidence and reproduction commands in docs/WEB_PLAY.md.
+- [x] Visual review prompted retirement accounting e9607b1, escort labeling c216731 and record display acaab96. 3fc43af loads newly promoted sheets only from the shipped asset folder. Replay seeds b547487 and e6d4dfa. Reward verification 27efabf. The review PR carries final matrix links and results for 6ed12ca and later revisions.
+
+
+## Handoff
 
 - [x] P1 — deterministic schedules and shared rules, authored 1–15, three support enemies, browser routes and hold versus adaptive comparisons on all maps.
 - [x] P2 — Standard 16–30, convoy and burst tuning, transactional checkpoint ledger, migration and save-failure recovery, Blender candidates. Human review outstanding.
 - [x] P3 — Hard and Expert through 60, 18 regular types, 12 bosses, six modifiers, Archive and finale. Check every direct goal and continuation.
-- [ ] P4 — bounded Endless, 1,000+ generated schedules, combat soaks, provenance and retirement, browser continuation through 65 and reload.
-- [ ] Review approved assets, verify deployed revision and device coverage. Do not promote candidate art automatically.
+- [x] P4 — bounded Endless, 1,000+ generated schedules, combat soaks, provenance and retirement, browser continuation through 65 and reload.
+- [ ] Review approved assets, verify deployed revision and device coverage. Do not promote candidate art automatically. Review the candidate models, especially recognition at phone scale. Confirm physical touch performance and the deployed SHA after release. Current production alias verified at c643002. The assessment of timing remains specific to software WebGL.
 
 ## Reproduce from the repository root
 
