@@ -106,9 +106,10 @@ func _check_map_rotation() -> void:
 		if mod[0] not in profile.unlocked:
 			profile.unlocked.append(mod[0])
 	var maps: Node = await _mount("res://scenes/MapSelectScreen.tscn")
-	await get_tree().create_timer(.07).timeout
 	var plaza: Button = maps._play_btns.back()
 	plaza.grab_focus()
+	await get_tree().create_timer(.09).timeout
+	_check(plaza.has_focus(), "initial focus never overrides the first keyboard selection")
 	for dimensions in [Vector2i(568,320),Vector2i(640,360),Vector2i(900,600),Vector2i(1280,720),Vector2i(320,568),Vector2i(390,844),Vector2i(568,320)]:
 		await _set_viewport(dimensions.x, dimensions.y)
 		await get_tree().process_frame

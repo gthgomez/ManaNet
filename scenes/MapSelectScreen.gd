@@ -65,7 +65,9 @@ func _ready() -> void:
 			btn.focus_neighbor_bottom = _mod_btns.values().front().get_path()
 	resized.connect(_apply_layout)
 	_apply_layout()
-	FocusManager.register_initial_focus(_play_btns.front())
+	# A delayed grab can undo a player's first scroll on a slow launch.
+	# These buttons already belong to the tree and the first card is at x=0.
+	_play_btns.front().grab_focus()
 
 func _apply_layout() -> void:
 	if not _next:
