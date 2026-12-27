@@ -31,10 +31,10 @@ const FORMATIONS := [
 	"Dashling SwarmMinion Enemy SwarmMinion Enemy FastScout",
 	"Enemy SwarmMinion ArmoredTank Enemy FlyingDrone Enemy",
 	"HeavyBrute Enemy Enemy Dashling SwarmMinion Enemy FastScout",
-	"Enemy FastScout Enemy FlyingDrone SwarmMinion Enemy Dashling",
+	"Enemy FastScout Enemy ArmoredTank FlyingDrone SwarmMinion Enemy Dashling Enemy",
 	"ArmoredTank Enemy HeavyBrute SwarmMinion Enemy Dashling Enemy",
-	"Dashling Enemy SwarmMinion Enemy FastScout FlyingDrone Enemy",
-	"Enemy ArmoredTank SwarmMinion Enemy FastScout HeavyBrute Enemy FlyingDrone"
+	"Dashling Enemy SwarmMinion Enemy FastScout Enemy ArmoredTank Enemy FlyingDrone Enemy SwarmMinion Enemy",
+	"Enemy ArmoredTank SwarmMinion Enemy FastScout Enemy HeavyBrute Enemy SwarmMinion FlyingDrone Enemy Enemy"
 ]
 const FEATURE := ["Enemy", "SwarmMinion", "Dashling", "ArmoredTank", "BossShieldBrute",
 	"FastScout", "FastScout", "FlyingDrone", "FastScout", "BossSwarmCarrier", "HeavyBrute",
