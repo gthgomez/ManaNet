@@ -66,7 +66,6 @@ var _gold_label: Label  = null
 var _lives_label: Label = null
 var _integrity_bar: ProgressBar = null
 var _integrity_max: int = 10
-const _TOWER_RANGE_UI_SCALE: float = 37.0
 var _wave_label: Label  = null
 var _tower_panel: PanelContainer = null
 var _tower_panel_box: VBoxContainer = null
@@ -197,10 +196,9 @@ func _ready() -> void:
 	renderer.game_state = game_state
 	renderer.view_state = view_state
 	
-	# Fade in transition
-	self.modulate.a = 0.0
-	var fade_tween := create_tween()
-	fade_tween.tween_property(self, "modulate:a", 1.0, 0.5).set_trans(Tween.TRANS_QUAD)
+	if not Progression.get_settings().get("reduce_motion", false):
+		modulate.a = .35
+		create_tween().tween_property(self, "modulate:a", 1., .12)
 	renderer.rebuild_path_for_map(map_data["path"])
 
 	# Wire input
@@ -434,13 +432,15 @@ func _build_hud() -> void:
 	panel_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	panel_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	panel_scroll.mouse_filter = Control.MOUSE_FILTER_PASS
+	UI.list(panel_scroll)
 	panel_margin.add_child(panel_scroll)
 	panel_scroll.add_child(panel_vbox)
 
 	_tower_name_label = Label.new()
 	_tower_name_label.text = "Tower"
 	_tower_name_label.add_theme_color_override("font_color", _PANEL_TEXT)
-	_tower_name_label.add_theme_font_size_override("font_size", 13)
+	UI.font(_tower_name_label, true)
+	_tower_name_label.add_theme_font_size_override("font_size", 14)
 	_tower_name_label.clip_text = true
 	_tower_name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_tower_name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -456,8 +456,7 @@ func _build_hud() -> void:
 	_info_btn.text = "i"
 	_info_btn.add_theme_constant_override("icon_max_width", 20)
 	_info_btn.custom_minimum_size = Vector2(_LAYOUT.MIN_TOUCH_HEIGHT, _LAYOUT.MIN_TOUCH_HEIGHT)
-	_THEME.apply_button(_info_btn, "tab")
-	_DECK.new().frame(_info_btn)
+	UI.style(_info_btn, "nav", 18)
 	_info_btn.tooltip_text = "Show all upgrade paths"
 	_info_btn.pressed.connect(_on_info_pressed)
 	name_hbox.add_child(_info_btn)
@@ -465,12 +464,11 @@ func _build_hud() -> void:
 	# The short-screen tower sheet covers the wave/shop strip, so it needs an
 	# explicit close affordance.
 	_close_panel_btn = Button.new()
-	_close_panel_btn.text = "X"
+	_close_panel_btn.text = "×"
 	_close_panel_btn.custom_minimum_size = Vector2(_LAYOUT.MIN_TOUCH_HEIGHT, _LAYOUT.MIN_TOUCH_HEIGHT)
-	_THEME.apply_button(_close_panel_btn, "secondary")
+	UI.style(_close_panel_btn, "quiet", 20)
 	_close_panel_btn.tooltip_text = "Close tower panel"
 	_close_panel_btn.pressed.connect(_on_close_panel_pressed)
-	_DECK.new().frame(_close_panel_btn)
 	name_hbox.add_child(_close_panel_btn)
 
 	panel_vbox.add_child(name_hbox)
@@ -489,7 +487,7 @@ func _build_hud() -> void:
 	_base_upg_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_apply_button_readability(_base_upg_btn)
 	_base_upg_btn.pressed.connect(_on_base_upgrade_pressed)
-	_DECK.new().frame(_base_upg_btn,true)
+	UI.style(_base_upg_btn, "gold", 14)
 	panel_vbox.add_child(_base_upg_btn)
 
 	var path_row := HBoxContainer.new()
@@ -501,7 +499,7 @@ func _build_hud() -> void:
 		pbtn.custom_minimum_size = Vector2(0.0, _LAYOUT.min_touch_height(false))
 		pbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_apply_button_readability(pbtn)
-		_DECK.new().frame(pbtn)
+		UI.style(pbtn, "nav", 12)
 		pbtn.pressed.connect(_on_path_upgrade_pressed.bind(path_name))
 		path_row.add_child(pbtn)
 		_path_upg_btns.append(pbtn)
@@ -515,7 +513,7 @@ func _build_hud() -> void:
 	_sell_btn.custom_minimum_size = Vector2(0.0, _LAYOUT.min_touch_height(false))
 	_sell_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_apply_button_readability(_sell_btn)
-	_DECK.new().frame(_sell_btn)
+	UI.style(_sell_btn, "quiet", 13)
 	_sell_btn.pressed.connect(_on_sell_pressed)
 	act_row.add_child(_sell_btn)
 
@@ -524,7 +522,7 @@ func _build_hud() -> void:
 	_target_btn.custom_minimum_size = Vector2(0.0, _LAYOUT.min_touch_height(false))
 	_target_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_apply_button_readability(_target_btn)
-	_DECK.new().frame(_target_btn)
+	UI.style(_target_btn, "selected", 13)
 	_target_btn.pressed.connect(_on_target_pressed)
 	act_row.add_child(_target_btn)
 
@@ -1090,6 +1088,8 @@ func _apply_responsive_layout() -> void:
 	_panel_tower = null
 	_layout_tower_panel(null)
 
+	if _details != null:
+		_details.reflow()
 	_layout_modal(_promotion_modal, Vector2(434, 190))
 	_layout_modal(_pause_modal, Vector2(456, 298))
 	# Placement confirm modal is intentionally not shown (floating bar only).
@@ -1218,10 +1218,10 @@ func _layout_tower_panel(selected: Tower) -> void:
 			_tower_panel_box.add_theme_constant_override("separation", 4)
 		return
 
-	var panel_h: float = 249.0
+	var panel_h: float = 260.0
 	var hard_room: float = shop_y - panel_top - 8.0
 	panel_h = minf(panel_h, maxf(120.0, hard_room))
-	var panel_w: float = minf(296.0, maxf(300.0, viewport.x - margin_l - margin_r))
+	var panel_w := minf(338., viewport.x - margin_l - margin_r)
 	var size: Vector2 = Vector2(panel_w, panel_h)
 	var low_y: float = maxf(panel_top, shop_y - size.y - 10.0)
 	var x: float = margin_l
@@ -1501,15 +1501,12 @@ func _update_hud(now_ms: int) -> void:
 			(_tower_portrait.texture as AtlasTexture).region = _DECK.HEADS[sel.ttype]
 		_tower_name_label.text = "%s\nLv. %d" % [sel.tower_name, sel.level]
 		_tower_name_label.tooltip_text = sel.tower_name
-		var dmg: int = sel.get_effective_damage(game_state.sim_now())
-		var rate: float = 1000.0 / float(maxi(1, sel.effective_cooldown()))
-		var rng: float = sel.effective_range() / _TOWER_RANGE_UI_SCALE
-		_tower_stats_label.text = "DMG %d   RATE %.1f/s   RANGE %.1f" % [dmg, rate, rng]
+		_tower_stats_label.text = _BRAND.tower_stats(sel.get_effective_damage(game_state.sim_now()),
+			sel.effective_cooldown(), sel.effective_range())
 
 		# Base Upgrade Delta
 		if sel.level < 5:
 			var base_cost: int = sel.base_upgrade_cost()
-			var cur_dmg := sel.get_effective_damage(game_state.sim_now())
 			var next_dmg := int(float(sel.base_damage) * pow(1.15, float(sel.level)))
 			var d_dmg := next_dmg - int(float(sel.base_damage) * pow(1.15, float(sel.level-1)))
 			_base_upg_btn.text = "UPGRADE (%s)   DMG +%d" % [_BRAND.credits_amount_suffix(base_cost), d_dmg]
@@ -1528,7 +1525,7 @@ func _update_hud(now_ms: int) -> void:
 			if can:
 				var next_mult: float = p_data["tiers"][lvl]
 				var cur_mult: float = p_data["tiers"][lvl-1] if lvl > 0 else 1.0
-				var d_pct := int((next_mult - cur_mult) * 100.0)
+				var d_pct := roundi((next_mult - cur_mult) * 100.0)
 				# Branch position instead of a 7-character name truncation: the
 				# branch is the choice, and "Vulnerability Exploit" became "Vulner".
 				_path_upg_btns[i].text = "%s +%d%%\n%s" % [
@@ -2187,9 +2184,7 @@ func _restart_current_run() -> void:
 	view_state.show_toast("Game restarted.", Time.get_ticks_msec(), 900)
 
 func _fade_to_scene(path: String) -> void:
-	var tween := create_tween()
-	tween.tween_property(self, "modulate:a", 0.0, 0.20)
-	tween.tween_callback(func(): get_tree().change_scene_to_file(path))
+	UI.go(self, path)
 
 # ---------------------------------------------------------------------------
 # Run end — record to Progression and go to EndScreen

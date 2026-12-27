@@ -200,7 +200,7 @@ static func list(scroll: ScrollContainer) -> void:
 	for key in ["grabber", "grabber_highlight", "grabber_pressed"]:
 		rail.add_theme_stylebox_override(key, plate(EDGE if key == "grabber" else CYAN, EDGE, 0, 4, 3))
 
-static func go(screen: Control, path: String) -> void:
+static func go(screen: CanvasItem, path: String) -> void:
 	if screen.has_meta("leaving"):
 		return
 	screen.set_meta("leaving", true)

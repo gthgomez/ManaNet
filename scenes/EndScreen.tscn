@@ -24,7 +24,7 @@ offset_bottom = 290.0
 clip_contents = true
 
 [node name="VBox" type="VBoxContainer" parent="Panel"]
-add_theme_constant_override/separation = 8
+theme_override_constants/separation = 8
 
 [node name="TitleLabel" type="Label" parent="Panel/VBox"]
 text = "GAME OVER"
@@ -39,7 +39,7 @@ theme_override_colors/font_color = Color(0.75, 0.78, 0.85, 1)
 [node name="Sep" type="HSeparator" parent="Panel/VBox"]
 
 [node name="StatsScroll" type="ScrollContainer" parent="Panel/VBox"]
-custom_minimum_size = Vector2(0, 64)
+custom_minimum_size = Vector2(0, 32)
 size_flags_vertical = 3
 horizontal_scroll_mode = 0
 vertical_scroll_mode = 2
@@ -48,25 +48,26 @@ follow_focus = true
 
 [node name="StatsBox" type="VBoxContainer" parent="Panel/VBox/StatsScroll"]
 size_flags_horizontal = 3
-add_theme_constant_override/separation = 4
+theme_override_constants/separation = 4
 
 [node name="Sep2" type="HSeparator" parent="Panel/VBox"]
 
-[node name="BtnRow" type="HBoxContainer" parent="Panel/VBox"]
-add_theme_constant_override/separation = 12
-alignment = 1
+[node name="BtnRow" type="GridContainer" parent="Panel/VBox"]
+columns = 3
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 6
 
 [node name="RetryBtn" type="Button" parent="Panel/VBox/BtnRow"]
 text = "Play Again"
-custom_minimum_size = Vector2(140, 48)
+custom_minimum_size = Vector2(0, 48)
 theme_override_font_sizes/font_size = 18
 
 [node name="MapBtn" type="Button" parent="Panel/VBox/BtnRow"]
 text = "Change Map"
-custom_minimum_size = Vector2(140, 48)
+custom_minimum_size = Vector2(0, 48)
 theme_override_font_sizes/font_size = 18
 
 [node name="MenuBtn" type="Button" parent="Panel/VBox"]
 text = "Main Menu"
-custom_minimum_size = Vector2(0, 38)
+custom_minimum_size = Vector2(0, 48)
 size_flags_horizontal = 3
