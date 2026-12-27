@@ -186,7 +186,7 @@ jobs:
           if-no-files-found: ignore
 
   campaign-verification:
-    if: github.head_ref == 'codex/mananet-p0-foundations'
+    if: startsWith(github.head_ref, 'codex/')
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
