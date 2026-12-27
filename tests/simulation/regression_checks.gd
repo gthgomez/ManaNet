@@ -31,6 +31,7 @@ func _init() -> void:
 	_test_emp_regeneration()
 	_test_campaign_schedule()
 	_test_support_units()
+	_test_summoned_enemies_apply_run_hp_multiplier_once()
 	_test_standard_campaign()
 	_test_upgrade_projections()
 	_test_pause_rebase()
@@ -483,6 +484,45 @@ func _test_support_units() -> void:
 	state.next_spawn_ms = 999999
 	state.update_simulation(100016)
 	_check(state.enemies.is_empty() and state.gold == credits, "Summons cannot farm Credits")
+	state.dispose()
+
+func _test_summoned_enemies_apply_run_hp_multiplier_once() -> void:
+	# Regression: brood pods and Archon reinforcements scaled by wave HP only,
+	# dropping _enemy_hp_mult, so Hardened (hp_mult_enemies = 1.4) summons
+	# arrived weaker than scheduled spawns. Both paths must apply the wave
+	# multiplier and the configured run multiplier exactly once, with
+	# current HP equal to max HP.
+	const Director = preload("res://simulation/core/WaveDirector.gd")
+	var state := GameStateScript.new(_MAPS.MAPS[0]["path"], {"hp_mult_enemies": 1.4, "rng_seed": 4242}, 0)
+	state.wave = 10
+	var wave_mult: float = state._current_enemy_hp_multiplier()
+	var run_mult: float = state._enemy_hp_mult
+	_check(is_equal_approx(run_mult, 1.4) and wave_mult > 1.0,
+		"summon HP fixture combines a >1 wave multiplier with the Hardened run multiplier")
+
+	var brood := Director.create("BroodEngine", state.path)
+	brood.pulse_due = 1000
+	var pod_pending: Array = []
+	state._chapter_ability(brood, 1000, pod_pending)
+	_check(pod_pending.size() == 2, "BroodEngine pod spawns 2 minions (got %d)" % pod_pending.size())
+	var pod_base: int = EnemyScript.SwarmMinion.new(state.path).health
+	var expected_pod: int = maxi(1, roundi(pod_base * wave_mult * run_mult))
+	for child in pod_pending:
+		_check(child.health == expected_pod and child.max_health == expected_pod,
+			"Brood pod applies wave and run HP multipliers exactly once (got %d/%d, expected %d)"
+				% [child.health, child.max_health, expected_pod])
+
+	var archon := Director.create("BossArchon", state.path)
+	archon.pulse_due = 1000
+	var escort_pending: Array = []
+	state._chapter_ability(archon, 1000, escort_pending)
+	_check(escort_pending.size() == 2, "BossArchon spawns 2 reinforcements (got %d)" % escort_pending.size())
+	for escort in escort_pending:
+		var escort_base: int = Director.create(escort.type_name, state.path).health
+		var expected_escort: int = roundi(escort_base * wave_mult * run_mult)
+		_check(escort.health == expected_escort and escort.max_health == expected_escort,
+			"Archon %s applies wave and run HP multipliers exactly once (got %d/%d, expected %d)"
+				% [escort.type_name, escort.health, escort.max_health, expected_escort])
 	state.dispose()
 
 func _test_emp_regeneration() -> void:
