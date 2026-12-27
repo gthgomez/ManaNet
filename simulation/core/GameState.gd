@@ -294,6 +294,11 @@ func sim_now() -> int:
 func wall_now() -> int:
 	return _wall_ms
 
+# The screen skips idle combat frames. Rebase before its first resumed tick.
+func resume_clock(now_ms: int) -> void:
+	_last_sim_ms = now_ms
+	_wall_ms = now_ms
+
 func toggle_pause() -> void:
 	if game_state == "playing":
 		paused = !paused
@@ -910,7 +915,7 @@ func apply_hit(tower: Tower, target: Enemy, damage: int, now_ms: int) -> void:
 
 	if tower.ttype == "sniper":
 		if tower.tracker.path_levels["Top"] >= 1:
-			var crit_chance: float = 0.12 + 0.04 * float(tower.tracker.path_levels["Top"])
+			var crit_chance: float = tower.critical_chance()
 			if rng.randf() < crit_chance:
 				damage = int(float(damage) * 2.5)
 				add_effect("banner", target.pos, now_ms, 420, -1, 24, Color(1.0, 0.157, 0.157), "CRIT!")
@@ -1047,7 +1052,7 @@ func apply_hit(tower: Tower, target: Enemy, damage: int, now_ms: int) -> void:
 	# Archer Rooting
 	if tower.ttype == "archer" and tower.root_chance() > 0.0:
 		if rng.randf() < tower.root_chance():
-			target.rooted_until = maxi(target.rooted_until, now_ms + 1200)
+			target.rooted_until = maxi(target.rooted_until, now_ms + Tower.ROOT_DURATION_MS)
 			add_effect("banner", target.pos, now_ms, 400, -1, 16, Color(0.4, 0.9, 0.4), "ROOTED")
 
 	if killed:
