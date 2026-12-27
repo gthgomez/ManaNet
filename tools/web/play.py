@@ -677,6 +677,18 @@ def play():
             if args.undefended:
                 if "GAME OVER" not in hud()["result"]["text"].upper():
                     raise RuntimeError("Expected defeat without towers")
+                click("retry")
+                wait("h.start && h.wave", 60)
+                if not re.search(rf"\b1\s*/\s*{goal}\b", hud()["wave"]["text"]):
+                    raise RuntimeError("Retry did not restore the selected campaign")
+                capture("retry-wave-one")
+                click("pause")
+                wait("h.quit")
+                click("quit")
+                wait("h.quit.text.includes('?')")
+                click("quit")
+                wait("h.play", 45)
+                return
             elif "GAME OVER" in hud()["result"]["text"].upper() and args.comparison:
                 print(f"Comparison loss on wave {wave}", flush=True)
             elif wave != goal or "VICTORY" not in hud()["result"]["text"].upper():
