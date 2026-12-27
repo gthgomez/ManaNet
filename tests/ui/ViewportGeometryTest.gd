@@ -113,7 +113,7 @@ func _check_patch_rotation() -> void:
 		await _set_viewport(dims.x, dims.y)
 		await get_tree().process_frame
 		await get_tree().process_frame
-		var area := game.get_viewport_rect().grow(1)
+		var area: Rect2 = game.get_viewport_rect().grow(1)
 		_check(shop._card_btns.back() == choice and choice.has_focus(),
 			"%s: rotation preserves the same focused Patch" % str(dims))
 		_check(area.encloses(shop.modal.get_global_rect()) and area.encloses(shop._skip_btn.get_global_rect()),

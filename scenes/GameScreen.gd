@@ -168,6 +168,7 @@ const _Z_OVERLAY: int = 120
 # Previous lives count to detect leaks for screen shake
 var _prev_lives: int = 10
 var _prev_wave: int = 0
+var _was_in_wave := false
 var _wave_banner := preload("res://ui/widgets/WaveBanner.gd").new()
 var _prev_kills: int = 0
 var _prev_wave_shop_pending: bool = false
@@ -211,7 +212,8 @@ func _ready() -> void:
 
 	_prev_lives = game_state.lives
 	_integrity_max = maxi(1, game_state.lives)
-	_prev_wave = 0
+	_prev_wave = game_state.wave
+	_was_in_wave = false
 	_prev_kills = game_state.stat_enemies_killed
 	_prev_wave_shop_pending = game_state.wave_shop_pending
 
@@ -1359,8 +1361,10 @@ func _update_hud(now_ms: int) -> void:
 	# a 5px bar near the shop.
 	var in_wave: bool = not game_state.wave_ready and not game_state.wave_shop_pending
 	# The wave counter advances *before* the Patch screen. Wait for combat.
-	if in_wave and game_state.wave > _prev_wave:
-		_prev_wave = game_state.wave
+	var wave_started := in_wave and (not _was_in_wave or game_state.wave != _prev_wave)
+	_prev_wave = game_state.wave
+	_was_in_wave = in_wave
+	if wave_started:
 		_wave_banner.announce(_prev_wave, now_ms)
 		var boss := _BRAND.BOSS_NAMES.has(_prev_wave)
 		JuiceManager.play(JuiceManager.SFX.BOSS_APPEAR if boss else JuiceManager.SFX.WAVE_START)
@@ -2181,7 +2185,8 @@ func _restart_current_run() -> void:
 
 	_prev_lives = game_state.lives
 	_integrity_max = maxi(1, game_state.lives)
-	_prev_wave = 0
+	_prev_wave = game_state.wave
+	_was_in_wave = false
 	_prev_kills = game_state.stat_enemies_killed
 	_prev_wave_shop_pending = game_state.wave_shop_pending
 	_hud_rects_ready = false
