@@ -57,6 +57,7 @@ func _init() -> void:
 	_test_early_sell_refunds_paid_not_list_price()
 	_test_restart_does_not_bank_progress()
 	_test_sell_disabled_is_enforced_authoritatively()
+	_test_hardened_summon_hp_scaling()
 	print("--- RESULTS ---")
 	print("PASS: %d" % _pass_count)
 	print("FAIL: %d" % _fail_count)
@@ -1023,6 +1024,57 @@ func _test_sell_disabled_is_enforced_authoritatively() -> void:
 	_check(sold.get("reason", "") == "sell_disabled", "rejection reason is sell_disabled")
 	_check(state.towers.size() == 1, "rejected sell leaves the tower in place")
 	state.dispose()
+
+func _test_hardened_summon_hp_scaling() -> void:
+	# Hardened sets hp_mult_enemies = 1.40. Every unit summoned during combat
+	# must get wave scaling and the run HP multiplier exactly once on both
+	# current and maximum health, matching normal spawns.
+	const D := preload("res://simulation/core/WaveDirector.gd")
+	var hp_mult := 1.40
+	var state := GameStateScript.new(_MAPS.MAPS[0]["path"],
+		{"hp_mult_enemies": hp_mult, "rng_seed": 4242}, 0)
+	state.wave = 10
+	var wave_mult := state._current_enemy_hp_multiplier()
+	var source := D.create("BossBrood", state.path)
+
+	var brood_pods: Array = []
+	state._summon_pod(source, 2, brood_pods)
+	_check(brood_pods.size() == 2, "brood pod summon produces two units")
+	var pod_base := EnemyScript.SwarmMinion.new(state.path).health
+	var expected_pod := maxi(1, roundi(float(pod_base) * wave_mult * hp_mult))
+	for child in brood_pods:
+		_check(child.health == expected_pod and child.max_health == expected_pod,
+			"brood pod starts with scaled current and max HP (%d)" % expected_pod)
+
+	var archon := D.create("BossArchon", state.path)
+	archon.disrupt_until = 0
+	archon.pulse_due = 1000
+	var escorts: Array = []
+	state._chapter_ability(archon, 1000, escorts)
+	_check(escorts.size() == 2, "Archon reinforcement pulse produces two escorts")
+	for escort in escorts:
+		var base_hp := D.create(escort.type_name, state.path).health
+		var expected_hp := maxi(1, roundi(float(base_hp) * wave_mult * hp_mult))
+		_check(escort.health == expected_hp and escort.max_health == expected_hp,
+			"Archon %s escort starts with scaled current and max HP (%d)" % [escort.type_name, expected_hp])
+	_check(state.wave_summons == 4, "summon counter unchanged by HP scaling")
+	state.dispose()
+
+	# Default run: same wave scaling with hp_mult_enemies = 1.0, so the Hardened
+	# bonus must be strictly larger and applied only once.
+	var plain := GameStateScript.new(_MAPS.MAPS[0]["path"], {"rng_seed": 4242}, 0)
+	plain.wave = 10
+	var plain_pods: Array = []
+	plain._summon_pod(source, 2, plain_pods)
+	var expected_plain := maxi(1, roundi(float(pod_base) * wave_mult))
+	_check(plain_pods.size() == 2, "default brood pod summon produces two units")
+	for child in plain_pods:
+		_check(child.health == expected_plain and child.max_health == expected_plain,
+			"default brood pod HP keeps wave scaling only (%d)" % expected_plain)
+	_check(expected_pod > expected_plain, "Hardened brood pod HP exceeds default")
+	_check(expected_pod < maxi(1, roundi(float(pod_base) * wave_mult * hp_mult * hp_mult)),
+		"Hardened run multiplier is applied exactly once")
+	plain.dispose()
 
 func _test_late_pressure() -> void:
 	var state: GameState = _make_state()
