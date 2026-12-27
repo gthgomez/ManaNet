@@ -14,6 +14,7 @@ var run_id := ""
 var run_seed: int
 var starting_capacity := 10
 var continued := false
+var encounters := {}
 var peak_live := 0
 var first_leak := 0
 var _groups := []
@@ -165,6 +166,7 @@ func _init(p_path: Array = [], run_config: Dictionary = {}, p_map_id: int = 0) -
 		mode = "beginner"
 	goal = Director.GOALS[mode]
 	continued = false
+	encounters = {}
 	peak_live = 0
 	first_leak = 0
 	_planned_wave = 0
@@ -794,10 +796,49 @@ func _release_fragments(source: Enemy, amount: int) -> void:
 		child.health = maxi(1, roundi(child.health * _current_enemy_hp_multiplier() * _enemy_hp_mult))
 		child.max_health = child.health
 		enemies.append(child)
+		_encounter(child.type_name)
 		wave_summons += 1
 
+func _encounter(id: String) -> void:
+	if not encounters.has(id):
+		encounters[id] = 0
+
+func _summon_pod(unit: Enemy, count: int, pending: Array) -> void:
+	for i in mini(count, maxi(0, 80 - enemies.size() - pending.size())):
+		var child := Enemy.SwarmMinion.new(path)
+		child.pos = unit.pos + Vector2((i - 1) * 5, 0)
+		child.path_index = unit.path_index
+		child.summoned = true
+		child.health = maxi(1, roundi(child.health * _current_enemy_hp_multiplier()))
+		child.max_health = child.health
+		pending.append(child)
+		wave_summons += 1
+		_encounter(child.type_name)
+
+func _finale(unit: Enemy, now: int, pending: Array) -> void:
+	var ratio := float(unit.health) / unit.max_health
+	if unit.stage == 1 and ratio <= .67:
+		unit.stage = 2
+		unit.pulse_due = now + 700
+		unit.cue_start = now
+		add_effect("banner", unit.pos, _wall_ms, 1000, -1, 36, Color.GOLD, "SWARM • SPLASH")
+	if unit.stage == 2 and now >= unit.pulse_due:
+		_summon_pod(unit, 4, pending)
+		unit.pulses += 1
+		unit.pulse_due = now + 900
+		unit.cue_start = now + 200
+		if unit.pulses >= 2:
+			unit.stage = 3
+			unit.pulse_due = 0
+			add_effect("banner", unit.pos, _wall_ms, 1200, -1, 36, Color.GOLD, "CORE • FOCUS")
+
 func _chapter_ability(unit: Enemy, now: int, pending: Array) -> void:
-	if unit.type_name not in ["PhaseRunner", "ManaLeech", "BossArchon", "BossPhantom"]:
+	if unit.type_name == "BossSingularity":
+		_finale(unit, now, pending)
+		return
+	if unit.type_name not in ["PhaseRunner", "ManaLeech", "BossArchon", "BossPhantom",
+			"Nullcaster", "BossNull", "BroodEngine", "BossBrood", "Chronophage", "BossTime",
+			"VoidSentinel", "BossEmperor", "BossDragon"]:
 		return
 	if unit.type_name == "BossPhantom":
 		unit.stealthed = now < unit.link_until and now >= unit.disrupt_until
@@ -812,6 +853,28 @@ func _chapter_ability(unit: Enemy, now: int, pending: Array) -> void:
 	unit.cue_start = unit.pulse_due - 750
 	unit.pulses += 1
 	match unit.type_name:
+		"Nullcaster", "BossNull":
+			var radius := 145.0 if unit.type_name == "BossNull" else 108.0
+			for tower: Tower in towers:
+				if tower.pos.distance_to(unit.pos) <= radius:
+					tower.suppressed_until = now + 520
+		"BroodEngine", "BossBrood":
+			var queen := unit.type_name == "BossBrood"
+			if unit.pulses <= (3 if queen else 2):
+				_summon_pod(unit, 4 if queen else 2, pending)
+		"Chronophage", "BossTime":
+			var radius := 195.0 if unit.type_name == "BossTime" else 125.0
+			for ally: Enemy in enemies:
+				if ally != unit and not ally.type_name.begins_with("Boss") and ally.pos.distance_to(unit.pos) <= radius:
+					ally.haste_until = now + 1400
+		"VoidSentinel", "BossEmperor":
+			unit.armor = 0.0 if unit.pulses % 2 else 0.32
+			unit.max_shields = 450 if unit.type_name == "BossEmperor" else 125
+			unit.shields = unit.max_shields if unit.armor == 0.0 else 0
+		"BossDragon":
+			unit.flying = not unit.flying
+			unit.stealthed = unit.flying
+			unit.armor = 0.0 if unit.flying else 0.32
 		"PhaseRunner":
 			unit.phase_until = now + 450
 		"ManaLeech":
@@ -832,6 +895,7 @@ func _chapter_ability(unit: Enemy, now: int, pending: Array) -> void:
 					escort.max_health = escort.health
 					escort.summoned = true
 					pending.append(escort)
+					_encounter(escort.type_name)
 					wave_summons += 1
 
 func _tick_support(unit: Enemy, now: int) -> void:
@@ -882,13 +946,23 @@ func spawn_enemy(now_ms: int) -> void:
 		_spawn_rng.seed = hash([run_seed, map_id, mode, wave, "positions"])
 	var enemy := Director.create(group.id, path)
 	var spawned_boss: bool = group.boss
+	_encounter(enemy.type_name)
+	enemy.modifiers = group.modifiers.duplicate()
+	for tag in enemy.modifiers:
+		match tag:
+			"Veiled": enemy.stealthed = true
+			"Fortified": enemy.armor = minf(.4, enemy.armor + .18)
+			"Barrier":
+				enemy.shields = maxi(95, enemy.shields)
+				enemy.max_shields = enemy.shields
+			"Overclocked": enemy.speed *= 1.15
 	var wave_hp_mult: float    = _current_enemy_hp_multiplier()
 	var wave_speed_mult: float = _current_enemy_speed_multiplier()
 	enemy.health     = maxi(1, int(round(float(enemy.health) * wave_hp_mult * _enemy_hp_mult)))
 	if spawned_boss and wave <= 15:
 		enemy.health = int(round(enemy.health * (1.0 + 0.5 * _late_wave_pressure())))
 	enemy.max_health = enemy.health
-	enemy.speed      = enemy.speed * wave_speed_mult * _enemy_speed_mult * _ws_next_spawn_speed_mult
+	enemy.speed = minf(4.6, enemy.speed * wave_speed_mult * _enemy_speed_mult * _ws_next_spawn_speed_mult)
 
 	if _ws_frost_vanguard_remaining > 0:
 		enemy.chilled_until = maxi(enemy.chilled_until, now_ms + 3000)
@@ -935,6 +1009,7 @@ func _credit_kill(enemy: Enemy, tower_type: String) -> void:
 	if enemy.death_processed:
 		return
 	enemy.death_processed = true
+	encounters[enemy.type_name] = int(encounters.get(enemy.type_name, 0)) + 1
 	stat_enemies_killed += 1
 	if tower_type in stat_tower_kills_by_type:
 		stat_tower_kills_by_type[tower_type] += 1
@@ -1033,6 +1108,13 @@ func apply_hit(tower: Tower, target: Enemy, damage: int, now_ms: int) -> void:
 	if tower.ttype == "lightning" and target.revealed_until > now_ms:
 		damage = int(round(float(damage) * 1.18))
 
+	if target.type_name == "PrismGuardian":
+		if target.resist_type == tower.ttype and now_ms < target.resist_until and now_ms >= target.disrupt_until:
+			damage = maxi(1, roundi(damage * .77))
+		target.resist_type = tower.ttype
+		target.resist_until = now_ms + 1000
+	if target.type_name == "BossSingularity" and target.stage == 3:
+		damage = roundi(damage * 1.35)
 	var killed: bool = target.take_damage(damage)
 	target.last_damage_type = tower.ttype
 	if killed:
@@ -1249,11 +1331,12 @@ func _advance_combat(now_ms: int, sim_dt_ms: float) -> void:
 			enemy.burn_accum = 0.0
 
 		# BossRegenerator — same fractional integration so regen is real at 60fps.
-		if enemy is Enemy.BossRegenerator and enemy.health > 0 and enemy.health < enemy.max_health:
+		if (enemy is Enemy.BossRegenerator or "Regenerating" in enemy.modifiers) and enemy.health > 0 and enemy.health < enemy.max_health:
 			# Keep already earned fractions. Disrupted time earns nothing,
 			# even when expiry falls inside a multi-speed simulation step.
 			var active_ms := clampf(_sim_ms - enemy.disrupt_until, 0.0, sim_dt_ms)
-			enemy.regen_accum += enemy.regen_dps * active_ms / 1000.0
+			var healing_rate: float = enemy.regen_dps if enemy is Enemy.BossRegenerator else 22.0
+			enemy.regen_accum += healing_rate * active_ms / 1000.0
 			var regen_amount: int = int(floor(enemy.regen_accum))
 			if regen_amount > 0:
 				enemy.regen_accum -= float(regen_amount)
@@ -1351,6 +1434,8 @@ func _advance_combat(now_ms: int, sim_dt_ms: float) -> void:
 		enemies.erase(enemy)
 		add_effect("banner", enemy.pos, now_ms, 260, -1, 18, Color(1.0, 0.843, 0.0), "+%d" % reward)
 
+		if "Volatile" in enemy.modifiers and not enemy.summoned and sim_ms >= enemy.disrupt_until:
+			_release_fragments(enemy, 2)
 		if enemy.type_name == "Splitter" and not enemy.summoned and sim_ms >= enemy.disrupt_until:
 			_release_fragments(enemy, 3)
 
@@ -1368,6 +1453,7 @@ func _advance_combat(now_ms: int, sim_dt_ms: float) -> void:
 				)
 				minion.path_index = enemy.path_index
 				enemies.append(minion)
+				_encounter(minion.type_name)
 				wave_summons += 1
 
 	# Step 6: expire effects (Optimized frequency)
