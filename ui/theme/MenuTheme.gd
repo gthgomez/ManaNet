@@ -207,7 +207,13 @@ static func go(screen: CanvasItem, path: String) -> void:
 	if not Progression.get_settings().get("reduce_motion", false):
 		var fade := screen.create_tween()
 		fade.tween_property(screen, "modulate:a", .35, .09)
-		await fade.finished
+		# The scene can close while fading. A callback bound to its tween
+		# does not leave a suspended coroutine holding that tween alive.
+		fade.tween_callback(_finish_transition.bind(screen, path))
+	else:
+		_finish_transition(screen, path)
+
+static func _finish_transition(screen: CanvasItem, path: String) -> void:
 	var err := screen.get_tree().change_scene_to_file(path)
 	if err != OK:
 		screen.remove_meta("leaving")

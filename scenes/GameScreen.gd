@@ -90,6 +90,7 @@ var _promotion_cancel_btn: Button = null
 var _pause_modal: PanelContainer = null
 var _pause_title: Label = null
 var _pause_sector: Label
+var _pause_snapshot := []
 var _pause_status_lbl: Label = null
 var _resume_btn: Button = null
 var _restart_btn: Button = null
@@ -789,7 +790,15 @@ func _refresh_pause(now_ms: int) -> void:
 	var start := _restart_confirm_start_ms if view_state.confirm_restart else _quit_confirm_start_ms
 	var left := clampi(4000 - (now_ms - start), 0, 4000)
 	_restart_confirm_bar.value = left / 4000.0 if armed else 0.0
-	var seconds := ceili(left / 1000.0)
+	var seconds := ceili(left / 1000.0) if armed else 0
+	# The timer fill moves smoothly. Text only changes on a new second,
+	# placement preference or confirmation, and never needs a frame-rate refresh.
+	var snapshot := [small, seconds, view_state.confirm_restart, view_state.confirm_quit,
+		_quit_leave_unsaved, view_state.placement_mode, view_state.confirm_placement_enabled,
+		game_state.map_id, game_state.wave, game_state.lives, _integrity_max, game_state.gold]
+	if snapshot == _pause_snapshot:
+		return
+	_pause_snapshot = snapshot
 	var sector: String = _MAPS.MAPS[game_state.map_id]["name"]
 	_pause_sector.text = sector.to_upper()
 	_pause_status_lbl.text = "Wave %d/%d   ·   %s   ·   %s" % [
@@ -1096,7 +1105,7 @@ func _apply_responsive_layout() -> void:
 	if _details != null:
 		_details.reflow()
 	_layout_modal(_promotion_modal, Vector2(434, 190))
-	_layout_modal(_pause_modal, Vector2(456, 298))
+	_layout_modal(_pause_modal, Vector2(456, 342 if viewport.x < 440 else 298))
 	# Placement confirm modal is intentionally not shown (floating bar only).
 	if _placement_confirm_modal != null:
 		_placement_confirm_modal.visible = false
@@ -1114,7 +1123,8 @@ func _raise_core_hud_controls() -> void:
 func _raise_visible_modal_controls() -> void:
 	for node in [_promotion_modal, _pause_modal, _placement_confirm_modal, _wave_shop_modal]:
 		if node != null and node.get_parent() == hud_layer and node.is_visible_in_tree():
-			hud_layer.move_child(node, hud_layer.get_child_count() - 1)
+			if node.get_index() != hud_layer.get_child_count() - 1:
+				hud_layer.move_child(node, hud_layer.get_child_count() - 1)
 	if _details != null and _details.overlay != null and _details.overlay.get_parent() == hud_layer:
 		if _details.overlay.has_meta("backdrop"):
 			var backdrop: Node = _details.overlay.get_meta("backdrop")
@@ -1453,8 +1463,9 @@ func _update_hud(now_ms: int) -> void:
 	_msg_label.text = toast if toast != "" else (status if status != "" else "Network defense")
 	var warning_toast: bool = toast.begins_with("Integrity") or toast.contains("Need ") \
 		or toast.contains("Cannot") or toast.contains("INVALID") or toast.contains("failed")
-	_msg_label.add_theme_color_override("font_color",
-		_THEME.RED if warning_toast else _THEME.MUTED)
+	var message_color := _THEME.RED if warning_toast else _THEME.MUTED
+	if _msg_label.get_theme_color("font_color") != message_color:
+		_msg_label.add_theme_color_override("font_color", message_color)
 	if _instruction_label != null:
 		var banner_text: String = _instruction_label.text
 		var banner_color: Color = _THEME.GOLD
@@ -1464,7 +1475,8 @@ func _update_hud(now_ms: int) -> void:
 			banner_color = _THEME.GREEN
 		elif compact_hud and warning_toast:
 			banner_color = _THEME.RED
-		_instruction_label.add_theme_color_override("font_color", banner_color)
+		if _instruction_label.get_theme_color("font_color") != banner_color:
+			_instruction_label.add_theme_color_override("font_color", banner_color)
 
 	if _shop_scroll != null:
 		_shop_scroll.visible = not blocking_menu_visible and not _compact_tower_panel
@@ -1616,15 +1628,15 @@ func _update_hud(now_ms: int) -> void:
 			_shop_btns[ttype].modulate.a = 0.4 if hard_disabled else (0.85 if not can_afford else 1.0)
 			_faces[ttype].dim = not can_afford
 			_faces[ttype].queue_redraw()
-		if ttype in _shop_cost_labels:
+			_shop_cost_labels[ttype].add_theme_color_override(
+				"font_color",
+				_SHOP_COST_AFFORD if can_afford and not hard_disabled else _SHOP_COST_DENY
+			)
+		if not blocking_menu_visible:
 			var cost_lbl: Label = _shop_cost_labels[ttype]
 			var cost_text: String = _BRAND.credits_amount_suffix(cost)
 			if cost_lbl.text != cost_text:
 				cost_lbl.text = cost_text
-			cost_lbl.add_theme_color_override(
-				"font_color",
-				_SHOP_COST_AFFORD if can_afford and not hard_disabled else _SHOP_COST_DENY
-			)
 
 	# Wave shop: open modal when simulation signals shop is pending
 	if game_state.wave_shop_pending and _wave_shop_modal != null and not _wave_shop_modal.visible:
