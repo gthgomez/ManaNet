@@ -12,6 +12,7 @@ var _command_panel: PanelContainer
 var _wordmark: TextureRect
 var _faces := {}
 var _instruments: Array[MarginContainer] = []
+var _hud_bounds := Rect2()
 var _instrument_rims: Array[Control] = []
 const _MAPS := preload("res://data/maps.gd")
 const _TT   := preload("res://data/tower_types.gd")
@@ -263,6 +264,9 @@ func _build_hud() -> void:
 	_top_bar_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud_layer.add_child(_top_bar_bg)
 	_top_bar = HBoxContainer.new()
+	# On rotation, the new bounds may be smaller than the old labels and
+	# button heights. Refit once the container has measured its new minimum.
+	_top_bar.minimum_size_changed.connect(_refit_top_bar, CONNECT_DEFERRED)
 	_top_bar.add_theme_constant_override("separation", 12)
 	hud_layer.add_child(_top_bar)
 
@@ -965,6 +969,11 @@ func _apply_button_readability(btn: Button) -> void:
 	btn.add_theme_color_override("font_disabled_color", _PANEL_DISABLED)
 	btn.add_theme_font_size_override("font_size", 12)
 
+func _refit_top_bar() -> void:
+	if _hud_bounds.has_area() and _top_bar.get_rect() != _hud_bounds:
+		_LAYOUT.apply_rect(_top_bar, _hud_bounds)
+		_hud_rects_ready = false
+
 func _on_viewport_size_changed() -> void:
 	_apply_responsive_layout()
 	_hud_rects_ready = false
@@ -1008,11 +1017,11 @@ func _apply_responsive_layout() -> void:
 	var top_bar_rect := Rect2(Vector2(margin_l,top),Vector2(maxf(0.,viewport.x-margin_l-margin_r),top_bar_h))
 	if _top_bar_bg != null:
 		_LAYOUT.apply_rect(_top_bar_bg,Rect2(0,0,viewport.x,top_bar_rect.end.y+3.))
-	_LAYOUT.apply_rect(_top_bar, top_bar_rect)
+	_hud_bounds = top_bar_rect
 
 	_wordmark.visible = viewport.x>=840.
 	for i in _instruments.size():
-		var inset := 3 if viewport.x<540. else 9
+		var inset := 3 if viewport.x < 640 else 9
 		_instruments[i].add_theme_constant_override("margin_left",inset)
 		_instruments[i].add_theme_constant_override("margin_right",inset)
 		_instrument_rims[i].offset_left = -inset
@@ -1026,6 +1035,7 @@ func _apply_responsive_layout() -> void:
 	_msg_label.visible = true
 	for button: Button in _speed_btns + [_pause_btn]:
 		button.custom_minimum_size.y = top_bar_h
+	_refit_top_bar()
 	if renderer.arcana:
 		renderer.district.walls.size = viewport
 
@@ -1381,8 +1391,9 @@ func _update_hud(now_ms: int) -> void:
 	var total: int = game_state.wave_target_count()
 	var resolved: int = game_state.wave_resolved_count()
 	if in_wave:
-		_wave_label.text = "Wave %d/%d  ·  %d/%d" % [
-			game_state.wave, _MAPS.MAX_WAVE, resolved, total]
+		var divider := "\n" if _hud_bounds.size.x < 640 else "  ·  "
+		_wave_label.text = "Wave %d/%d%s%d/%d" % [
+			game_state.wave, _MAPS.MAX_WAVE, divider, resolved, total]
 	else:
 		_wave_label.text = "Wave %d / %d" % [game_state.wave, _MAPS.MAX_WAVE]
 	_wave_btn.icon = null

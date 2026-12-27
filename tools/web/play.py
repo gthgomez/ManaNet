@@ -143,6 +143,22 @@ def swipe_to_plaza():
     if balance() != 600:
         raise RuntimeError("Touch launch did not open Arcana Plaza")
 
+    # Keep the same run and pause dialog open across a physical rotation.
+    tap("pause")
+    wait("h.resume")
+    page.set_viewport_size({"width": 390, "height": 844})
+    wait("h.resume && h.height > h.width && h.width <= 600")
+    capture("touch-pause-portrait")
+    tap("resume")
+    wait("h.start && !h.resume && h.pause.x < h.width - 20")
+    tap("pause")
+    wait("h.resume")
+    page.set_viewport_size({"width": 960, "height": 540})
+    wait("h.width > h.height && h.resume")
+    tap("resume")
+    wait("h.start && !h.resume")
+    capture("touch-resumed")
+
 
 def launch_with_evidence(url):
     """Hold the actual pack request to inspect the shell even on fast localhost."""
