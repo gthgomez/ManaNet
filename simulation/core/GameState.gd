@@ -1133,7 +1133,10 @@ func update_simulation(now_ms: int) -> void:
 
 		# BossRegenerator — same fractional integration so regen is real at 60fps.
 		if enemy is Enemy.BossRegenerator and enemy.health > 0 and enemy.health < enemy.max_health:
-			enemy.regen_accum += enemy.regen_dps * sim_dt_ms / 1000.0
+			# Keep already earned fractions. Disrupted time earns nothing,
+			# even when expiry falls inside a multi-speed simulation step.
+			var active_ms := clampf(_sim_ms - enemy.disrupt_until, 0.0, sim_dt_ms)
+			enemy.regen_accum += enemy.regen_dps * active_ms / 1000.0
 			var regen_amount: int = int(floor(enemy.regen_accum))
 			if regen_amount > 0:
 				enemy.regen_accum -= float(regen_amount)
