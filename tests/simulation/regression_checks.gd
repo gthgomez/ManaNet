@@ -57,6 +57,7 @@ func _init() -> void:
 	_test_early_sell_refunds_paid_not_list_price()
 	_test_restart_does_not_bank_progress()
 	_test_sell_disabled_is_enforced_authoritatively()
+	_test_summoned_enemies_use_run_hp_multiplier()
 	print("--- RESULTS ---")
 	print("PASS: %d" % _pass_count)
 	print("FAIL: %d" % _fail_count)
@@ -1022,6 +1023,62 @@ func _test_sell_disabled_is_enforced_authoritatively() -> void:
 	_check(not sold.get("success", true), "sell is rejected when sell_disabled is set")
 	_check(sold.get("reason", "") == "sell_disabled", "rejection reason is sell_disabled")
 	_check(state.towers.size() == 1, "rejected sell leaves the tower in place")
+	state.dispose()
+
+func _test_summoned_enemies_use_run_hp_multiplier() -> void:
+	# Hardened sets hp_mult_enemies = 1.40. Summoned combat units must get the
+	# wave multiplier and that run multiplier exactly once, in both health and
+	# max_health — like scheduled spawns, fragments, and carrier minions do.
+	const run_mult := 1.40
+	var state := GameStateScript.new(_MAPS.MAPS[0]["path"],
+		{"hp_mult_enemies": run_mult, "rng_seed": 4242}, 0)
+	state.wave = 8
+	var wave_mult: float = state._current_enemy_hp_multiplier()
+	_check(wave_mult > 1.0 and run_mult > 1.0,
+		"summon HP fixture has wave and run multipliers above 1 (wave %.4f)" % wave_mult)
+
+	# Brood-pod path: _summon_pod (BroodEngine / BossBrood / finale pods).
+	var pod_base: int = EnemyScript.SwarmMinion.new(state.path).health
+	var expected_pod: int = maxi(1, roundi(float(pod_base) * wave_mult * run_mult))
+	var source := EnemyScript.new(state.path)
+	var pod_pending: Array = []
+	state._summon_pod(source, 2, pod_pending)
+	_check(pod_pending.size() == 2, "brood pod summons two units (got %d)" % pod_pending.size())
+	for child in pod_pending:
+		_check(child.health == expected_pod and child.max_health == expected_pod,
+			"brood pod HP is base*wave*run exactly once, max matches (got %d/%d, want %d)"
+				% [child.health, child.max_health, expected_pod])
+
+	# Archon reinforcement path: BossArchon pulses summon Restorer + WardWeaver.
+	const D := preload("res://simulation/core/WaveDirector.gd")
+	var expected_by_type := {
+		"Restorer": maxi(1, roundi(float(D.create("Restorer", state.path).health) * wave_mult * run_mult)),
+		"WardWeaver": maxi(1, roundi(float(D.create("WardWeaver", state.path).health) * wave_mult * run_mult)),
+	}
+	var archon: Enemy = D.create("BossArchon", state.path)
+	archon.pos = source.pos
+	archon.pulse_due = 500
+	var escort_pending: Array = []
+	state._chapter_ability(archon, 1000, escort_pending)
+	_check(escort_pending.size() == 2,
+		"Archon pulse summons two reinforcements (got %d)" % escort_pending.size())
+	for escort in escort_pending:
+		var expected: int = int(expected_by_type.get(escort.type_name, -1))
+		_check(expected > 0 and escort.health == expected and escort.max_health == expected,
+			"Archon %s HP is base*wave*run exactly once, max matches (got %d/%d, want %d)"
+				% [escort.type_name, escort.health, escort.max_health, expected])
+
+	# Default-run control: with no run multiplier the same pod keeps wave-only HP.
+	var default_state := GameStateScript.new(_MAPS.MAPS[0]["path"], {"rng_seed": 4242}, 0)
+	default_state.wave = 8
+	var default_pending: Array = []
+	default_state._summon_pod(source, 1, default_pending)
+	var expected_default: int = maxi(1, roundi(float(pod_base) * wave_mult))
+	_check(default_pending.size() == 1 and default_pending[0].health == expected_default
+			and default_pending[0].max_health == expected_default,
+		"default-run brood pod HP unchanged (got %d/%d, want %d)"
+			% [default_pending[0].health, default_pending[0].max_health, expected_default])
+	default_state.dispose()
 	state.dispose()
 
 func _test_late_pressure() -> void:
