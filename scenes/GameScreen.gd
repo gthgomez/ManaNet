@@ -1429,10 +1429,13 @@ func _show_incoming(wave: int) -> void:
 	if _preview_wave != wave:
 		_preview_wave = wave
 		var count := 0
+		var tags := PackedStringArray()
 		var lines := PackedStringArray()
 		for group in game_state.schedule():
 			var name: String = GameState.Director.ROSTER[group.id][0]
-			lines.append("%d × %s" % [group.count, name])
+			for tag in group.modifiers:
+				tags.append(tag)
+			lines.append("%d × %s %s" % [group.count, name, " ".join(group.modifiers)])
 			if group.id == id:
 				count += group.count
 		_preview_icon.texture = null
@@ -1445,6 +1448,8 @@ func _show_incoming(wave: int) -> void:
 			_preview_icon.texture = icon
 		_wave_btn.tooltip_text = " → ".join(lines)
 		_preview_hint = "%d × %s · %s" % [count, entry[0], entry[1]]
+		if not tags.is_empty():
+			_preview_hint = "%s · %s · %s" % [entry[0], "+".join(tags), entry[1]]
 	_instruction_label.text = _preview_hint
 	_preview_icon.visible = _preview_icon.texture != null
 
