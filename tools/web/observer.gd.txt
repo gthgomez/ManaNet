@@ -87,6 +87,7 @@ func _process(delta: float) -> void:
 					show_control(out, "buy%d" % row_index, purchase)
 					show_control(out, "tiers%d" % row_index, purchase.get_parent().get_child(0))
 					row_index += 1
+			show_control(out, "promote", scene._promotion_confirm_btn)
 			show_control(out, "upgrade", scene._base_upg_btn)
 			show_control(out, "closePanel", scene._close_panel_btn)
 			show_control(out, "confirm", scene._confirm_placement_btn)
