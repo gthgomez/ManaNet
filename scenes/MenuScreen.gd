@@ -42,7 +42,7 @@ func _ready() -> void:
 	for btn in [_base_btn,_settings_btn]:
 		btn.expand_icon = true
 		for state in ["normal","hover","pressed","disabled"]:
-			var surface := btn.get_theme_stylebox(state)
+			var surface: StyleBox = btn.get_theme_stylebox(state)
 			surface.content_margin_left = 26
 			surface.content_margin_right = 26
 	_play_btn.pressed.connect(UI.go.bind(self, "res://scenes/MapSelectScreen.tscn"))
