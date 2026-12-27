@@ -27,6 +27,8 @@ func _init() -> void:
 	_test_burn_dps_is_tick_independent()
 	_test_boss_regen_works_at_sixty_fps()
 	_test_emp_regeneration()
+	_test_campaign_schedule()
+	_test_support_units()
 	_test_upgrade_projections()
 	_test_pause_rebase()
 	_test_mage_vulnerability_applies_to_hit()
@@ -365,6 +367,79 @@ func _test_upgrade_projections() -> void:
 				if tier == 5:
 					_check(Paths.restriction(tower, path) == "Max tier", "Tier five has no sixth price")
 			tower.tracker.path_levels[path] = 0
+
+func _test_campaign_schedule() -> void:
+	const Director = preload("res://simulation/core/WaveDirector.gd")
+	var state := _make_state()
+	_check(Director.create("invalid", state.path) == null, "Reject unknown IDs")
+	_check(Director.group("Enemy", 0, 0, 1).is_empty(), "Reject nonpositive interval")
+	_check(Director.build(1, 0, "invalid", 1, 8, 700).is_empty(), "Reject unknown mode")
+	for number in range(1, 16):
+		state.wave = number
+		state.wave_enemy_total = 8 + 2 * mini(2, number - 1) + 4 * maxi(0, number - 3)
+		state.enemies_spawned = 0
+		state.enemies.clear()
+		var rng_before := state.rng.state
+		var groups := state.schedule()
+		var replay := Director.build(state.run_seed, state.map_id, state.mode, number,
+			state.wave_enemy_total, state.spawn_interval_ms)
+		_check(groups.is_read_only() and groups == replay, "Frozen replay %d" % number)
+		var expected := 0
+		for group in groups:
+			_check(group.start == expected and group.is_read_only(), "Group timing %d" % number)
+			_check(group.boss == (expected == 0 and number % 5 == 0), "Boss placement %d" % number)
+			for i in group.count:
+				state.spawn_enemy(expected)
+				var spawned: Enemy = state.enemies.back()
+				_check(spawned.type_name == group.id, "Scheduled spawn %d" % number)
+				if group.id == "Dashling":
+					_check(not spawned.stealthed, "Runner is visible")
+				expected += group.interval
+				_check(state.next_spawn_ms == expected, "Spawn interval matches preview")
+		_check(state.enemies_spawned == state.get_wave_spawn_total(), "All groups counted")
+		_check(state.rng.state == rng_before, "Schedules and jitter preserve combat RNG")
+	state.dispose()
+
+func _test_support_units() -> void:
+	const Director = preload("res://simulation/core/WaveDirector.gd")
+	var state := _make_straight_state()
+	var target := EnemyScript.new(state.path)
+	target.health = 40
+	var healer := Director.create("Restorer", state.path)
+	var weaver := Director.create("WardWeaver", state.path)
+	state.enemies.append_array([target, healer, weaver])
+	state._tick_support(healer, 0)
+	state._tick_support(weaver, 0)
+	state._tick_support(healer, 1800)
+	state._tick_support(weaver, 1800)
+	_check(target.health == 52 and target.ward_hp == 0, "One support pulse per recipient")
+	healer.disrupt_until = 5200
+	state._tick_support(healer, 4000)
+	state._tick_support(weaver, 4000)
+	_check(target.health == 52 and target.ward_hp == 15, "EMP blocks heal while ward applies")
+	state._tick_support(target, 5800)
+	_check(target.ward_hp == 0, "Temporary ward expires")
+	target.pos += Vector2(160, 0)
+	state._tick_support(healer, 7000)
+	_check(target.health == 52, "Healing requires proximity")
+	state.enemies.clear()
+	var splitter := Director.create("Splitter", state.path)
+	splitter.health = 0
+	state.enemies.append(splitter)
+	state.enemies_spawned = state.get_wave_spawn_total()
+	state.wave_ready = false
+	state.update_simulation(100000)
+	_check(state.wave_summons == 3 and state.enemies.size() == 3 and not state.wave_shop_pending,
+		"Splitter children must resolve before the Patch")
+	var credits := state.gold
+	for child in state.enemies:
+		_check(child.summoned and child.reward == 0 and child is EnemyScript.SwarmMinion, "No recursive split or reward")
+		child.health = 0
+	state.enemies_spawned -= 1
+	state.next_spawn_ms = 999999
+	state.update_simulation(100016)
+	_check(state.enemies.is_empty() and state.gold == credits, "Summons cannot farm Credits")
+	state.dispose()
 
 func _test_emp_regeneration() -> void:
 	for speed in [1, 2, 3]:
