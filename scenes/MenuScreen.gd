@@ -103,14 +103,18 @@ func _refresh_history() -> void:
 		return
 	var best := 0
 	var wins := 0
+	var retired := 0
 	for entry in history:
 		best = maxi(best, int(entry.get("waves",0)))
 		wins += int(entry.get("won",false))
+		retired += int(entry.get("abandoned", false) and not entry.get("won", false))
 	var last: Dictionary = history.back()
 	var id := int(last.get("map_id",-1))
 	if id >= 0 and id < Maps.MAPS.size():
 		_context.text = "%s  ·  Last reached Wave %d" % [Maps.MAPS[id].name, last.get("waves",0)]
-	_record.text = "Best: Wave %d   ·   %dW / %dL" % [best, wins, history.size()-wins]
+	_record.text = "Best: Wave %d   ·   %dW / %dL" % [best, wins, history.size()-wins-retired]
+	if retired:
+		_record.text += "  ·  %d retired" % retired
 
 func _center(item: Control, y: float, w: float, h: float) -> void:
 	Layout.apply_rect(item,Rect2(roundf((size.x-w)*.5),roundf(y),roundf(w),roundf(h)))
