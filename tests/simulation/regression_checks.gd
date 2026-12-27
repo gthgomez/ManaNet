@@ -15,6 +15,7 @@ func _init() -> void:
 	_test_endless()
 	_test_expert()
 	_test_late_pressure()
+	_test_summon_health_scaling()
 	_test_event_queue()
 	_test_wave_shop_gate()
 	_test_frost_vanguard_timing()
@@ -1046,6 +1047,31 @@ func _test_late_pressure() -> void:
 	state.update_simulation(16)
 	_check(state.wave_summons == 4 and state.wave_resolved_count() == 1, "Carrier death advances the HUD count")
 	_check(state.wave_target_count() == state.get_wave_spawn_total() + 4, "summons never extend the spawn queue")
+	state.dispose()
+
+func _test_summon_health_scaling() -> void:
+	var state := GameStateScript.new(_MAPS.MAPS[0]["path"], {"hp_mult_enemies": 1.4}, 0)
+	state.wave = 20
+	var mult := state._current_enemy_hp_multiplier()
+	var source := EnemyScript.new(state.path)
+	source.pos = Vector2(300, 200)
+	var pending := []
+	state._summon_pod(source, 1, pending)
+	var expected_pod := maxi(1, roundi(44.0 * mult * 1.4))
+	_check(pending.size() == 1 and pending[0].health == expected_pod
+		and pending[0].max_health == expected_pod,
+		"Brood pod fragments use Hardened and wave HP scaling once")
+	var archon := EnemyScript.new(state.path)
+	archon.type_name = "BossArchon"
+	archon.pos = Vector2(300, 200)
+	archon.pulse_due = 1
+	pending.clear()
+	state._chapter_ability(archon, 1000, pending)
+	var expected_escort := maxi(1, roundi(110.0 * mult * 1.4))
+	_check(pending.size() == 2
+		and pending[0].health == expected_escort and pending[0].max_health == expected_escort
+		and pending[1].health == expected_escort and pending[1].max_health == expected_escort,
+		"Archon reinforcements use Hardened and wave HP scaling once")
 	state.dispose()
 
 func _test_expert() -> void:
