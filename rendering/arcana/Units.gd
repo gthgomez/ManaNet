@@ -34,6 +34,26 @@ func provision(names: Array) -> bool:
 		textures[key] = atlas
 	return true
 
+# Only the shipped resource directory participates. Candidate bakes stay
+# outside the export. Remember misses so combat performs no filesystem polling.
+var aliases := {}
+
+func resolve_actor(id: String) -> String:
+	if textures.has(id):
+		return id
+	if aliases.has(id):
+		return aliases[id]
+	var fallback: String = GameState.Director.ROSTER.get(id, ["","",0,"Enemy"])[3]
+	var path := "res://assets/arcana/%s.png" % id
+	if ResourceLoader.exists(path):
+		var sheet := load(path) as Texture2D
+		var side := 384 if id.begins_with("Boss") else 256
+		if sheet and sheet.get_width() == 4 * side and sheet.get_height() == 3 * side:
+			textures[id] = sheet
+			return id
+	aliases[id] = fallback
+	return fallback
+
 func glow(c: CanvasItem, p: Vector2, size: Vector2, color: Color) -> void:
 	c.draw_texture_rect(halo,Rect2(p-size*.5,size),false,color)
 
@@ -171,9 +191,7 @@ func _sentry(c: Node2D, t: Tower, p: Vector2, ms: int, motion: bool) -> void:
 			glow(c,lens,Vector2(61,60),Color(tint,.53))
 
 func _walker(c: Node2D, e: Enemy, p: Vector2, ms: int, motion: bool, tint: Color) -> void:
-	var key := e.type_name
-	if not textures.has(key):
-		key = GameState.Director.ROSTER.get(key, ["", "", 0, "Enemy"])[3]
+	var key := resolve_actor(e.type_name)
 	var size := float(e.radius)*(4.25 if key.begins_with("Boss") else 3.45)
 	var index := mini(e.path_index+1,e.path.size()-1)
 	var heading: Vector2 = e.path[index]-e.path[maxi(0,index-1)]
