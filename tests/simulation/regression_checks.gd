@@ -31,6 +31,7 @@ func _init() -> void:
 	_test_emp_regeneration()
 	_test_campaign_schedule()
 	_test_support_units()
+	_test_hardened_summons_use_run_multiplier()
 	_test_standard_campaign()
 	_test_upgrade_projections()
 	_test_pause_rebase()
@@ -484,6 +485,34 @@ func _test_support_units() -> void:
 	state.update_simulation(100016)
 	_check(state.enemies.is_empty() and state.gold == credits, "Summons cannot farm Credits")
 	state.dispose()
+
+func _test_hardened_summons_use_run_multiplier() -> void:
+	for cfg in [{}, {"hp_mult_enemies": 1.4}]:
+		var state: GameState = GameStateScript.new(_MAPS.MAPS[0]["path"], cfg, 0)
+		state.wave = 20
+		var wave_mult: float = state._current_enemy_hp_multiplier()
+		var run_mult: float = float(cfg.get("hp_mult_enemies", 1.0))
+		var pending := []
+		var brood := GameState.Director.create("BroodEngine", state.path)
+		state._chapter_ability(brood, 0, pending)
+		state._chapter_ability(brood, 1600, pending)
+		var expected_minion: int = maxi(1, roundi(44.0 * wave_mult * run_mult))
+		_check(pending.size() == 2 and state.wave_summons == 2,
+			"Brood pod summons keep counters intact (mult %.2f)" % run_mult)
+		for child in pending:
+			_check(child.summoned and child.health == expected_minion and child.max_health == expected_minion,
+				"Brood pod HP applies wave scaling and run multiplier once (mult %.2f: got %d, expected %d)" % [run_mult, child.health, expected_minion])
+		pending.clear()
+		var archon := GameState.Director.create("BossArchon", state.path)
+		state._chapter_ability(archon, 0, pending)
+		state._chapter_ability(archon, 1600, pending)
+		var expected_escort: int = maxi(1, roundi(110.0 * wave_mult * run_mult))
+		_check(pending.size() == 2 and state.wave_summons == 4,
+			"Archon reinforcements keep counters intact (mult %.2f)" % run_mult)
+		for escort in pending:
+			_check(escort.summoned and escort.health == expected_escort and escort.max_health == expected_escort,
+				"Archon escort HP applies wave scaling and run multiplier once (mult %.2f: got %d, expected %d)" % [run_mult, escort.health, expected_escort])
+		state.dispose()
 
 func _test_emp_regeneration() -> void:
 	for speed in [1, 2, 3]:
