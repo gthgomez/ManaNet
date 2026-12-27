@@ -39,6 +39,7 @@ jobs:
           python3 -m pip install -r tools/web/requirements.txt
           python3 -m playwright install --with-deps --only-shell chromium
           python3 tools/web/play.py --menus
+          python3 tools/web/play.py --touch-menus
           if [[ "$ROUTE" == showcase ]]; then
             python3 tools/web/play.py --showcase
           else
