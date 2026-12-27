@@ -2,6 +2,14 @@ name: Browser playtest
 on:
   workflow_dispatch:
     inputs:
+      mode:
+        type: choice
+        options: [beginner]
+        default: beginner
+      strategy:
+        type: choice
+        options: [reinforce, hold, adaptive]
+        default: adaptive
       route:
         type: choice
         options: [spiral, plaza, gauntlet, s-curve, showcase]
@@ -36,6 +44,8 @@ jobs:
           path: build/web/
           if-no-files-found: error
       - env:
+          MODE: ${{ inputs.mode || 'beginner' }}
+          STRATEGY: ${{ inputs.strategy || 'reinforce' }}
           ROUTE: ${{ inputs.route || 'spiral' }}
         run: |
           python3 -m pip install -r tools/web/requirements.txt
@@ -43,19 +53,52 @@ jobs:
           python3 tools/web/play.py --menus --evidence-dir build/evidence/menus
           python3 tools/web/play.py --touch-menus --evidence-dir build/evidence/touch
           if [[ "${{ github.event_name }}" == pull_request ]]; then
-            if [[ "$GITHUB_HEAD_REF" == codex/mananet-p0-foundations ]]; then
-              python3 tools/web/play.py --map spiral --undefended --evidence-dir build/evidence/defeat
-              python3 tools/web/play.py --map spiral --pause-probe --evidence-dir build/evidence/reinforce
-            fi
             exit 0
           fi
           if [[ "$ROUTE" == showcase ]]; then
             python3 tools/web/play.py --showcase
           else
-            python3 tools/web/play.py --map "$ROUTE"
+            flags=()
+            if [[ "$STRATEGY" == adaptive ]]; then flags+=(--adaptive); fi
+            if [[ "$STRATEGY" == hold ]]; then flags+=(--hold --comparison); fi
+            python3 tools/web/play.py --map "$ROUTE" --mode "$MODE" "${flags[@]}" --evidence-dir "build/evidence/$ROUTE-$MODE-$STRATEGY"
           fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: browser-evidence
+          path: build/evidence/
+
+  beginner:
+    needs: play
+    if: github.head_ref == 'codex/mananet-p0-foundations'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        route: [spiral, gauntlet, s-curve, plaza]
+        strategy: [hold, adaptive]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: mananet-web
+          path: build/web/
+      - name: Play a fresh profile with ordinary input
+        env:
+          ROUTE: ${{ matrix.route }}
+          STRATEGY: ${{ matrix.strategy }}
+        run: |
+          python3 -m pip install -r tools/web/requirements.txt
+          python3 -m playwright install --with-deps --only-shell chromium
+          flags=(--adaptive)
+          if [[ "$STRATEGY" == hold ]]; then flags=(--hold --comparison); fi
+          python3 tools/web/play.py --map "$ROUTE" "${flags[@]}" --evidence-dir "build/evidence/$ROUTE-$STRATEGY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: beginner-${{ matrix.route }}-${{ matrix.strategy }}-${{ github.run_attempt }}
           path: build/evidence/
