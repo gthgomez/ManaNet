@@ -4,7 +4,7 @@ on:
     inputs:
       mode:
         type: choice
-        options: [beginner]
+        options: [beginner, standard]
         default: beginner
       strategy:
         type: choice
@@ -69,6 +69,41 @@ jobs:
           name: browser-evidence
           path: build/evidence/
 
+  standard:
+    needs: play
+    if: github.head_ref == 'codex/campaign-standard'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        route: [spiral, gauntlet, s-curve, plaza]
+        start: [direct]
+        include:
+          - route: spiral
+            start: continue
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: mananet-web
+          path: build/web/
+      - env:
+          ROUTE: ${{ matrix.route }}
+          START: ${{ matrix.start }}
+        run: |
+          python3 -m pip install -r tools/web/requirements.txt
+          python3 -m playwright install --with-deps --only-shell chromium
+          flags=(--mode standard)
+          if [[ "$START" == continue ]]; then flags=(--mode beginner --continue-to next --reload-before 17); fi
+          python3 tools/web/play.py --adaptive --map "$ROUTE" "${flags[@]}" --evidence-dir "build/evidence/$ROUTE-$START"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: standard-${{ matrix.route }}-${{ matrix.start }}-${{ github.run_attempt }}
+          path: build/evidence/
   beginner:
     needs: play
     if: github.head_ref == 'codex/mananet-p0-foundations'
