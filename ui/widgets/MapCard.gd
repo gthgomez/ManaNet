@@ -27,6 +27,7 @@ func _init(map: Dictionary, launch: Callable) -> void:
 	subtitle = UI.label(map.subtitle,12,UI.DIM)
 	UI.font(subtitle,false,1)
 	description = UI.label(map.desc,15,UI.BODY,false,true)
+	description.clip_text = true
 	difficulty = UI.label(RANK[rank],13,TONE[rank],true)
 	difficulty.add_theme_stylebox_override("normal",UI.plate(Color(TONE[rank],.10),Color(TONE[rank],.65),1,3,9))
 	play = UI.button("PLAY",launch,"gold",22)
@@ -61,14 +62,14 @@ func _highlight() -> void:
 func _arrange() -> void:
 	var w := size.x
 	var h := size.y
-	var compact := h < 340
+	var compact := h < 360
 	var detail := h >= 360
 	var pad := 10. if compact else 15.
 	var width := w-pad*2
 	var ph := 48. if compact else 53.
 	var title_h := 26. if compact else 33.
 	var sub_h := 22. if detail else 0.
-	var desc_h := 0. if h < 225 else (66. if compact else 87.)
+	var desc_h := 0. if h < 219 else (72. if compact else 87.)
 	var art_h := clampf(h-pad*2-ph-title_h-sub_h-desc_h-49,0,245)
 	var y := pad
 	thumb.visible = art_h >= 38
@@ -80,7 +81,7 @@ func _arrange() -> void:
 		flag.visible = thumb.visible
 		flag.position = Vector2(13,14)
 		flag.size = Vector2(128,25)
-	title.add_theme_font_size_override("font_size",clampi(int(width/7.6),16,23) if not compact else 17)
+	title.add_theme_font_size_override("font_size",clampi(int(width/9.),16,23) if not compact else 17)
 	title.position = Vector2(pad,y)
 	title.size = Vector2(width,title_h)
 	y += title_h

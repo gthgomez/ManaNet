@@ -8,7 +8,7 @@ const MAPS: Array = [
 		"id": 0,
 		"name": "S-Curve",
 		"subtitle": "COMPROMISED SECTOR",
-		"desc": "Enemies slip past the bends quickly. Put long-range defenders between the turns.",
+		"desc": "Cover the sharp turns with a Rail Ballista between lanes.",
 		"difficulty": 3,
 		"path": [
 			Vector2(-40, 300), Vector2(250, 300), Vector2(250, 100), Vector2(450, 100),
@@ -19,7 +19,7 @@ const MAPS: Array = [
 		"id": 1,
 		"name": "Gauntlet",
 		"subtitle": "INDUSTRIAL FIREWALL",
-		"desc": "The route doubles back on the left. Place a defender inside the bend to hit both lanes.",
+		"desc": "The road doubles back. Guard the left bend to hit both lanes.",
 		"difficulty": 2,
 		"path": [
 			Vector2(-40, 480), Vector2(380, 480), Vector2(380, 340), Vector2(200, 340),
@@ -31,7 +31,7 @@ const MAPS: Array = [
 		"id": 2,
 		"name": "Spiral",
 		"subtitle": "CORPORATE PERIMETER",
-		"desc": "The long loop gives you time to react. Build near the center to cover several lanes.",
+		"desc": "Build near the center to cover both loops with one defender.",
 		"difficulty": 1,
 		"path": [
 			Vector2(-40, 300), Vector2(200, 300), Vector2(200, 100), Vector2(750, 100),
@@ -44,7 +44,7 @@ const MAPS: Array = [
 		"name": "Arcana Plaza",
 		"deployment_bonus": 300,
 		"subtitle": "NETWORK DIVISION",
-		"desc": "Cover the central bend early. The short route leaves little time for a second shot.",
+		"desc": "Guard the central bend early. Enemies have a short run to the exit.",
 		"difficulty": 3,
 		"path": [
 			Vector2(-40, 312), Vector2(4, 340), Vector2(31, 342), Vector2(178, 296),

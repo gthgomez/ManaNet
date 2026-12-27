@@ -39,6 +39,8 @@ func _ready() -> void:
 	UI.style(_settings_btn,"nav",20)
 	_base_btn.icon = preload("res://assets/sprites/production/ui/cyber_deck.svg")
 	_settings_btn.icon = preload("res://assets/sprites/production/ui/settings.svg")
+	for btn in [_base_btn,_settings_btn]:
+		btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_play_btn.pressed.connect(UI.go.bind(self, "res://scenes/MapSelectScreen.tscn"))
 	_base_btn.pressed.connect(UI.go.bind(self, "res://scenes/CyberDeckScreen.tscn"))
 	_settings_btn.pressed.connect(UI.go.bind(self, "res://scenes/SettingsScreen.tscn"))
@@ -127,7 +129,7 @@ func _apply_layout() -> void:
 		btn.custom_minimum_size.y = action_h
 		btn.add_theme_font_size_override("font_size",17 if small else 20)
 	_center(_actions,y,bw,actions_h)
-	_center(_logo,maxf(top+48,y*.43),logo_w,minf(logo_w/8.,y*.31))
+	_center(_logo,maxf(top+48,y*.39),logo_w,minf(logo_w/8.,minf(y-top-53,y*.31)))
 	_tagline.visible = not small and not narrow and y > 215
 	_tagline.add_theme_font_size_override("font_size",clampi(int(w*.014),12,18))
 	_center(_tagline,y*.69,w,28)

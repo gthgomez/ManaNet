@@ -9,7 +9,7 @@ func _draw() -> void:
 	var h := size.y
 	if w < 1 or h < 1:
 		return
-	draw_rect(Rect2(Vector2.ZERO, size), Color("0b192b"))
+	draw_rect(Rect2(Vector2.ZERO, size), Color("081323"))
 	# Sky behind the wordmark, pavement below the actions, façades either side.
 	_slice(Rect2(267, 0, 1080, 208), Rect2(.12*w, 0, .76*w, .39*h), SIDE_TOP)
 	_slice(Rect2(276, 806, 1080, 135), Rect2(.12*w, .78*h, .76*w, .22*h), SIDE_BOTTOM)
@@ -30,17 +30,23 @@ func _shade(rect: Rect2, a: float, b: float, c: float, d: float) -> void:
 	draw_polygon(_quad(rect), PackedColorArray([Color(tint,a),Color(tint,b),Color(tint,c),Color(tint,d)]))
 
 func _slice(src: Rect2, dst: Rect2, side: Side) -> void:
-	draw_texture_rect_region(CITY, dst, src)
-	var seam := dst
-	var left := side == SIDE_LEFT
-	var top := side == SIDE_TOP
-	if left or side == SIDE_RIGHT:
-		seam.size.x *= .32
-		if left:
-			seam.position.x = dst.end.x - seam.size.x
-		_shade(seam, 0 if left else 1, 1 if left else 0, 1 if left else 0, 0 if left else 1)
-	else:
-		seam.size.y *= .78
-		if top:
-			seam.position.y = dst.end.y - seam.size.y
-		_shade(seam, 0 if top else 1, 0 if top else 1, 1 if top else 0, 1 if top else 0)
+	var horizontal := side in [SIDE_LEFT, SIDE_RIGHT]
+	var start := side in [SIDE_TOP, SIDE_LEFT]
+	var span := .31 if horizontal else .82
+	var a := 1. - span if start else span
+	var t := Vector2(a,1) if horizontal else Vector2(1,a)
+	var corner := Vector2(a,0) if horizontal else Vector2(0,a)
+	var portions := [Rect2(Vector2.ZERO,t),Rect2(corner,Vector2.ONE-corner)]
+	for i in 2:
+		var part: Rect2 = portions[i]
+		var rect := Rect2(dst.position+dst.size*part.position,dst.size*part.size)
+		var area := Rect2(src.position+src.size*part.position,src.size*part.size)
+		if i == int(not start):
+			draw_texture_rect_region(CITY,rect,area)
+		else:
+			var uv := Rect2(area.position/CITY.get_size(),area.size/CITY.get_size())
+			var clear := Color(Color.WHITE,0)
+			var first := Color.WHITE if start else clear
+			var last := clear if start else Color.WHITE
+			var gradient := [first,last,last,first] if horizontal else [first,first,last,last]
+			draw_polygon(_quad(rect),PackedColorArray(gradient),_quad(uv),CITY)
