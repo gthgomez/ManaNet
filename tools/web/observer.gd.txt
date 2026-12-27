@@ -41,6 +41,8 @@ func _process(delta: float) -> void:
 				show_control(out, "deck", menu._base_btn)
 				show_control(out, "settings", menu._settings_btn)
 		"MapSelectScreen":
+			show_control(out, "runMode", scene._mode_button)
+			show_control(out, "checkpoint", scene._resume)
 			show_control(out, "nextMaps", scene._next)
 			show_control(out, "prevMaps", scene._previous)
 			show_control(out, "mapRange", scene._count)
@@ -71,6 +73,7 @@ func _process(delta: float) -> void:
 			show_control(out, "start", scene._wave_btn)
 			show_control(out, "pause", scene._pause_btn)
 			show_control(out, "resume", scene._resume_btn)
+			show_control(out, "saveExit", scene._save_btn)
 			show_control(out, "quit", scene._quit_btn)
 			show_control(out, "restart", scene._restart_btn)
 			show_control(out, "mode", scene._placement_mode_btn)
@@ -98,6 +101,7 @@ func _process(delta: float) -> void:
 			var rect: Rect2 = scene._world_rect
 			out.board = [rect.position.x, rect.position.y, rect.size.x / 900.0]
 		"EndScreen":
+			show_control(out, "next", scene._next_btn)
 			show_control(out, "result", scene._title_lbl)
 			show_control(out, "summary", scene._sub_lbl)
 			show_control(out, "menu", scene._menu_btn)
