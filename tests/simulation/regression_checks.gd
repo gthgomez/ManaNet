@@ -487,69 +487,138 @@ func _test_support_units() -> void:
 	state.dispose()
 
 func _test_summoned_units_apply_run_hp_multiplier() -> void:
-	# Regression: with a run HP multiplier above 1 (Hardened sets 1.4), units
-	# summoned during combat must get wave scaling AND the run multiplier
-	# exactly once, with health == max_health. Brood pods and the Archon's
-	# reinforcements previously applied only the wave multiplier.
-	const Director = preload("res://simulation/core/WaveDirector.gd")
-	var state := GameStateScript.new(
-		_MAPS.MAPS[0]["path"], {"hp_mult_enemies": 1.4, "rng_seed": 4242}, 0)
-	state.wave = 10
-	var wave_mult: float = state._current_enemy_hp_multiplier()
-	var run_mult: float = state._enemy_hp_mult
-	_check(is_equal_approx(run_mult, 1.4) and wave_mult > 1.0,
-		"summon HP fixture has Hardened run multiplier and wave scaling")
+	const Snapshot := preload("res://simulation/core/RunSnapshot.gd")
+	var prog := ProgressionScript.new()
+	var hardened := prog.get_run_config()
+	prog._apply_modifier_to_config("mod_hardened", hardened)
+	prog.free()
+	for run in [1.0, 1.4, 2.5, 0.00001]:
+		var cfg := {"rng_seed": 4242, "run_id": "summons", "mode": "expert"}
+		if run == 1.4:
+			cfg.merge(hardened, true)
+		elif run != 1.0:
+			cfg.hp_mult_enemies = run
+		var gs := GameStateScript.new(_MAPS.MAPS[0].path, cfg, 0)
+		gs.wave = 10
+		gs.stat_waves_survived = 9
+		if run == 1.4:
+			var restored := Snapshot.decode(JSON.parse_string(JSON.stringify(Snapshot.encode(gs))))
+			gs.dispose()
+			_check(restored != null, "Hardened checkpoint decodes")
+			if restored == null:
+				continue
+			gs = restored
+		_check(is_equal_approx(gs._enemy_hp_mult, run), "Summon fixture run multiplier %s" % run)
+		_check_summon_pulses(gs, run)
+		gs.dispose()
+		for source in ["Splitter", "Volatile", "BossSwarmCarrier"]:
+			_check_death_summons(cfg, run, source)
+		if run == 1.4:
+			gs = GameStateScript.new(_MAPS.MAPS[0].path, cfg, 0)
+			gs.wave = 60
+			gs.stat_waves_survived = 60
+			gs.game_state = "won"
+			_check(gs.begin_endless(), "Enter generated waves")
+			var first := gs._current_enemy_hp_multiplier()
+			gs.wave = 66
+			gs.wave_shop_pending = false
+			gs.stat_waves_survived = 65
+			_check(not gs.schedule().is_empty() and is_equal_approx(
+				gs._current_enemy_hp_multiplier(), first * 1.08), "Generated wave adds pressure")
+			_check_summon_pulses(gs, run)
+			gs.dispose()
 
-	# Brood pod path: a BroodEngine pulse summons SwarmMinions via _summon_pod.
-	var pod_base: int = EnemyScript.SwarmMinion.new(state.path).health
-	var expected_pod: int = maxi(1, roundi(float(pod_base) * wave_mult * run_mult))
-	var brood := Director.create("BroodEngine", state.path)
-	var pod_pending: Array = []
-	state._chapter_ability(brood, 0, pod_pending)   # prime the pulse timer
-	state._chapter_ability(brood, 1600, pod_pending)
-	_check(pod_pending.size() == 2, "BroodEngine pulse summons two pods (got %d)"
-		% pod_pending.size())
-	for pod in pod_pending:
-		_check(pod.health == expected_pod and pod.max_health == expected_pod,
-			"brood pod HP is base*wave*run exactly once (got %d, expect %d)"
-				% [pod.health, expected_pod])
-		_check(pod.summoned, "brood pod is marked summoned")
+func _check_summon_pulses(gs: GameState, run: float) -> void:
+	var queued := gs.get_wave_spawn_total()
+	var total := 0
+	for source in ["BroodEngine", "BossBrood", "BossArchon", "BossSingularity"]:
+		if gs.endless and source == "BossArchon":
+			continue  # The three pod sources together exhaust the 24-summon budget.
+		var unit := GameState.Director.create(source, gs.path)
+		var times := [1600, 4900]
+		if source == "BossSingularity":
+			unit.health = unit.max_health / 2
+			times = [700, 1600]
+		elif source != "BroodEngine":
+			times.append(8200)
+		var pending := []
+		gs._chapter_ability(unit, 0, pending)
+		for due in times:
+			var label := "%s wave %d x%s at %d" % [source, gs.wave, run, due]
+			gs._chapter_ability(unit, due - 1, pending)
+			_check(pending.is_empty(), label + " waits for timer")
+			gs._chapter_ability(unit, due, pending)
+			var expected := {"SwarmMinion": 2 if source == "BroodEngine" else 4}
+			if source == "BossArchon":
+				expected = {"Restorer": 1, "WardWeaver": 1}
+			var counts := {}
+			for child in pending:
+				counts[child.type_name] = counts.get(child.type_name, 0) + 1
+				_check_summon_hp(gs, child, run, label, false)
+			_check(counts == expected, label + " composition %s" % counts)
+			total += 2 if source in ["BroodEngine", "BossArchon"] else 4
+			_check(gs.wave_summons == total and gs.wave_target_count() == queued + total
+				and gs.get_wave_spawn_total() == queued and gs.enemies_spawned == 0,
+				label + " updates HUD without extending queue")
+			gs.enemies.append_array(pending)
+			pending.clear()
+		gs._chapter_ability(unit, 11500, pending)
+		_check(pending.is_empty(), "%s pulse limit" % source)
+	if gs.endless:
+		var overflow := []
+		gs._summon_pod(GameState.Director.create("BroodEngine", gs.path), 2, overflow)
+		_check(overflow.is_empty() and total == GameState.Director.SUMMON_LIMIT, "Endless summon limit")
+	_check_summon_rewards(gs, false)
 
-	# Archon reinforcement path: BossArchon summons Restorer + WardWeaver escorts.
-	var expected_escort := {}
-	for escort_id in ["Restorer", "WardWeaver"]:
-		var escort_base: int = Director.create(escort_id, state.path).health
-		expected_escort[escort_id] = roundi(float(escort_base) * wave_mult * run_mult)
-	var archon := Director.create("BossArchon", state.path)
-	var escort_pending: Array = []
-	state._chapter_ability(archon, 0, escort_pending)   # prime the pulse timer
-	state._chapter_ability(archon, 1600, escort_pending)
-	_check(escort_pending.size() == 2, "BossArchon pulse summons two escorts (got %d)"
-		% escort_pending.size())
-	for escort in escort_pending:
-		var expected: int = int(expected_escort.get(escort.type_name, -1))
-		_check(escort.health == expected and escort.max_health == expected,
-			"%s escort HP is base*wave*run exactly once (got %d, expect %d)"
-				% [escort.type_name, escort.health, expected])
-		_check(escort.summoned, "%s escort is marked summoned" % escort.type_name)
-	_check(state.wave_summons == 4, "summons counter counts pods and escorts (got %d)"
-		% state.wave_summons)
-	state.dispose()
+func _check_death_summons(cfg: Dictionary, run: float, source: String) -> void:
+	var gs := GameStateScript.new(_MAPS.MAPS[0].path, cfg, 0)
+	gs.wave = 10
+	var carrier := source == "BossSwarmCarrier"
+	var parent := GameState.Director.create("Enemy" if source == "Volatile" else source, gs.path)
+	if source == "Volatile":
+		parent.modifiers.append("Volatile")
+	parent.health = 0
+	gs.enemies.append(parent)
+	gs.wave_ready = false
+	var queued := gs.get_wave_spawn_total()
+	gs.enemies_spawned = queued
+	gs.update_simulation(100000)
+	var count := 4 if carrier else (3 if source == "Splitter" else 2)
+	var label := "%s x%s" % [source, run]
+	_check(gs.enemies.size() == count and gs.wave_summons == count and not gs.wave_shop_pending
+		and gs.wave_target_count() == queued + count and gs.enemies_spawned == queued,
+		label + " death spawns block completion without changing queue")
+	for child in gs.enemies:
+		_check(child is EnemyScript.SwarmMinion and (carrier or child.reward == 0), label + " minion")
+		_check_summon_hp(gs, child, run, label, carrier)
+	_check_summon_rewards(gs, carrier)
+	gs.dispose()
 
-	# Default control: without a run multiplier, pods keep wave-only scaling.
-	var plain := _make_state()
-	plain.wave = 10
-	var plain_expected: int = maxi(
-		1, roundi(float(pod_base) * plain._current_enemy_hp_multiplier()))
-	var plain_pending: Array = []
-	var plain_brood := Director.create("BroodEngine", plain.path)
-	plain._summon_pod(plain_brood, 1, plain_pending)
-	_check(plain_pending.size() == 1
-		and plain_pending[0].health == plain_expected
-		and plain_pending[0].max_health == plain_expected,
-		"default pod HP keeps wave-only scaling (got %d, expect %d)"
-			% [plain_pending[0].health, plain_expected])
-	plain.dispose()
+func _check_summon_hp(gs: GameState, child: Enemy, run: float, label: String, carrier: bool) -> void:
+	var base := GameState.Director.create(child.type_name, gs.path).health
+	var wave_hp := float(base) * gs._current_enemy_hp_multiplier()
+	# Carrier drops retain their original truncation and reward eligibility.
+	var hp := maxi(1, int(wave_hp * run) if carrier else roundi(wave_hp * run))
+	if run > 1.0:
+		_check(hp != roundi(wave_hp) and hp != roundi(wave_hp * run * run),
+			label + " distinguishes omitted and doubled multipliers")
+	if gs.wave == 10 and run == 1.4 and child is EnemyScript.SwarmMinion:
+		_check(hp == (169 if carrier else 170), label + " distinguishes truncation from rounding")
+	_check(child.health == hp and child.max_health == hp and child.summoned == (not carrier),
+		"%s %s HP %d/%d expected %d, summoned=%s" % [
+			label, child.type_name, child.health, child.max_health, hp, child.summoned])
+
+func _check_summon_rewards(gs: GameState, carrier: bool) -> void:
+	var before := gs.gold
+	for child in gs.enemies:
+		child.health = 0
+	gs.wave_ready = false
+	gs.enemies_spawned = gs.get_wave_spawn_total() - 1
+	gs.next_spawn_ms = 999999
+	gs.update_simulation(100016)
+	_check(gs.enemies.is_empty() and (gs.gold > before if carrier else gs.gold == before),
+		"Only carrier minions award Credits")
+
 
 func _test_emp_regeneration() -> void:
 	for speed in [1, 2, 3]:
