@@ -811,6 +811,11 @@ func wave_target_count() -> int:
 func wave_resolved_count() -> int:
 	return maxi(0, enemies_spawned + wave_summons - enemies.size())
 
+func _scaled_summon_health(base_hp: int) -> int:
+	return maxi(1, roundi(
+		float(base_hp) * _current_enemy_hp_multiplier() * _enemy_hp_mult
+	))
+
 func _release_fragments(source: Enemy, amount: int) -> void:
 	for i in mini(amount, maxi(0, Director.LIMIT - enemies.size())):
 		if endless and wave_summons >= Director.SUMMON_LIMIT:
@@ -820,7 +825,7 @@ func _release_fragments(source: Enemy, amount: int) -> void:
 		child.path_index = source.path_index
 		child.summoned = true
 		child.reward = 0
-		child.health = maxi(1, roundi(child.health * _current_enemy_hp_multiplier() * _enemy_hp_mult))
+		child.health = _scaled_summon_health(child.health)
 		child.max_health = child.health
 		enemies.append(child)
 		_encounter(child.type_name)
@@ -838,7 +843,7 @@ func _summon_pod(unit: Enemy, count: int, pending: Array) -> void:
 		child.pos = unit.pos + Vector2((i - 1) * 5, 0)
 		child.path_index = unit.path_index
 		child.summoned = true
-		child.health = maxi(1, roundi(child.health * _current_enemy_hp_multiplier() * _enemy_hp_mult))
+		child.health = _scaled_summon_health(child.health)
 		child.max_health = child.health
 		pending.append(child)
 		wave_summons += 1
@@ -924,7 +929,7 @@ func _chapter_ability(unit: Enemy, now: int, pending: Array) -> void:
 					var escort := Director.create(id, path)
 					escort.pos = unit.pos
 					escort.path_index = unit.path_index
-					escort.health = roundi(escort.health * _current_enemy_hp_multiplier() * _enemy_hp_mult)
+					escort.health = _scaled_summon_health(escort.health)
 					escort.max_health = escort.health
 					escort.summoned = true
 					pending.append(escort)
