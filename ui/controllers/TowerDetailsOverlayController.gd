@@ -126,8 +126,9 @@ func refresh_prices(tower: Tower, credits: int) -> void:
 	for path in _purchases:
 		var button: Button = _purchases[path]
 		var reason := _UP.restriction(tower, path)
-		button.disabled = true
+		# Disabling an affordable button mid-press cancels its release.
 		if reason != "":
+			button.disabled = true
 			button.text = reason
 			continue
 		var price := tower.path_upgrade_cost(path)
