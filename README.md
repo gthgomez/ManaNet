@@ -21,7 +21,12 @@ scripted actions run the actual simulation; the clip is silent and uses fixed
 | ![S-Curve, Gauntlet, and Spiral map choices](docs/showcase/maps.png) | ![Live wave one combat with three Plasma Repeaters](docs/showcase/combat.png) |
 
 Place six types of energy-weapon towers, earn Credits through combat, and
-protect your Cyber-Deck across a 15-wave run. This capture shows the opening
+protect your Cyber-Deck. Beginner, Standard, Hard and Expert end at waves
+15, 30, 45 and 60. After a win, continue to the next chapter when available
+or enter seeded Endless. Resume from a checkpoint, retire with a record,
+and use the Threat Archive to review enemies and modifiers.
+
+This capture shows the opening
 wave only; it does not claim a full-game clear or Android-device verification.
 
 ### Try it locally
