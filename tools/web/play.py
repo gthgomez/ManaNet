@@ -1,8 +1,11 @@
 """Run the shipped game with browser clicks. No simulation or save APIs."""
 import argparse
+import base64
+import os
 import json
 import re
 import threading
+import time
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -16,13 +19,28 @@ parser.add_argument("--touch-menus", action="store_true", help="Swipe through se
 parser.add_argument("--menus", action="store_true", help="Check pre-game navigation and launch Arcana Plaza")
 parser.add_argument("--manual", action="store_true", help="Play yourself in Chromium")
 parser.add_argument("--showcase", action="store_true", help="Capture the six-defender Plaza at reference resolution")
+parser.add_argument("--reload-before", type=int, help="Save and exit before this wave, reload the browser and resume")
+parser.add_argument("--mode", choices=["beginner", "standard", "hard", "expert"], default="beginner")
+parser.add_argument("--continue-to", choices=["next", "endless"])
+parser.add_argument("--stop-after", type=int, help="Stop after resolving this wave, without claiming victory")
+parser.add_argument("--adaptive", action="store_true", help="Respond to visible threats with branch purchases")
+parser.add_argument("--comparison", action="store_true", help="Record a genuine defeat without failing other comparisons")
 parser.add_argument("--hold", action="store_true", help="Keep the original seven-tower Spiral strategy")
 parser.add_argument("--speed", type=int, default=3, choices=[1, 2, 3])
 parser.add_argument("--map", choices=["spiral", "gauntlet", "s-curve", "plaza"], default="spiral")
+parser.add_argument("--evidence-dir", type=Path, help="Unique directory for screenshots and reports")
+parser.add_argument("--undefended", action="store_true", help="Verify defeat and return with no purchases")
+parser.add_argument("--pause-probe", action="store_true")
 args = parser.parse_args()
+if args.hold and args.adaptive:
+    parser.error("Choose one strategy")
+if args.continue_to == "endless" and not args.stop_after:
+    parser.error("Endless requires a finite --stop-after")
+if args.stop_after is not None and args.stop_after < 1:
+    parser.error("--stop-after must be positive")
 if args.showcase:
     args.map = "plaza"
-evidence = root / "build" / "evidence"
+evidence = args.evidence_dir or root / "build" / "evidence"
 evidence.mkdir(parents=True, exist_ok=True)
 
 # Normal map coordinates, in purchase order.
@@ -41,9 +59,17 @@ spots = {
               (455, 240), (655, 155), (125, 385), (526, 440), (420, 440),
               (400, 288), (235, 430)],
     "s-curve": [(330, 220), (375, 270), (525, 315), (575, 245),
-                (315, 155), (170, 225), (730, 265)],
+                (315, 155), (170, 225), (730, 265),
+                (390, 345), (515, 220), (385, 180), (585, 340),
+                (320, 330), (180, 160), (720, 340), (530, 390),
+                (590, 175), (795, 260), (260, 355), (385, 410),
+                (705, 405)],
     "gauntlet": [(290, 260), (450, 255), (610, 405), (270, 410),
-                 (480, 385), (130, 290), (640, 260)],
+                 (480, 385), (130, 290), (640, 260),
+                (205, 400), (495, 305), (340, 215), (605, 205),
+                (435, 330), (545, 395), (350, 285), (790, 405),
+                (145, 225), (130, 400), (630, 145), (700, 285),
+                (670, 200)],
 }
 
 
@@ -72,6 +98,33 @@ def click(key):
     point(c["x"], c["y"])
 
 
+def pick_patch():
+    if not args.adaptive or args.map != "plaza":
+        click("patch0")
+        return
+    # Plaza has a short exit lane. Prefer lasting fire rate and range,
+    # then extra damage or time to fire, using only the displayed offers.
+    priority = ("Adrenaline", "Targeting Matrix", "Bounty Contract", "Power Surge",
+                "Prep Time", "Entropy Field", "Prospector", "Windfall", "Expose",
+                "+1 Integrity", "Supply Drop", "Frost Vanguard", "Emergency Protocol", "War Chest")
+    panel = hud()
+    offers = {key: panel["patchTitle" + key[5:]]["text"] for key in panel
+              if re.fullmatch(r"patch[0-9]+", key)}
+    rank = {name: i for i, name in enumerate(priority)}
+    choice = min(offers, key=lambda k: rank.get(offers[k], len(rank)))
+    print("Plaza Patch", offers, "picked", choice, flush=True)
+    click(choice)
+
+
+def buy_path(key):
+    before = balance()
+    click(key)
+    if "promote" in hud():
+        click("promote")
+        wait("!h.promote")
+    wait(f"h.credits && Number(h.credits.text.replace(/[^0-9]/g,'')) < {before}", 8)
+
+
 def board(pos):
     x, y, scale = hud()["board"]
     point(x + pos[0] * scale, y + pos[1] * scale)
@@ -79,9 +132,14 @@ def board(pos):
 
 def capture(name):
     print(name, json.dumps({k: c["text"] for k, c in hud().items()
-                           if k in ("wave", "integrity", "credits", "result", "summary")}),
+                           if k in ("wave", "integrity", "credits", "result", "summary", "preview")}),
           flush=True)
     page.screenshot(path=evidence / f"{name}.png", timeout=60000)
+    if server and name in os.getenv("MANANET_REVIEW_FRAMES", "").split(","):
+        frame = page.screenshot(type="jpeg", quality=63, timeout=60000)
+        data = base64.b64encode(frame).decode("ascii")
+        for i in range(0, len(data), 3000):
+            print(f"FRAME-{name} " + data[i:i+3000], flush=True)
 
 
 def balance():
@@ -91,6 +149,8 @@ def balance():
 def purchase(index):
     if args.map == "plaza" and index < len(plaza_loadout):
         return plaza_loadout[index]
+    if args.adaptive and index == 7:
+        return "lightning"
     return "sniper"
 
 
@@ -110,7 +170,10 @@ def swipe_to_plaza():
 
     wait("h.play", 90)
     tap("settings")
-    wait("h.Controls")
+    wait("h.Controls && h.pause_on_tower_info")
+    auto_pause = hud()["pause_on_tower_info"]["text"]
+    tap("pause_on_tower_info")
+    wait(f"h.pause_on_tower_info.text !== {json.dumps(auto_pause)}")
     tap("Controls")
     wait("h.placement_mode")
     tap("back")
@@ -158,6 +221,62 @@ def swipe_to_plaza():
     tap("resume")
     wait("h.start && !h.resume")
     capture("touch-resumed")
+
+    def tap_tower():
+        h = hud()
+        x, y, scale = h["board"]
+        px, py = spots["plaza"][0]
+        box = page.locator("#canvas").bounding_box()
+        page.touchscreen.tap(box["x"] + (x + px * scale) * box["width"] / h["width"],
+                             box["y"] + (y + py * scale) * box["height"] / h["height"])
+        page.wait_for_timeout(650)
+
+    tap("archer")
+    tap_tower()
+    if "confirm" in hud():
+        tap("confirm")
+    wait("Number(h.credits.text.replace(/[^0-9]/g,'')) < 600")
+    tap("archer")
+    tap_tower()
+    wait("h.details")
+    for width, height in [(568, 320), (900, 600), (1280, 720)]:
+        page.set_viewport_size({"width": width, "height": height})
+        page.wait_for_timeout(900)
+        tap("details")
+        wait("h.buy0 && h.tiers0 && h.closeDetails")
+        for idx in range(3):
+            h = hud()
+            buy = h[f"buy{idx}"]
+            if not (0 < buy["x"] < h["width"] and 0 < buy["y"] < h["height"]):
+                raise RuntimeError(f"Purchase outside {width}x{height}")
+            tap(f"tiers{idx}")
+            wait("h.expanded && h.expanded.text.includes('5 ·')")
+            capture(f"tiers-{width}-{idx}")
+        if width == 568:
+            before = balance()
+            price = int(re.search(r"\d+", hud()["buy0"]["text"])[0])
+            tap("buy0")
+            wait("!h.closeDetails && h.details")
+            if balance() != before - price:
+                raise RuntimeError("Incorrect path purchase charge")
+            tap("details")
+            wait("h.tiers0 && h.tiers0.text.includes('8% to 11%')")
+            capture("grid-toxin-568")
+        tap("closeDetails")
+        wait("!h.closeDetails && h.details")
+    tap("closePanel")
+    wait("h.start && !h.details")
+    tap("start")
+    wait("!h.start")
+    tap_tower()
+    wait("h.details")
+    tap("details")
+    wait("h.closeDetails")
+    start = hud()["sim_ms"]
+    page.wait_for_timeout(650)
+    if hud()["sim_ms"] <= start:
+        raise RuntimeError("Details froze combat with auto-pause off")
+    capture("touch-live-inspection")
 
 
 def launch_with_evidence(url):
@@ -222,6 +341,13 @@ def browse_menus():
     """Use only player inputs and the read-only HUD, with a fresh browser profile."""
     wait("h.play", 90)
     capture("home")
+    click("archive")
+    wait("h.intel")
+    if "0 / 30" not in hud()["intel"]["text"]:
+        raise RuntimeError("Discoveries before a first encounter")
+    capture("unknown")
+    click("back")
+    wait("h.play")
     click("settings")
     wait("h.fast_promotion_enabled")
     capture("settings")
@@ -280,12 +406,61 @@ def browse_menus():
     check_battle_menu()
 
 
+def measure_pause():
+    # Browser frame intervals include software WebGL and compositor overhead.
+    for label, duration in (("active", 1500), ("paused", 30000)):
+        if label == "paused":
+            click("pause")
+            wait("h.resume")
+        capture(label)
+        before_frame = hud()
+        frames = page.evaluate("""duration => new Promise(resolve => {
+            const times = [];
+            function sample(t) {
+                times.push(t);
+                if (t - times[0] >= duration) resolve(times);
+                else requestAnimationFrame(sample);
+            }
+            requestAnimationFrame(sample);
+        })""", duration)
+        after_frame = hud()
+        for field in ("battlefield", "sim_ms", "frames_drawn", "draw_calls"):
+            print(label, field, before_frame[field], after_frame[field], flush=True)
+        if label == "paused":
+            for field in ("battlefield", "sim_ms", "credits", "integrity"):
+                if before_frame[field] != after_frame[field]:
+                    raise RuntimeError(f"{field} changed during pause")
+        intervals = sorted(b-a for a, b in zip(frames, frames[1:]))
+        print(label, "rAF ms p50/p95", intervals[len(intervals)//2],
+              intervals[int(.95*len(intervals))], flush=True)
+        (evidence / (label + ".json")).write_text(json.dumps(frames))
+    before = hud()["mode"]["text"]
+    click("mode")
+    wait(f"h.mode.text !== {json.dumps(before)}")
+    click("mode")
+    wait(f"h.mode.text === {json.dumps(before)}")
+    page.set_viewport_size({"width": 1280, "height": 720})
+    wait("h.resume && h.width / h.height > 1.7")
+    capture("paused-resized")
+    if hud()["sim_ms"] != after_frame["sim_ms"]:
+        raise RuntimeError("Settings or resize advanced paused combat")
+    click("resume")
+    wait("!h.resume")
+    page.set_viewport_size({"width": 720, "height": 480})
+    wait("h.width / h.height < 1.6")
+
+
 def play():
     wait("h.play", 90)
     capture("menu")
     click("play")
     wait("h.map2")
     capture("maps")
+    for _ in range(4):
+        if args.mode in hud()["runMode"]["text"].lower():
+            break
+        click("runMode")
+    wait(f"h.runMode.text.toLowerCase().includes({json.dumps(args.mode)})")
     target_map = "map" + str(["spiral", "gauntlet", "s-curve", "plaza"].index(args.map))
     for _ in range(3):
         panel = hud()
@@ -295,20 +470,82 @@ def play():
     click(target_map)
     wait("h.start && h.sniper", 45)
     click(f"speed{args.speed}")
+    click("pause")
+    wait("h.runInfo && h.resume")
+    replay_info = hud()["runInfo"]["text"]
+    print("Run", replay_info, flush=True)
+    capture("run-info")
+    click("resume")
+    wait("h.start && !h.resume")
     # Reject clicks that could start combat instead of buying a defender.
     h = hud()
     x, y, scale = h["board"]
     for px, py in spots[args.map][:7 if args.hold else None]:
         if abs(x + px * scale - h["start"]["x"]) < 105 and abs(y + py * scale - h["start"]["y"]) < 28:
             raise RuntimeError(f"Start Wave covers placement {(px, py)}")
+    started = time.monotonic()
+    first_leak = None
+    history = []
     built = []
     maxed = set()
-    for wave in range(1, 16):
+    wave = 0
+    continuation = args.continue_to
+    decisions = []
+    finished_paths = set()
+    supported = set()
+    while True:
+        wave += 1
         wait("h.start && !h.patch0")
-        if int(re.search(r"\d+", hud()["wave"]["text"])[0]) != wave:
+        if args.reload_before == wave:
+            before_reload = hud()
+            click("pause")
+            wait("h.saveExit")
+            if replay_info.split("#")[-1] != hud()["runInfo"]["text"].split("#")[-1]:
+                raise RuntimeError("Continuation changed the seed")
+            click("saveExit")
+            wait("h.play")
+            click("archive")
+            wait("h.intel")
+            known = hud()["intel"]["text"]
+            if not 0 < int(known.split("/")[0].split()[-1]) <= 30:
+                raise RuntimeError("Missing encounters")
+            capture("archive")
+            page.wait_for_timeout(2500)
+            page.reload()
+            wait("h.play", 90)
+            click("archive")
+            wait("h.intel")
+            if hud()["intel"]["text"] != known:
+                raise RuntimeError("Archive changed across reload")
+            print("Persistent", known, flush=True)
+            click("back")
+            wait("h.play")
+            click("play")
+            wait("h.checkpoint")
+            click("checkpoint")
+            wait("h.start && !h.patch0", 60)
+            for field in ("credits", "integrity", "wave"):
+                if before_reload[field]["text"] != hud()[field]["text"]:
+                    raise RuntimeError(f"Reload changed {field}")
+            click("pause")
+            wait("h.runInfo && h.resume")
+            if replay_info.split("#")[-1] != hud()["runInfo"]["text"].split("#")[-1]:
+                raise RuntimeError("Reload changed the seed")
+            click("resume")
+            wait("h.start && !h.resume")
+            capture(f"resume-{wave}")
+        label = hud()["wave"]["text"]
+        goal_match = re.search(r"(\d+)\s*/\s*(\d+|∞|Endless)", label)
+        if not goal_match or int(goal_match[1]) != wave:
             raise RuntimeError("Unexpected wave")
+        goal = int(goal_match[2]) if goal_match[2].isdigit() else None
+        if args.continue_to == "endless" and continuation is None and goal is not None:
+            raise RuntimeError("Missing Endless HUD")
+        warning = hud().get("preview", {}).get("text", "")
         target = len(spots[args.map])
-        if args.map == "spiral" and (args.hold or wave < 11):
+        if args.map in ("gauntlet", "s-curve"):
+            target = 7 if wave < 9 else (10 if wave < 11 else (14 if wave < 13 else target))
+        elif args.map == "spiral" and (args.hold or wave < 11):
             target = 7
         elif args.map == "spiral" and wave < 13:
             target = 10
@@ -320,6 +557,10 @@ def play():
             click("closePanel")
         if args.showcase:
             target = 6
+        if args.hold:
+            target = min(7, target)
+        if args.undefended:
+            target = 0
         armed = None
         while len(built) < target:
             kind = purchase(len(built))
@@ -358,6 +599,25 @@ def play():
             page.wait_for_timeout(1500)
             capture("plaza-combat")
             return
+        if args.adaptive and warning:
+            for index, pos in enumerate(built):
+                kind = purchase(index)
+                counter = (kind == "sniper" and "Pierce" in warning
+                           or kind == "lightning" and "EMP" in warning
+                           or kind == "archer" and "Detect" in warning)
+                if not counter or balance() < 80:
+                    continue
+                board(pos)
+                if "path2" in hud() and not hud()["path2"]["disabled"]:
+                    before = balance()
+                    buy_path("path2")
+                    if balance() < before:
+                        decisions.append([wave, warning, kind, pos, "Bottom", before-balance()])
+                        print("Counter", decisions[-1], flush=True)
+                if "closePanel" in hud():
+                    click("closePanel")
+                if decisions and decisions[-1][0] == wave:
+                    break
         if len(built) == target:
             for pos in built:
                 if pos in maxed:
@@ -378,30 +638,134 @@ def play():
                     maxed.add(pos)
                 if "closePanel" in hud():
                     click("closePanel")
+        if args.adaptive and wave >= 16 and balance() >= 80:
+            # Work through each sightline once. Avoid re-opening every capped
+            # tower late in the run. Only buy while the HUD permits it.
+            for index, pos in enumerate(built):
+                if pos in finished_paths or purchase(index) != "sniper":
+                    continue
+                board(pos)
+                for _ in range(5):
+                    if "path0" not in hud() or hud()["path0"]["disabled"]:
+                        if balance() >= 320:
+                            finished_paths.add(pos)
+                        break
+                    before = balance()
+                    buy_path("path0")
+                    decisions.append([wave, warning, "sniper", pos, "Top", before - balance()])
+                if "closePanel" in hud():
+                    click("closePanel")
+                break
+        # Stagger range and reveal coverage after the first two chapters.
+        if args.adaptive and wave > 30 and balance() >= 450:
+            for index, pos in enumerate(built):
+                if pos in supported or purchase(index) not in ("lightning", "sniper"):
+                    continue
+                board(pos)
+                for _ in range(2):
+                    if "path1" not in hud() or hud()["path1"]["disabled"]:
+                        break
+                    before = balance()
+                    buy_path("path1")
+                    decisions.append([wave, warning, purchase(index), pos, "Middle", before - balance()])
+                supported.add(pos)
+                if "closePanel" in hud():
+                    click("closePanel")
+                break
         print(f"Wave {wave}: {len(built)} built, {len(maxed)} at max base level", flush=True)
         capture(f"{wave:02}-ready")
+        wait("h.start && !h.promote")
+        wave_integrity = hud()["integrity"]["text"]
         click("start")
         wait("!h.start || h.result")
         if args.map == "plaza":
             page.wait_for_timeout(2400)
+        if wave == 3 and args.pause_probe:
+            measure_pause()
         capture(f"{wave:02}-combat")
         if args.map == "plaza" and wave == 7 and not hud().get("patch0"):
             board(built[1])
             if "closePanel" in hud():
                 capture("plaza-selection")
                 click("closePanel")
-        wait("h.patch0 || h.result", 240)
+        deadline = time.monotonic() + 240
+        while True:
+            current = hud()
+            integrity = current.get("integrity", {}).get("text")
+            if first_leak is None and ((integrity and integrity != wave_integrity) or
+                                       "GAME OVER" in current.get("result", {}).get("text", "").upper()):
+                first_leak = wave
+            if current.get("patch0") or current.get("result"):
+                break
+            if time.monotonic() > deadline:
+                raise TimeoutError(f"Wave {wave} did not resolve")
+            page.wait_for_timeout(300)
+        history.append(dict(wave=wave, elapsed=round(time.monotonic()-started, 2),
+                            first_leak=first_leak, map=args.map, mode=args.mode, goal=goal, run_info=replay_info,
+                            hold=args.hold, adaptive=args.adaptive, decisions=decisions.copy(),
+                            undefended=args.undefended, placements=built.copy(),
+                            max_base=len(maxed), hud=current))
+        (evidence / "journey.json").write_text(json.dumps(history, indent=2))
+        print("First leak", first_leak, "elapsed", history[-1]["elapsed"], flush=True)
         if "result" in hud():
             capture("result")
-            if wave != 15 or "VICTORY" not in hud()["result"]["text"].upper():
+            if args.undefended:
+                if "GAME OVER" not in hud()["result"]["text"].upper():
+                    raise RuntimeError("Expected defeat without towers")
+                click("retry")
+                wait("h.start && h.wave", 60)
+                if not re.search(rf"\b1\s*/\s*{goal}\b", hud()["wave"]["text"]):
+                    raise RuntimeError("Retry did not restore the selected campaign")
+                capture("retry-wave-one")
+                click("pause")
+                wait("h.quit")
+                click("quit")
+                wait("h.quit.text.includes('?')")
+                click("quit")
+                wait("h.play", 45)
+                return
+            elif "GAME OVER" in hud()["result"]["text"].upper() and args.comparison:
+                print(f"Comparison loss on wave {wave}", flush=True)
+            elif wave != goal or "VICTORY" not in hud()["result"]["text"].upper():
                 raise RuntimeError(f"Defeat on wave {wave}")
+            elif continuation and (not args.stop_after or wave < args.stop_after):
+                if continuation == "endless":
+                    secured = int(re.search(r"(\d+) available", hud()["reward"]["text"])[1])
+                    entry_wave = wave
+                click(continuation)
+                if not args.stop_after or continuation != "next":
+                    continuation = None
+                wait("h.start || h.patch0")
+                if "patch0" in hud():
+                    pick_patch()
+                continue
             click("menu")
             wait("h.play")
             capture("returned")
             return
         capture(f"{wave:02}-patch")
-        click("patch0")
-    raise RuntimeError("Missing results screen")
+        if args.stop_after == wave:
+            if goal is None:
+                pick_patch()
+                wait("h.start && !h.patch0")
+                if not re.search(rf"\b{wave + 1}\s*/\s*Endless", hud()["wave"]["text"]):
+                    raise RuntimeError("Generated boss did not resolve")
+                capture("endless-next")
+                click("pause")
+                wait("h.quit && h.quit.text.includes('Retire')")
+                click("quit")
+                wait("h.quit.text.includes('?')")
+                click("quit")
+                wait("h.play", 60)
+                capture("retired")
+                expected = secured + 6 * ((wave - entry_wave) // 5)
+                actual = int(re.sub(r"\D", "", hud()["bank"]["text"]))
+                if actual != expected or "1 retired" not in hud()["record"]["text"]:
+                    raise RuntimeError(f"Expected {expected} Shards and one retirement, got {actual}")
+                print("Retired after", wave, "bank", actual, "secured", secured, flush=True)
+            print(f"Stopped after wave {wave}, no victory claimed", flush=True)
+            return
+        pick_patch()
 
 
 server = None

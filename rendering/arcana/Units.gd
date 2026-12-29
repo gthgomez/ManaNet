@@ -34,6 +34,26 @@ func provision(names: Array) -> bool:
 		textures[key] = atlas
 	return true
 
+# Only the shipped resource directory participates. Candidate bakes stay
+# outside the export. Remember misses so combat performs no filesystem polling.
+var aliases := {}
+
+func resolve_actor(id: String) -> String:
+	if textures.has(id):
+		return id
+	if aliases.has(id):
+		return aliases[id]
+	var fallback: String = GameState.Director.ROSTER.get(id, ["","",0,"Enemy"])[3]
+	var path := "res://assets/arcana/%s.png" % id
+	if ResourceLoader.exists(path):
+		var sheet := load(path) as Texture2D
+		var side := 384 if id.begins_with("Boss") else 256
+		if sheet and sheet.get_width() == 4 * side and sheet.get_height() == 3 * side:
+			textures[id] = sheet
+			return id
+	aliases[id] = fallback
+	return fallback
+
 func glow(c: CanvasItem, p: Vector2, size: Vector2, color: Color) -> void:
 	c.draw_texture_rect(halo,Rect2(p-size*.5,size),false,color)
 
@@ -148,7 +168,7 @@ func _sentry(c: Node2D, t: Tower, p: Vector2, ms: int, motion: bool) -> void:
 			recoil = clampf(1.-float(ms-t.last_shot_ms)/140.,0.,1.)
 	glow(c,p+Vector2(4,1),Vector2(size*1.14,size*.52),Color(.002,.009,.04,.89))
 	glow(c,p,Vector2(size*.88,size*.34),Color(0,0,.02,.76))
-	_cell(c,key,frame,p-aim*recoil*2.4,size,.77,Color.WHITE)
+	_cell(c,key,frame,p-aim*recoil*2.4,size,.77,Color("98667c") if t.suppressed_until > ms else Color.WHITE)
 	if key in TURNS:
 		if ms < t.muzzle_flash_until:
 			var tip := p+aim*size*.387-Vector2(0,size*.403)
@@ -171,7 +191,7 @@ func _sentry(c: Node2D, t: Tower, p: Vector2, ms: int, motion: bool) -> void:
 			glow(c,lens,Vector2(61,60),Color(tint,.53))
 
 func _walker(c: Node2D, e: Enemy, p: Vector2, ms: int, motion: bool, tint: Color) -> void:
-	var key := e.type_name if textures.has(e.type_name) else "Enemy"
+	var key := resolve_actor(e.type_name)
 	var size := float(e.radius)*(4.25 if key.begins_with("Boss") else 3.45)
 	var index := mini(e.path_index+1,e.path.size()-1)
 	var heading: Vector2 = e.path[index]-e.path[maxi(0,index-1)]
@@ -193,6 +213,39 @@ func _walker(c: Node2D, e: Enemy, p: Vector2, ms: int, motion: bool, tint: Color
 	if ms<e.frozen_until:
 		tint *= Color(.57,1.,1.55)
 	_cell(c,key,step+4*row,p,size,.675,tint,row==0 and heading.x<0)
+	var center := p - Vector2(0, size * .26)
+	for i in e.modifiers.size():
+		var tag: String = e.modifiers[i]
+		var sides := GameState.Director.MODIFIERS.find(tag) + 3
+		var point := center + Vector2(-12 + i*20, -13)
+		c.draw_circle(point, 8., Color("101529"))
+		c.draw_arc(point, 6., -PI/2, 1.5*PI, sides, [FOCUS, Color.SILVER, EDGE, Color.GOLD, Color.CYAN, Color.ORANGE_RED][sides-3], 2., true)
+	if e.type_name in ["BossNull","Nullcaster","BossTime","Chronophage"] and e.cue_start <= ms and ms < e.pulse_due and e.disrupt_until <= ms:
+		var reach: float = {"BossNull":145., "Nullcaster":108., "BossTime":195., "Chronophage":125.}[e.type_name]
+		c.draw_arc(p, reach, 0, TAU, 36, Color(1,.35,.19,.76), 2., true)
+	if e.type_name == "BossSingularity":
+		c.draw_arc(center, 29., 0, TAU, 3 + e.stage, [EDGE, FOCUS, Color.GOLD][e.stage-1], 4., true)
+	elif e.type_name == "PrismGuardian":
+		c.draw_arc(center, 14., 0, TAU, 3, EDGE, 2., true)
+	elif e.haste_until > ms:
+		c.draw_line(center, center + Vector2(-10,5), Color.GOLD, 3.)
+	if e.type_name == "Restorer":
+		c.draw_line(center - Vector2(5,0), center + Vector2(5,0), EDGE, 3.)
+		c.draw_line(center - Vector2(0,5), center + Vector2(0,5), EDGE, 3.)
+	elif e.type_name == "WardWeaver":
+		c.draw_arc(center, 8., 0, TAU, 6, FOCUS, 2., true)
+	elif e.type_name == "ManaLeech" and e.cue_start <= ms and ms < e.pulse_due:
+		c.draw_arc(center, 125., 0, TAU, 30, Color(FOCUS, .55), 1.5, true)
+	if e.ward_hp > 0:
+		c.draw_arc(center, size * .4, 0, TAU, 6, EDGE, 2., true)
+	if ms >= e.disrupt_until:
+		if e.type_name == "Splitter":
+			for i in [-1, 0, 1]:
+				c.draw_circle(center + Vector2(5 * i, -15), 2., FOCUS)
+		if e.pulse_due > ms and ms >= e.cue_start:
+			c.draw_arc(center, 17., -PI/2., TAU - PI/2., 16, FOCUS, 2., true)
+		if e.link_target != null and ms < e.link_until:
+			c.draw_line(center, center + e.link_target.pos - e.pos, EDGE, 2., true)
 	glow(c,p-Vector2(0,size*.247),Vector2(size*.61,size*.29),Color(1,.07,.23,.2*tint.a))
 
 static func _depth(a: Object,b: Object) -> bool:
@@ -210,5 +263,7 @@ func draw(c: Node2D, state: GameState, shift: Vector2, motion: bool, colors: Cal
 		var p: Vector2 = item.pos + shift
 		if item is Tower:
 			_sentry(c,item,p,ms,motion)
+			if ms < item.drained_until:
+				c.draw_line(p - Vector2(8, 0), p + Vector2(8, 0), FOCUS, 3.)
 		else:
 			_walker(c,item,p,ms,motion,colors.call(item,ms,ms))

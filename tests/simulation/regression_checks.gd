@@ -12,6 +12,8 @@ var _fail_count: int = 0
 
 func _init() -> void:
 	print("--- SIMULATION REGRESSION CHECKS ---")
+	_test_endless()
+	_test_expert()
 	_test_late_pressure()
 	_test_event_queue()
 	_test_wave_shop_gate()
@@ -26,6 +28,13 @@ func _init() -> void:
 	_test_flame_burst_density_is_tick_phase_independent()
 	_test_burn_dps_is_tick_independent()
 	_test_boss_regen_works_at_sixty_fps()
+	_test_emp_regeneration()
+	_test_campaign_schedule()
+	_test_support_units()
+	_test_summoned_units_apply_run_hp_multiplier()
+	_test_standard_campaign()
+	_test_upgrade_projections()
+	_test_pause_rebase()
 	_test_mage_vulnerability_applies_to_hit()
 	_test_projectile_swept_hit_at_high_speed()
 	_test_wave_shop_actions_require_pending()
@@ -329,6 +338,322 @@ func _test_burn_dps_is_tick_independent() -> void:
 	_check(absf(float(c) - 30.0) <= 2.0, "30 dps burn deals ~30 dmg/s at 32ms ticks (got %d)" % c)
 	_check(absi(a - b) <= 1 and absi(b - c) <= 1,
 		"burn damage is tick-size independent (%d/%d/%d)" % [a, b, c])
+
+func _test_pause_rebase() -> void:
+	var state := _make_straight_state()
+	state.wave_ready = false
+	state.next_spawn_ms = 999999999
+	state.update_simulation(100000)
+	state.update_simulation(100016)
+	var before := state.sim_now()
+	state.toggle_pause()
+	state.toggle_pause()
+	state.resume_clock(130016)
+	state.update_simulation(130016)
+	_check(state.sim_now() == before, "Frozen scene skips 30 seconds without catch-up")
+	state.update_simulation(130032)
+	_check(state.sim_now() == before + 16, "Combat advances normally after pause")
+	state.dispose()
+
+func _test_upgrade_projections() -> void:
+	const Paths = preload("res://data/upgrade_paths.gd")
+	for kind in Paths.UPGRADE_PATHS:
+		var tower := TowerScript.new(Vector2.ZERO, kind, 1)
+		for path in _MAPS.PATH_KEYS:
+			for tier in range(6):
+				tower.tracker.path_levels[path] = tier
+				var before := tower.tracker.to_dict()
+				var summary: String = Paths.change(tower, path)
+				_check(not summary.is_empty() and before == tower.tracker.to_dict(),
+					"Projection preserves %s %s %d" % [kind, path, tier])
+				if kind == "archer" and path == "Top" and tier == 1:
+					_check(summary == "Root 8% → 11% · 1.2s", "Grid-Toxin shows actual root odds")
+				if tier == 5:
+					_check(Paths.restriction(tower, path) == "Max tier", "Tier five has no sixth price")
+			tower.tracker.path_levels[path] = 0
+
+func _test_campaign_schedule() -> void:
+	const Director = preload("res://simulation/core/WaveDirector.gd")
+	var state := _make_state()
+	_check(Director.create("invalid", state.path) == null, "Reject unknown IDs")
+	_check(Director.group("Enemy", 0, 0, 1).is_empty(), "Reject nonpositive interval")
+	_check(Director.build(1, 0, "invalid", 1, 8, 700).is_empty(), "Reject unknown mode")
+	for number in range(1, 16):
+		state.wave = number
+		state.wave_enemy_total = 8 + 2 * mini(2, number - 1) + 4 * maxi(0, number - 3)
+		state.enemies_spawned = 0
+		state.enemies.clear()
+		var rng_before := state.rng.state
+		var groups := state.schedule()
+		var replay := Director.build(state.run_seed, state.map_id, state.mode, number,
+			state.wave_enemy_total, state.spawn_interval_ms)
+		_check(groups.is_read_only() and groups == replay, "Frozen replay %d" % number)
+		var expected := 0
+		for group in groups:
+			_check(group.start == expected and group.is_read_only(), "Group timing %d" % number)
+			_check(group.boss == (expected == 0 and number % 5 == 0), "Boss placement %d" % number)
+			for i in group.count:
+				state.spawn_enemy(expected)
+				var spawned: Enemy = state.enemies.back()
+				_check(spawned.type_name == group.id, "Scheduled spawn %d" % number)
+				if group.id == "Dashling":
+					_check(not spawned.stealthed, "Runner is visible")
+				expected += group.interval
+				_check(state.next_spawn_ms == expected, "Spawn interval matches preview")
+		_check(state.enemies_spawned == state.get_wave_spawn_total(), "All groups counted")
+		_check(state.rng.state == rng_before, "Schedules and jitter preserve combat RNG")
+	state.dispose()
+
+func _test_standard_campaign() -> void:
+	var state := GameStateScript.new(_MAPS.MAPS[3].path, {"mode":"standard", "rng_seed":4242}, 3)
+	_check(state.goal == 30 and state.lives == 8 and state.gold == 600, "Standard preserves Plaza deployment budget")
+	for number in range(16, 31):
+		state.wave = number
+		state.wave_enemy_total = 42
+		state.spawn_interval_ms = state._current_spawn_interval_ms()
+		var groups := state.schedule()
+		var ids := groups.map(func(g): return g.id)
+		_check(not groups.is_empty() and state.get_wave_spawn_total() == 42 + int(number % 5 == 0),
+			"Standard counts scheduled escorts and bosses %d" % number)
+		if number == 18:
+			_check(ids.slice(0, 3) == ["ArmoredTank", "Restorer", "Dashling"], "Convoy healer follows armor before runners")
+		if number == 28:
+			_check(ids.count("Splitter") == 3, "Fragment Storm has three discrete bursts")
+	state.dispose()
+	var normal := _convoy_trial(false)
+	var interrupted := _convoy_trial(true)
+	print("Convoy same seeded formation, measuring post-hit healing, hp restored %d vs %d" % [normal, interrupted])
+	_check(normal > interrupted and interrupted == 0, "EMP cuts convoy regeneration before first pulse")
+
+func _convoy_trial(interrupt: bool) -> int:
+	var state := GameStateScript.new(_MAPS.MAPS[2].path, {"mode":"standard", "rng_seed":4242}, 2)
+	state.wave = 18
+	state.wave_enemy_total = 42
+	var ids := state.schedule()
+	var tank := GameState.Director.create(ids[0].id, state.path)
+	var support := GameState.Director.create(ids[1].id, state.path)
+	tank.health = 60
+	state.enemies.append_array([tank, support])
+	state._tick_support(support, 0)
+	if interrupt:
+		var tower := TowerScript.new(Vector2.ZERO, "lightning", 1)
+		tower.tracker.path_levels.Bottom = 1
+		state.apply_hit(tower, support, 1, 1200)
+	var before := tank.health
+	state._tick_support(support, 1800)
+	var gain := tank.health - before
+	state.dispose()
+	return gain
+
+func _test_support_units() -> void:
+	const Director = preload("res://simulation/core/WaveDirector.gd")
+	var state := _make_straight_state()
+	var target := EnemyScript.new(state.path)
+	target.health = 40
+	var healer := Director.create("Restorer", state.path)
+	var weaver := Director.create("WardWeaver", state.path)
+	state.enemies.append_array([target, healer, weaver])
+	state._tick_support(healer, 0)
+	state._tick_support(weaver, 0)
+	state._tick_support(healer, 1800)
+	state._tick_support(weaver, 1800)
+	_check(target.health == 52 and target.ward_hp == 0, "One support pulse per recipient")
+	healer.disrupt_until = 5200
+	state._tick_support(healer, 4000)
+	state._tick_support(weaver, 4000)
+	_check(target.health == 52 and target.ward_hp == 15, "EMP blocks heal while ward applies")
+	state._tick_support(target, 5800)
+	_check(target.ward_hp == 0, "Temporary ward expires")
+	target.pos += Vector2(160, 0)
+	state._tick_support(healer, 7000)
+	_check(target.health == 52, "Healing requires proximity")
+	state.enemies.clear()
+	var splitter := Director.create("Splitter", state.path)
+	splitter.health = 0
+	state.enemies.append(splitter)
+	state.enemies_spawned = state.get_wave_spawn_total()
+	state.wave_ready = false
+	state.update_simulation(100000)
+	_check(state.wave_summons == 3 and state.enemies.size() == 3 and not state.wave_shop_pending,
+		"Splitter children must resolve before the Patch")
+	var credits := state.gold
+	for child in state.enemies:
+		_check(child.summoned and child.reward == 0 and child is EnemyScript.SwarmMinion, "No recursive split or reward")
+		child.health = 0
+	state.enemies_spawned -= 1
+	state.next_spawn_ms = 999999
+	state.update_simulation(100016)
+	_check(state.enemies.is_empty() and state.gold == credits, "Summons cannot farm Credits")
+	state.dispose()
+
+func _test_summoned_units_apply_run_hp_multiplier() -> void:
+	const Snapshot := preload("res://simulation/core/RunSnapshot.gd")
+	var prog := ProgressionScript.new()
+	var hardened := prog.get_run_config()
+	prog._apply_modifier_to_config("mod_hardened", hardened)
+	prog.free()
+	for run in [1.0, 1.4, 2.5, 0.00001]:
+		var cfg := {"rng_seed": 4242, "run_id": "summons", "mode": "expert"}
+		if run == 1.4:
+			cfg.merge(hardened, true)
+		elif run != 1.0:
+			cfg.hp_mult_enemies = run
+		var gs := GameStateScript.new(_MAPS.MAPS[0].path, cfg, 0)
+		gs.wave = 10
+		gs.stat_waves_survived = 9
+		if run == 1.4:
+			var restored := Snapshot.decode(JSON.parse_string(JSON.stringify(Snapshot.encode(gs))))
+			gs.dispose()
+			_check(restored != null, "Hardened checkpoint decodes")
+			if restored == null:
+				continue
+			gs = restored
+		_check(is_equal_approx(gs._enemy_hp_mult, run), "Summon fixture run multiplier %s" % run)
+		_check_summon_pulses(gs, run)
+		gs.dispose()
+		for source in ["Splitter", "Volatile", "BossSwarmCarrier"]:
+			_check_death_summons(cfg, run, source)
+		if run == 1.4:
+			gs = GameStateScript.new(_MAPS.MAPS[0].path, cfg, 0)
+			gs.wave = 60
+			gs.stat_waves_survived = 60
+			gs.game_state = "won"
+			_check(gs.begin_endless(), "Enter generated waves")
+			var first := gs._current_enemy_hp_multiplier()
+			gs.wave = 66
+			gs.wave_shop_pending = false
+			gs.stat_waves_survived = 65
+			_check(not gs.schedule().is_empty() and is_equal_approx(
+				gs._current_enemy_hp_multiplier(), first * 1.08), "Generated wave adds pressure")
+			_check_summon_pulses(gs, run)
+			gs.dispose()
+
+func _check_summon_pulses(gs: GameState, run: float) -> void:
+	var queued := gs.get_wave_spawn_total()
+	var total := 0
+	for source in ["BroodEngine", "BossBrood", "BossArchon", "BossSingularity"]:
+		if gs.endless and source == "BossArchon":
+			continue  # The three pod sources together exhaust the 24-summon budget.
+		var unit := GameState.Director.create(source, gs.path)
+		var times := [1600, 4900]
+		if source == "BossSingularity":
+			unit.health = unit.max_health / 2
+			times = [700, 1600]
+		elif source != "BroodEngine":
+			times.append(8200)
+		var pending := []
+		gs._chapter_ability(unit, 0, pending)
+		for due in times:
+			var label := "%s wave %d x%s at %d" % [source, gs.wave, run, due]
+			gs._chapter_ability(unit, due - 1, pending)
+			_check(pending.is_empty(), label + " waits for timer")
+			gs._chapter_ability(unit, due, pending)
+			var expected := {"SwarmMinion": 2 if source == "BroodEngine" else 4}
+			if source == "BossArchon":
+				expected = {"Restorer": 1, "WardWeaver": 1}
+			var counts := {}
+			for child in pending:
+				counts[child.type_name] = counts.get(child.type_name, 0) + 1
+				_check_summon_hp(gs, child, run, label, false)
+			_check(counts == expected, label + " composition %s" % counts)
+			total += 2 if source in ["BroodEngine", "BossArchon"] else 4
+			_check(gs.wave_summons == total and gs.wave_target_count() == queued + total
+				and gs.get_wave_spawn_total() == queued and gs.enemies_spawned == 0,
+				label + " updates HUD without extending queue")
+			gs.enemies.append_array(pending)
+			pending.clear()
+		gs._chapter_ability(unit, 11500, pending)
+		_check(pending.is_empty(), "%s pulse limit" % source)
+	if gs.endless:
+		var overflow := []
+		gs._summon_pod(GameState.Director.create("BroodEngine", gs.path), 2, overflow)
+		_check(overflow.is_empty() and total == GameState.Director.SUMMON_LIMIT, "Endless summon limit")
+	_check_summon_rewards(gs, false)
+
+func _check_death_summons(cfg: Dictionary, run: float, source: String) -> void:
+	var gs := GameStateScript.new(_MAPS.MAPS[0].path, cfg, 0)
+	gs.wave = 10
+	var carrier := source == "BossSwarmCarrier"
+	var parent := GameState.Director.create("Enemy" if source == "Volatile" else source, gs.path)
+	if source == "Volatile":
+		parent.modifiers.append("Volatile")
+	parent.health = 0
+	gs.enemies.append(parent)
+	gs.wave_ready = false
+	var queued := gs.get_wave_spawn_total()
+	gs.enemies_spawned = queued
+	gs.update_simulation(100000)
+	var count := 4 if carrier else (3 if source == "Splitter" else 2)
+	var label := "%s x%s" % [source, run]
+	_check(gs.enemies.size() == count and gs.wave_summons == count and not gs.wave_shop_pending
+		and gs.wave_target_count() == queued + count and gs.enemies_spawned == queued,
+		label + " death spawns block completion without changing queue")
+	for child in gs.enemies:
+		_check(child is EnemyScript.SwarmMinion and (carrier or child.reward == 0), label + " minion")
+		_check_summon_hp(gs, child, run, label, carrier)
+	_check_summon_rewards(gs, carrier)
+	gs.dispose()
+
+func _check_summon_hp(gs: GameState, child: Enemy, run: float, label: String, carrier: bool) -> void:
+	var base := GameState.Director.create(child.type_name, gs.path).health
+	var wave_hp := float(base) * gs._current_enemy_hp_multiplier()
+	# Carrier drops retain their original truncation and reward eligibility.
+	var hp := maxi(1, int(wave_hp * run) if carrier else roundi(wave_hp * run))
+	if run > 1.0:
+		_check(hp != roundi(wave_hp) and hp != roundi(wave_hp * run * run),
+			label + " distinguishes omitted and doubled multipliers")
+	if gs.wave == 10 and run == 1.4 and child is EnemyScript.SwarmMinion:
+		_check(hp == (169 if carrier else 170), label + " distinguishes truncation from rounding")
+	_check(child.health == hp and child.max_health == hp and child.summoned == (not carrier),
+		"%s %s HP %d/%d expected %d, summoned=%s" % [
+			label, child.type_name, child.health, child.max_health, hp, child.summoned])
+
+func _check_summon_rewards(gs: GameState, carrier: bool) -> void:
+	var before := gs.gold
+	for child in gs.enemies:
+		child.health = 0
+	gs.wave_ready = false
+	gs.enemies_spawned = gs.get_wave_spawn_total() - 1
+	gs.next_spawn_ms = 999999
+	gs.update_simulation(100016)
+	_check(gs.enemies.is_empty() and (gs.gold > before if carrier else gs.gold == before),
+		"Only carrier minions award Credits")
+
+
+func _test_emp_regeneration() -> void:
+	for speed in [1, 2, 3]:
+		var state := _make_straight_state()
+		state.wave_ready = false
+		state.next_spawn_ms = 999999999
+		state.speed_multiplier = float(speed)
+		var boss := EnemyScript.BossRegenerator.new(state.path)
+		boss.health = 300
+		boss.max_health = 600
+		state.enemies.append(boss)
+		var coil := TowerScript.new(Vector2(100, 100), "lightning", 1)
+		coil.tracker.path_levels["Bottom"] = 1
+		var wall := 100000
+		state.update_simulation(wall)
+		state.apply_hit(coil, boss, 1, state.sim_now())
+		_check(boss.disrupt_until == 1200, "EMP starts on the simulation clock")
+		for tick in range(10):
+			wall += 10
+			state.update_simulation(wall)
+		state.apply_hit(coil, boss, 1, state.sim_now())
+		_check(boss.disrupt_until == state.sim_now() + 1200, "EMP refreshes without stacking")
+		var hp: int = boss.health
+		boss.regen_accum = 0.25
+		for tick in range(120 / speed):
+			wall += 10
+			state.update_simulation(wall)
+		_check(boss.health == hp and is_equal_approx(boss.regen_accum, 0.25),
+			"EMP suppresses healing through expiry at %dx" % speed)
+		boss.disrupt_until = state.sim_now() + 5
+		state.update_simulation(wall + 10)
+		var expected: float = 0.25 + 45.0 * (10 * speed - 5) / 1000.0
+		_check(is_equal_approx(float(boss.health - hp) + boss.regen_accum, expected),
+			"Only post-expiry fractions heal at %dx" % speed)
+		state.dispose()
 
 func _test_boss_regen_works_at_sixty_fps() -> void:
 	var state := _make_straight_state()
@@ -857,3 +1182,108 @@ func _test_late_pressure() -> void:
 	_check(state.wave_summons == 4 and state.wave_resolved_count() == 1, "Carrier death advances the HUD count")
 	_check(state.wave_target_count() == state.get_wave_spawn_total() + 4, "summons never extend the spawn queue")
 	state.dispose()
+
+func _test_expert() -> void:
+	const D := preload("res://simulation/core/WaveDirector.gd")
+	var seen := {}
+	_check(D.FORMATIONS.size() == 60 and D.BOSSES.size() == 12, "Campaign length")
+	for wave in range(1,61):
+		var groups := D.build(913, 2, "expert", wave, 65, 470)
+		_check(groups == D.build(913, 2, "expert", wave, 65, 470), "Expert replay")
+		var tags := []
+		var preview := false
+		for entry in groups:
+			preview = preview or entry.id == D.FEATURE[wave-1]
+			seen[entry.id] = true
+			tags.append_array(entry.modifiers)
+			_check(D.compatible(entry.id, entry.modifiers), "Legal modifier")
+		_check(preview, "Featured enemy present %d" % wave)
+		if wave >= 31 and wave <= 36:
+			_check(tags == [D.MODIFIERS[wave-31]], "Single introduction")
+	_check(seen.size() == 30 and D.ROSTER.size() == 30, "All 18 units and 12 bosses")
+	_check(not D.compatible("Enemy", ["Volatile","Veiled"]), "No invisible brood")
+	var state := _make_state()
+	state.lives = state.starting_capacity + 2
+	state._perm_cd_mult = .66
+	state._perm_range_mult = 1.28
+	state._perm_kill_bonus = 8
+	for number in range(31,61):
+		state.wave = number
+		var offers := state._draw_wave_shop_offers()
+		_check(offers.size() == 3, "Three meaningful options after permanent caps")
+		for card in offers:
+			_check(card.id not in ["life_recover","emergency_protocol","targeting_matrix","adrenaline","bounty_contract"], "No wasted offer")
+	var core := D.create("BossSingularity",state.path)
+	var pending := []
+	core.shields = 0
+	core.health = roundi(core.max_health * .66)
+	state._chapter_ability(core,0,pending)
+	_check(core.stage == 2 and pending.is_empty(), "Warn before swarm")
+	for ms in [700,1600,3100]:
+		state._chapter_ability(core,ms,pending)
+	_check(core.stage == 3 and pending.size() == 8, "Two pods then exposed core")
+	for child in pending:
+		_check(child.summoned and child.modifiers.is_empty(), "No recursive modifiers")
+	state.dispose()
+
+func _test_endless() -> void:
+	const D := preload("res://simulation/core/WaveDirector.gd")
+	var valid := true
+	var varied := {}
+	var peak := 0
+	for seed_value in range(8):
+		for index in range(160):
+			var wave := 61 + index if index < 159 else 9000000000000000000
+			var groups := D.generate(seed_value,2,"expert",wave)
+			if groups.is_empty() or groups != D.generate(seed_value,2,"expert",wave) or not groups.is_read_only():
+				valid = false
+				continue
+			if index == 0:
+				varied[hash(groups)] = true
+			var start := 0
+			var supports := 0
+			var count := 0
+			for g in groups:
+				valid = valid and g.start == start and g.interval > 0 and g.count > 0 and D.compatible(g.id,g.modifiers)
+				start += g.interval*g.count
+				count += g.count
+				if g.id in D.SUPPORT:
+					supports += g.count
+			peak = maxi(peak,start)
+			valid = valid and groups[0].boss == (wave%5 == 0) and D.spend(groups) <= D.budget(wave)
+			valid = valid and supports <= 2 and count <= 64 and start <= 27000 and is_finite(D.pressure(wave)) and D.pressure(wave) < 102.0
+	_check(valid and varied.size() > 1,"1280 bounded schedules, eight seeds and extreme indices. Longest spawn window %d ms" % peak)
+	# Independent combat fixture, from the end-of-Expert boundary. Oversized
+	# reserve lets the soak finish even if the fixture leaks every attacker.
+	var gs := GameStateScript.new(_MAPS.MAPS[0].path, {"mode":"expert","rng_seed":912},0)
+	gs.wave = 60
+	gs.stat_waves_survived = 60
+	gs.game_state = "won"
+	gs.lives = 5000
+	_check(gs.begin_endless() and gs.wave == 61, "Endless follows the authored finale")
+	for point in [Vector2(360,240),Vector2(520,245),Vector2(380,370),Vector2(655,250),Vector2(245,365),Vector2(590,445),Vector2(140,230),Vector2(665,400)]:
+		var t := gs._configure_tower(Tower.new(point,"sniper",gs.towers.size()+1))
+		t.level = 5
+		t.tracker.path_levels.Top = 5
+		gs.towers.append(t)
+	var memory := OS.get_static_memory_usage()
+	var started := Time.get_ticks_usec()
+	var steps := 0
+	var max_tick := 0
+	var max_children := 0
+	gs.speed_multiplier = 3.0
+	while gs.wave <= 85 and steps < 60000 and gs.game_state == "playing":
+		if gs.wave_shop_pending:
+			gs.apply_action({"type":"wave_shop_skip"},steps*16)
+		if gs.wave_ready:
+			gs.start_wave()
+		steps += 1
+		var before := Time.get_ticks_usec()
+		gs.update_simulation(steps*16)
+		max_tick = maxi(max_tick,Time.get_ticks_usec()-before)
+		max_children = maxi(max_children,gs.wave_summons)
+		gs.drain_events()
+	var elapsed := Time.get_ticks_usec()-started
+	print("ENDLESS SOAK wave=%d sim_ms=%d steps=%d elapsed_us=%d mean_us=%d max_us=%d memory_delta=%d peak_live=%d max_children=%d leaks=%d" % [gs.wave,gs.sim_now(),steps,elapsed,elapsed/maxi(steps,1),max_tick,OS.get_static_memory_usage()-memory,gs.peak_live,max_children,5000-gs.lives])
+	_check(gs.wave == 86 and gs.peak_live <= D.LIMIT and max_children <= D.SUMMON_LIMIT,"25 generated combat waves including five bosses")
+	gs.dispose()

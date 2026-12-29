@@ -30,11 +30,52 @@ var _slide_tween: Tween
 var _destination := 0
 var _changing_focus := false
 
+var _mode_button: Button
+var _resume: Button
+var _mode := "beginner"
+
+func _cycle_mode() -> void:
+	var names := GameState.Director.GOALS.keys()
+	_mode = names[(names.find(_mode) + 1) % names.size()]
+	_refresh_mode()
+
+func _refresh_mode() -> void:
+	var cfg := Progression.get_run_config()
+	var hits := int(cfg.get("starting_lives_override", -1))
+	if hits < 0:
+		hits = GameState.Director.LIVES[_mode] + int(cfg.get("extra_lives", 0))
+	_mode_button.text = "%s  ›\n%d waves · %d hits" % [_mode.capitalize(), GameState.Director.GOALS[_mode], hits]
+
+func _resume_saved() -> void:
+	var record := Progression.checkpoint()
+	if record.is_empty():
+		return
+	Progression.pending_map_id = int(record.map)
+	Progression.pending_mode = record.mode
+	Progression.pending_resume = "endless" if record.wave == GameState.Director.CHAPTERS.back() and not record.get("endless",false) and str(record.get("checkpoint","")).ends_with("/won") else "next"
+	UI.go(self, "res://scenes/GameScreen.tscn")
+
 func _ready() -> void:
 	UI.city(self)
 	_top_bar.add_child(_shards_pill)
 	UI.header(_top_bar,_title,_back_btn,_shards_pill)
 	_shards_lbl.text = str(Progression.get_banked_rp())
+	_title.text = ""
+	_title.mouse_filter = Control.MOUSE_FILTER_PASS
+	_mode_button = UI.button("", _cycle_mode, "selected", 13)
+	_title.add_child(_mode_button)
+	_mode_button.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_refresh_mode()
+	var saved := Progression.checkpoint()
+	if not saved.is_empty():
+		var resumed := Progression.Snapshot.decode(saved)
+		if resumed != null:
+			_resume = UI.button("Resume %d" % (resumed.wave + (1 if resumed.game_state == "won" else 0)), _resume_saved, "gold", 12)
+			if resumed.game_state == "won" and resumed.goal == GameState.Director.CHAPTERS.back():
+				_resume.text = "Endless"
+			_resume.tooltip_text = "%s · %s" % [Maps.MAPS[resumed.map_id].name, resumed.mode.capitalize()]
+			add_child(_resume)
+		resumed.dispose()
 	_back_btn.pressed.connect(_on_back)
 	FocusManager.back_pressed.connect(_on_back)
 	_build_modifier_strip()
@@ -95,10 +136,13 @@ func _apply_layout() -> void:
 	Layout.apply_rect(_scroll,Rect2(area.position.x,y,span,h))
 	for card in _card_container.get_children():
 		card.custom_minimum_size = Vector2(card_w,h)
-	var bw := minf(198., (w-95.)*.5)
+	var bw := minf(198., (w-(126 if _resume else 95))*.5)
 	Layout.apply_rect(_previous,Rect2(area.position.x,bottom,bw,48))
 	Layout.apply_rect(_next,Rect2(area.end.x-bw,bottom,bw,48))
 	Layout.apply_rect(_count,Rect2(area.position.x+bw,bottom,w-2*bw,48))
+	if _resume:
+		_count.hide()
+		Layout.apply_rect(_resume, Rect2(area.position.x + bw + 3, bottom, w - 2*bw - 6, 48))
 	for i in _play_btns.size():
 		if _play_btns[i].has_focus():
 			first = clampi(first, i-_columns+1, i)
@@ -172,6 +216,8 @@ func _on_play_map(map_id: int) -> void:
 	var button: Button = _play_btns[ORDER.find(map_id)]
 	if has_meta("leaving") or not _scroll.get_global_rect().has_point(button.get_global_rect().get_center()):
 		return
+	Progression.pending_mode = _mode
+	Progression.pending_resume = ""
 	Progression.pending_map_id = map_id
 	UI.go(self,"res://scenes/GameScreen.tscn")
 

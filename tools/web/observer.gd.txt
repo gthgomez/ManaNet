@@ -39,8 +39,16 @@ func _process(delta: float) -> void:
 			if menu:
 				show_control(out, "play", menu._play_btn)
 				show_control(out, "deck", menu._base_btn)
+				show_control(out, "archive", menu._archive)
+				show_control(out, "record", menu._record)
+				show_control(out, "bank", menu._rp_pill_label)
+				if is_instance_valid(menu._library):
+					show_control(out, "intel", menu._summary)
+					show_control(out, "back", menu._close)
 				show_control(out, "settings", menu._settings_btn)
 		"MapSelectScreen":
+			show_control(out, "runMode", scene._mode_button)
+			show_control(out, "checkpoint", scene._resume)
 			show_control(out, "nextMaps", scene._next)
 			show_control(out, "prevMaps", scene._previous)
 			show_control(out, "mapRange", scene._count)
@@ -59,17 +67,34 @@ func _process(delta: float) -> void:
 				show_control(out, key, scene._buttons[key])
 		"GameScreen":
 			show_control(out, "wave", scene._wave_label)
+			show_control(out, "preview", scene._instruction_label)
+			out.battlefield = [scene.renderer.battlefield_frames, scene.renderer.battlefield_draws]
+			out.sim_ms = scene.game_state.sim_now()
+			out.frames_drawn = Engine.get_frames_drawn()
+			out.draw_calls = Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
+			for i in scene._path_upg_btns.size():
+				show_control(out, "path%d" % i, scene._path_upg_btns[i])
 			show_control(out, "credits", scene._gold_label)
 			show_control(out, "integrity", scene._lives_label)
 			show_control(out, "start", scene._wave_btn)
 			show_control(out, "pause", scene._pause_btn)
 			show_control(out, "resume", scene._resume_btn)
+			show_control(out, "saveExit", scene._save_btn)
+			show_control(out, "runInfo", scene._pause_sector)
 			show_control(out, "quit", scene._quit_btn)
 			show_control(out, "restart", scene._restart_btn)
 			show_control(out, "mode", scene._placement_mode_btn)
 			show_control(out, "details", scene._info_btn)
 			if scene._details.is_open():
 				show_control(out, "closeDetails", scene._details.close_btn)
+				show_control(out, "expanded", scene._details._tier_text)
+				var row_index := 0
+				for key in scene._details._purchases:
+					var purchase: Button = scene._details._purchases[key]
+					show_control(out, "buy%d" % row_index, purchase)
+					show_control(out, "tiers%d" % row_index, purchase.get_parent().get_child(0))
+					row_index += 1
+			show_control(out, "promote", scene._promotion_confirm_btn)
 			show_control(out, "upgrade", scene._base_upg_btn)
 			show_control(out, "closePanel", scene._close_panel_btn)
 			show_control(out, "confirm", scene._confirm_placement_btn)
@@ -81,10 +106,15 @@ func _process(delta: float) -> void:
 			if scene._wave_shop_modal.visible:
 				for i in scene._wave_shop._card_btns.size():
 					show_control(out, "patch%d" % i, scene._wave_shop._card_btns[i])
+					show_control(out, "patchTitle%d" % i, scene._wave_shop._cards[i].label)
 			var rect: Rect2 = scene._world_rect
 			out.board = [rect.position.x, rect.position.y, rect.size.x / 900.0]
 		"EndScreen":
+			show_control(out, "retry", scene._retry_btn)
+			show_control(out, "next", scene._next_btn)
+			show_control(out, "endless", scene._endless_btn)
 			show_control(out, "result", scene._title_lbl)
+			show_control(out, "reward", scene._reward_lbl)
 			show_control(out, "summary", scene._sub_lbl)
 			show_control(out, "menu", scene._menu_btn)
 	window.manaHUD = JSON.stringify(out)

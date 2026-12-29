@@ -52,7 +52,7 @@ func _unmount(scene: Node) -> void:
 	scene.queue_free()
 	await get_tree().process_frame
 
-func _click_control(ctrl: Control) -> void:
+func _click_control(ctrl: Control, hold_for_refresh := false) -> void:
 	var pos: Vector2 = ctrl.get_global_rect().get_center()
 	var down := InputEventMouseButton.new()
 	down.button_index = MOUSE_BUTTON_LEFT
@@ -60,6 +60,9 @@ func _click_control(ctrl: Control) -> void:
 	down.position = pos
 	down.global_position = pos
 	get_viewport().push_input(down)
+	if hold_for_refresh:
+		await get_tree().process_frame
+		await get_tree().process_frame
 	var up := InputEventMouseButton.new()
 	up.button_index = MOUSE_BUTTON_LEFT
 	up.pressed = false
@@ -159,6 +162,16 @@ func _test_game_screen_clicks() -> void:
 		"the details overlay owns the pause")
 	await _click_control(game._details.close_btn)
 	_check(not game._details.is_open() and not gs.paused, "closing defender info restores the run")
+
+	# A real tap can span HUD refreshes between press and release.
+	await _click_control(game._info_btn)
+	var credits_before: int = gs.gold
+	var price := tower.path_upgrade_cost("Top")
+	await _click_control(game._details._purchases["Top"], true)
+	_check(not game._details.is_open() and tower.tracker.path_levels.Top == 1
+		and gs.gold == credits_before - price, "held path purchase closes and charges exactly once")
+	if game._details.is_open():
+		await _click_control(game._details.close_btn)
 
 	# Speed and pause/resume.
 	await _click_control(game._speed_btns[1])

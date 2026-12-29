@@ -22,6 +22,10 @@ var _rp_pill := UI.balance_pill(_rp_pill_label)
 var _mute_btn := CheckButton.new()
 var _mute_pill := PanelContainer.new()
 var _retry: Button
+var _archive := UI.button("Threat Archive", _open_archive, "nav", 15)
+var _library: PanelContainer
+var _close: Button
+var _summary: Label
 
 func _ready() -> void:
 	UI.city(self, true)
@@ -48,6 +52,7 @@ func _ready() -> void:
 	_play_btn.pressed.connect(UI.go.bind(self, "res://scenes/MapSelectScreen.tscn"))
 	_base_btn.pressed.connect(UI.go.bind(self, "res://scenes/CyberDeckScreen.tscn"))
 	_settings_btn.pressed.connect(UI.go.bind(self, "res://scenes/SettingsScreen.tscn"))
+	add_child(_archive)
 	add_child(_rp_pill)
 	_mute_pill.add_theme_stylebox_override("panel", UI.plate(Color("0c192bef"), UI.EDGE))
 	_mute_btn.text = "Sound"
@@ -60,7 +65,7 @@ func _ready() -> void:
 	_mute_pill.add_child(_mute_btn)
 	add_child(_mute_pill)
 	_refresh_history()
-	var order := [_mute_btn,_play_btn,_base_btn,_settings_btn]
+	var order := [_mute_btn,_archive,_play_btn,_base_btn,_settings_btn]
 	if Progression.has_pending_run():
 		_retry = UI.button(BrandCopy.SAVE_RETRY, _retry_save, "warn")
 		_retry.name = "RetrySaveBtn"
@@ -92,20 +97,24 @@ func _retry_save() -> void:
 func _refresh_history() -> void:
 	_rp_pill_label.text = str(Progression.get_banked_rp())
 	var history: Array = Progression.get_profile().get("run_history", [])
-	_context.text = "%d maps   •   %d waves per run" % [Maps.MAPS.size(), Maps.MAX_WAVE]
+	_context.text = "%d maps   ·   %d to %d waves" % [Maps.MAPS.size(), Intel.CHAPTERS.front(), Intel.CHAPTERS.back()]
 	_record.text = ""
 	if history.is_empty():
 		return
 	var best := 0
 	var wins := 0
+	var retired := 0
 	for entry in history:
 		best = maxi(best, int(entry.get("waves",0)))
 		wins += int(entry.get("won",false))
+		retired += int(entry.get("abandoned", false) and not entry.get("won", false))
 	var last: Dictionary = history.back()
 	var id := int(last.get("map_id",-1))
 	if id >= 0 and id < Maps.MAPS.size():
 		_context.text = "%s  ·  Last reached Wave %d" % [Maps.MAPS[id].name, last.get("waves",0)]
-	_record.text = "Best: Wave %d   ·   %dW / %dL" % [best, wins, history.size()-wins]
+	_record.text = "Best: Wave %d   ·   %dW / %dL" % [best, wins, history.size()-wins-retired]
+	if retired:
+		_record.text += "  ·  %d retired" % retired
 
 func _center(item: Control, y: float, w: float, h: float) -> void:
 	Layout.apply_rect(item,Rect2(roundf((size.x-w)*.5),roundf(y),roundf(w),roundf(h)))
@@ -148,4 +157,117 @@ func _apply_layout() -> void:
 	UI.compact_balance(_rp_pill,narrow)
 	var pw := 94.0 if narrow else 154.0
 	Layout.apply_rect(_rp_pill,Rect2(w-margin-pw,top,pw,48))
+	var aw := minf(188., available - pw - 130.)
+	_archive.text = "Threat Archive" if aw >= 158 else "Intel"
+	Layout.apply_rect(_archive, Rect2(margin+118+(available-118-pw-aw)*.5,top,aw,48))
 	Layout.apply_rect(_mute_pill,Rect2(margin,top,118,48))
+
+const Intel := preload("res://simulation/core/WaveDirector.gd")
+const NOTES := {
+	"Enemy":"The breach sends a scout down the shortest open lane.",
+	"SwarmMinion":"Shards of a broken core travel in dense packs.",
+	"Dashling":"A courier burns its reserves for speed.",
+	"FastScout":"A stolen veil conceals it from ordinary towers.",
+	"FlyingDrone":"A scout hides in the static above the lane.",
+	"ArmoredTank":"Layered iron absorbs a share of each strike.",
+	"HeavyBrute":"A captive capacitor shields its chassis.",
+	"Splitter":"Three Fragments escape when its shell breaks.",
+	"Restorer":"A stolen conduit heals a wounded neighbor.",
+	"WardWeaver":"A loom of light grants temporary allied shields.",
+	"ManaLeech":"Drains nearby towers and slows their attacks.",
+	"PhaseRunner":"Slips out of reach after a short warning.",
+	"BossShieldBrute":"A relic guard absorbs a fixed number of strikes.",
+	"BossSwarmCarrier":"A brood nests inside its veiled hull.",
+	"BossRegenerator":"A living forge repairs its wounds.",
+	"BossPhantom":"The king disappears between pulses.",
+	"BossColossus":"Heavy armor crumbles with each hit.",
+	"BossArchon":"Calls in healers and shield bearers."
+}
+
+func _open_archive() -> void:
+	if is_instance_valid(_library):
+		return
+	_actions.hide()
+	_mute_pill.hide()
+	_archive.hide()
+	_library = PanelContainer.new()
+	var frame_style := UI.plate(Color("0c192b"), UI.EDGE)
+	frame_style.set_content_margin_all(12)
+	_library.add_theme_stylebox_override("panel", frame_style)
+	add_child(_library)
+	_library.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var body := VBoxContainer.new()
+	_library.add_child(body)
+	var header := HBoxContainer.new()
+	body.add_child(header)
+	var known: Dictionary = Progression.get_profile().get("threats", {})
+	_summary = UI.label("Threat Archive  %d / 30" % known.size(), 17, UI.ICE, true)
+	_summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(_summary)
+	_close = UI.button("Back", _close_archive)
+	_close.custom_minimum_size = Vector2(88,48)
+	header.add_child(_close)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	body.add_child(scroll)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(list)
+	var records: Dictionary = Progression.get_profile().get("records", {})
+	for map_id in Maps.MAPS.size():
+		for mode in Intel.GOALS:
+			for route in ["direct", "continued"]:
+				var key := "%d/%s/endless/%s" % [map_id, mode, route]
+				if records.has(key):
+					list.add_child(UI.label("Endless  ·  %s  ·  %s (%s)  ·  Best %d" % [Maps.MAPS[map_id].name, mode.capitalize(), route, records[key]], 15, UI.SUN, true, true))
+	var actors := preload("res://rendering/arcana/Units.gd").new()
+	var added := {}
+	for index in Intel.FORMATIONS.size():
+		var ids: PackedStringArray = Intel.FORMATIONS[index].split(" ")
+		if Intel.BOSSES.has(index+1):
+			ids.append(Intel.BOSSES[index+1])
+		for id in ids:
+			if added.has(id):
+				continue
+			added[id] = true
+			var data: Array = Intel.ROSTER[id]
+			var row := HBoxContainer.new()
+			row.focus_mode = Control.FOCUS_ALL
+			list.add_child(row)
+			var portrait := TextureRect.new()
+			portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			portrait.custom_minimum_size = Vector2(80,84)
+			var frame := AtlasTexture.new()
+			var visual := actors.resolve_actor(id)
+			frame.atlas = load("res://assets/arcana/%s.png" % visual)
+			var side := 384 if id.begins_with("Boss") else 256
+			frame.region = Rect2(0,0,side,side)
+			portrait.texture = frame
+			row.add_child(portrait)
+			var copy := VBoxContainer.new()
+			copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			row.add_child(copy)
+			if not known.has(id):
+				portrait.modulate = Color("415673")
+				copy.add_child(UI.label("Unknown  ·  Wave %d" % (index+1),16,UI.DIM))
+				continue
+			copy.add_child(UI.label("%s  ·  Wave %d  ·  %d defeated" % [data[0],index+1,known[id]],16,UI.ICE,true,true))
+			copy.add_child(UI.label(data[7] if data.size()>7 else NOTES[id],15,UI.BODY,false,true))
+			copy.add_child(UI.label(data[1],15,UI.MINT,true,true))
+	_close.grab_focus()
+
+func _close_archive() -> void:
+	_library.queue_free()
+	_library = null
+	_actions.show()
+	_mute_pill.show()
+	_archive.show()
+	_archive.grab_focus()
+
+func _unhandled_input(event: InputEvent) -> void:
+	if is_instance_valid(_library) and event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		_close_archive()

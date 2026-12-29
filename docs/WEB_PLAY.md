@@ -16,7 +16,17 @@ python tools/web/play.py --url https://mananet-play.vercel.app/
 
 Add `--headed` to watch the run from a graphical desktop or `--manual` to take control yourself. On a server without a display, use the default headless Chromium. The game still renders every frame using WebGL. For a normal desktop playthrough without automation, open the launch link directly.
 
-The automated route selects Spiral, clicks the 3× speed button, builds seven Rail Ballistas, buys base upgrades and takes the first offered Patch. It reinforces with three more Ballistas before wave 11 and another three before wave 13. It uses the live shop, including continuous placement. The random wave and Patch rolls are untouched. It requires a wave 15 victory and a successful return to the menu. A defeat preserves the end screen and fails the victory check. Use `--hold` to test the original seven-tower Spiral strategy without late reinforcements. Other routes are available via `--map gauntlet` or `--map s-curve`. Use `--speed 1` for regular speed. These are strategies to try, with no guaranteed wins.
+The automated route selects Spiral, clicks the 3× speed button, builds seven Rail Ballistas, buys base upgrades and takes the first offered Patch. It reinforces with three more Ballistas before wave 11 and another three before wave 13. It uses the live shop, including continuous placement. Beginner groups come from the seeded schedule. The player reads the HUD goal and leaves Patch rolls untouched. It requires a victory at the visible goal and a successful return to the menu. A defeat preserves the end screen and fails the victory check. Use `--hold` to test the original seven-tower Spiral strategy without late reinforcements. Other routes are available via `--map gauntlet` or `--map s-curve`. Use `--speed 1` for regular speed. These are strategies to try, with no guaranteed wins.
+
+Use `--adaptive` to respond to the incoming hint. The player buys Kernel Pierce for armor, Laser Focus for stealth when a Repeater is available, and EMP for shields or healing when a Spire is in range of the route. This strategy also reinforces, so its results cannot isolate the contribution of a single upgrade. Use `--hold --comparison` to keep the seven-tower cap and record a genuine loss without suppressing input failures. `--undefended` expects defeat. `--pause-probe` samples browser animation intervals and engine counters on wave 3 before and during 30 seconds of pause, changes a setting twice and resizes before resuming.
+
+```sh
+python3 tools/web/play.py --map spiral --mode beginner --adaptive --evidence-dir build/evidence/spiral-adaptive
+python3 tools/web/play.py --map spiral --hold --comparison --evidence-dir build/evidence/spiral-hold
+python3 tools/web/play.py --map plaza --stop-after 5 --evidence-dir build/evidence/plaza-five
+```
+
+Each journey.json records visible purchases, wave outcomes and the first observed Integrity drop. An early stop is a partial playthrough. The runner rejects missing mode or continuation controls. Only use those routes when the game presents them.
 
 Screenshots go to `build/evidence/` and wave summaries go to stdout. Archive the directory before repeating a run if you want to keep previous screenshots. A compact window or slow software graphics can affect timing. Check the last screenshot and the console if a click times out.
 
@@ -44,3 +54,23 @@ Godot draws the entire interface on a canvas. Opening the game with the `#playte
 Use [Browser playtest](https://github.com/gthgomez/ManaNet/actions/workflows/web-play.yml) → Run workflow to build a chosen revision. The job uploads the playable static files as `mananet-web` and screenshots as `browser-evidence`. The Linux runner uses Chromium with software WebGL, so a run may take considerably longer than on a gaming PC.
 
 The Vercel project is `mananet-play`. Its build command is `bash tools/web/bootstrap.sh`, its output directory is `build/web` and it needs no package install command. Only deploy the contents of the web output directory. Serve the WASM file as `application/wasm` over HTTPS.
+
+## Campaign and Endless evidence
+
+Build this branch with `bash tools/web/bootstrap.sh` before testing locally. The public deployment may serve a different revision. The following commands use a clean browser profile for each invocation.
+
+```sh
+for mode in beginner standard hard expert; do
+  for sector in s-curve gauntlet spiral plaza; do
+    python3 tools/web/play.py --adaptive --mode "$mode" --map "$sector" --evidence-dir "build/evidence/$sector-$mode" || exit 1
+  done
+done
+python3 tools/web/play.py --mode expert --undefended --evidence-dir build/evidence/retry
+python3 tools/web/play.py --adaptive --continue-to next --stop-after 60 --reload-before 46 --evidence-dir build/evidence/chapters
+python3 tools/web/play.py --adaptive --continue-to endless --stop-after 65 --evidence-dir build/evidence/uninterrupted
+python3 tools/web/play.py --mode expert --adaptive --continue-to endless --reload-before 62 --stop-after 65 --evidence-dir build/evidence/reload
+```
+
+The player reads the visible wave goal and clicks only enabled controls. It uses a planned layout, generally favors Ballistas, reacts to counter hints, and buys reach after 30. The first available Patch is a simple heuristic. A reload uses Save & exit before the named wave, opens the Archive, refreshes Chromium, checks discovery count and resumes. Compare the Credits, Integrity and wave labels on both sides of the refresh. Checkpoint payload corruption, blocked writes and retry belong in the isolated save suite.
+
+At 65 the Endless test must reach the next build phase and confirm retirement. A finite stop during another mode only documents progress. Each run archives screenshots and journey.json. Capture timestamps measure wall time including player actions and screenshots. Use the browser trace for first observed leaks and simulation diagnostics for precise timing. Software WebGL and emulated touch do not establish device performance.

@@ -2,10 +2,20 @@ name: Browser playtest
 on:
   workflow_dispatch:
     inputs:
+      mode:
+        type: choice
+        options: [beginner, standard, hard, expert]
+        default: beginner
+      strategy:
+        type: choice
+        options: [reinforce, hold, adaptive]
+        default: adaptive
       route:
         type: choice
         options: [spiral, plaza, gauntlet, s-curve, showcase]
         default: spiral
+  pull_request:
+    paths: ['tools/web/**', 'simulation/**', 'rendering/**', 'scenes/**', 'ui/**', 'data/**', '.github/workflows/web-play.yml']
   push:
     branches: [main, 'codex/mananet-*']
     paths: ['tools/web/**', 'simulation/**', 'assets/arcana/**', 'rendering/**', 'scenes/**', 'ui/**', 'data/**', 'project.godot', '.github/workflows/web-play.yml']
@@ -34,19 +44,168 @@ jobs:
           path: build/web/
           if-no-files-found: error
       - env:
+          MODE: ${{ inputs.mode || 'beginner' }}
+          STRATEGY: ${{ inputs.strategy || 'reinforce' }}
           ROUTE: ${{ inputs.route || 'spiral' }}
         run: |
           python3 -m pip install -r tools/web/requirements.txt
           python3 -m playwright install --with-deps --only-shell chromium
-          python3 tools/web/play.py --menus
-          python3 tools/web/play.py --touch-menus
+          python3 tools/web/play.py --menus --evidence-dir build/evidence/menus
+          python3 tools/web/play.py --touch-menus --evidence-dir build/evidence/touch
+          python3 tools/web/play.py --mode expert --undefended --evidence-dir build/evidence/retry
+          if [[ "${{ github.event_name }}" == pull_request ]]; then
+            exit 0
+          fi
           if [[ "$ROUTE" == showcase ]]; then
             python3 tools/web/play.py --showcase
           else
-            python3 tools/web/play.py --map "$ROUTE"
+            flags=()
+            if [[ "$STRATEGY" == adaptive ]]; then flags+=(--adaptive); fi
+            if [[ "$STRATEGY" == hold ]]; then flags+=(--hold --comparison); fi
+            python3 tools/web/play.py --map "$ROUTE" --mode "$MODE" "${flags[@]}" --evidence-dir "build/evidence/$ROUTE-$MODE-$STRATEGY"
           fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: browser-evidence
+          path: build/evidence/
+
+  standard:
+    needs: play
+    if: github.head_ref == 'codex/campaign-standard'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        route: [spiral, gauntlet, s-curve, plaza]
+        start: [direct]
+        include:
+          - route: spiral
+            start: continue
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: mananet-web
+          path: build/web/
+      - env:
+          ROUTE: ${{ matrix.route }}
+          START: ${{ matrix.start }}
+        run: |
+          python3 -m pip install -r tools/web/requirements.txt
+          python3 -m playwright install --with-deps --only-shell chromium
+          flags=(--mode standard)
+          if [[ "$START" == continue ]]; then flags=(--mode beginner --continue-to next --reload-before 17); fi
+          python3 tools/web/play.py --adaptive --map "$ROUTE" "${flags[@]}" --evidence-dir "build/evidence/$ROUTE-$START"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: standard-${{ matrix.route }}-${{ matrix.start }}-${{ github.run_attempt }}
+          path: build/evidence/
+  beginner:
+    needs: play
+    if: github.head_ref == 'codex/mananet-p0-foundations'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        route: [spiral, gauntlet, s-curve, plaza]
+        strategy: [hold, adaptive]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: mananet-web
+          path: build/web/
+      - name: Play a fresh profile with ordinary input
+        env:
+          ROUTE: ${{ matrix.route }}
+          STRATEGY: ${{ matrix.strategy }}
+        run: |
+          python3 -m pip install -r tools/web/requirements.txt
+          python3 -m playwright install --with-deps --only-shell chromium
+          flags=(--adaptive)
+          if [[ "$STRATEGY" == hold ]]; then flags=(--hold --comparison); fi
+          python3 tools/web/play.py --map "$ROUTE" "${flags[@]}" --evidence-dir "build/evidence/$ROUTE-$STRATEGY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: beginner-${{ matrix.route }}-${{ matrix.strategy }}-${{ github.run_attempt }}
+          path: build/evidence/
+
+  advanced:
+    needs: play
+    if: github.head_ref == 'codex/campaign-expert' || github.head_ref == 'codex/campaign-endless'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        route: [spiral, gauntlet, s-curve, plaza]
+        start: [beginner, standard, hard, expert]
+        include:
+          - route: spiral
+            start: continue
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: mananet-web
+          path: build/web/
+      - env:
+          ROUTE: ${{ matrix.route }}
+          START: ${{ matrix.start }}
+        run: |
+          python3 -m pip install -r tools/web/requirements.txt
+          python3 -m playwright install --with-deps --only-shell chromium
+          if [[ "$START" == continue ]]; then export MANANET_REVIEW_FRAMES=archive,39-ready,60-combat; fi
+          flags=(--mode "$START")
+          if [[ "$START" == continue ]]; then flags=(--mode beginner --continue-to next --stop-after 60 --reload-before 46); fi
+          python3 tools/web/play.py --adaptive --map "$ROUTE" "${flags[@]}" --evidence-dir "build/evidence/$ROUTE-$START"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: advanced-${{ matrix.route }}-${{ matrix.start }}-${{ github.run_attempt }}
+          path: build/evidence/
+
+  endless:
+    needs: play
+    if: github.head_ref == 'codex/campaign-endless'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        route: [spiral]
+        start: [beginner, expert]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: mananet-web
+          path: build/web/
+      - env:
+          ROUTE: ${{ matrix.route }}
+          START: ${{ matrix.start }}
+        run: |
+          python3 -m pip install -r tools/web/requirements.txt
+          python3 -m playwright install --with-deps --only-shell chromium
+          flags=(--mode "$START" --continue-to endless --stop-after 65)
+          if [[ "$START" == expert ]]; then flags+=(--reload-before 62); fi
+          export MANANET_REVIEW_FRAMES=result,61-ready,65-combat,endless-next,retired
+          python3 tools/web/play.py --adaptive --map "$ROUTE" "${flags[@]}" --evidence-dir "build/evidence/$ROUTE-$START"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: endless-${{ matrix.route }}-${{ matrix.start }}-${{ github.run_attempt }}
           path: build/evidence/

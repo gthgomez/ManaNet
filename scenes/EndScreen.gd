@@ -18,6 +18,18 @@ const _BRAND := preload("res://ui/theme/BrandCopy.gd")
 @onready var _menu_btn: Button     = $Panel/VBox/MenuBtn
 var _reward_lbl: Label = null
 
+var _next_btn: Button
+
+var _endless_btn: Button
+
+func _next_chapter(destination := "next") -> void:
+	var saved := Progression.checkpoint()
+	if saved.is_empty() or saved.id != Progression.pending_end_stats.get("run_id"):
+		return
+	Progression.pending_resume = destination
+	Progression.pending_map_id = int(saved.map)
+	_fade_to("res://scenes/GameScreen.tscn")
+
 func _ready() -> void:
 	UI.city(self, true)
 	get_viewport().size_changed.connect(_apply_layout)
@@ -37,6 +49,7 @@ func _ready() -> void:
 	var waves: int         = stats.get("waves", get_meta("waves", 0))
 	var perfect_waves: int = stats.get("perfect_waves", get_meta("perfect_waves", 0))
 	var lives: int         = stats.get("lives", get_meta("lives", 0))
+	var goal: int = stats.get("goal", GameState.Director.GOALS.beginner)
 	var map_id: int        = stats.get("map_id", get_meta("map_id", 0))
 	var towers: int        = stats.get("towers_placed", get_meta("towers_placed", 0))
 	var kills: int         = stats.get("enemies_killed", get_meta("enemies_killed", 0))
@@ -46,6 +59,19 @@ func _ready() -> void:
 	var banked_rp: int = profile.get("banked_rp", 0)
 	var save_failed: bool = bool(stats.get("save_failed", false)) or Progression.has_pending_run()
 
+	if won and stats.has("run_id"):
+		deck_btn.hide()
+		_endless_btn = UI.button("Endless", _next_chapter.bind("endless"), "nav", 14)
+		_endless_btn.tooltip_text = "Keep your defense. Earn 6 Shards per five waves."
+		_endless_btn.disabled = save_failed
+		$Panel/VBox/BtnRow.add_child(_endless_btn)
+		_apply_layout()
+	if won and goal < GameState.Director.CHAPTERS.back() and stats.has("run_id"):
+		var following: int = GameState.Director.CHAPTERS[GameState.Director.CHAPTERS.find(goal) + 1]
+		_next_btn = UI.button("Continue · %d" % following, _next_chapter, "gold", 13)
+		_next_btn.disabled = save_failed
+		$Panel/VBox/BtnRow.add_child(_next_btn)
+		_apply_layout()
 	if won:
 		_title_lbl.text = "VICTORY!"
 		_title_lbl.add_theme_color_override("font_color", UI.MINT)
@@ -58,10 +84,12 @@ func _ready() -> void:
 		_sub_lbl.text = _BRAND.SAVE_FAILED_BODY
 		_sub_lbl.add_theme_color_override("font_color", UI.SUN)
 		_add_retry_save_button()
+	elif stats.get("endless", false):
+		_sub_lbl.text = "%s   ·   Endless   ·   %d cleared" % [map_name, waves]
 	elif won:
-		_sub_lbl.text = "%s   ·   All %d waves cleared" % [map_name, _MAPS_DATA.MAX_WAVE]
+		_sub_lbl.text = "%s   ·   All %d waves cleared" % [map_name, goal]
 	else:
-		_sub_lbl.text = "%s   ·   Survived %d of %d waves" % [map_name, waves, _MAPS_DATA.MAX_WAVE]
+		_sub_lbl.text = "%s   ·   Survived %d of %d waves" % [map_name, waves, goal]
 
 	if not save_failed:
 		# Fixed reward line: visible even when the stats region scrolls on a
@@ -155,7 +183,7 @@ func _apply_layout() -> void:
 	if _reward_lbl:
 		_reward_lbl.add_theme_font_size_override("font_size", 14 if compact else 17)
 
-	var actions := $Panel/VBox/BtnRow.get_children()
+	var actions := $Panel/VBox/BtnRow.get_children().filter(func(item): return item.visible)
 	$Panel/VBox/BtnRow.columns = 1 if narrow else actions.size()
 	for action in actions:
 		action.custom_minimum_size = Vector2(0, 48)
@@ -216,6 +244,10 @@ func _on_retry_save() -> void:
 	_sub_lbl.add_theme_color_override("font_color", UI.MINT)
 	Progression.pending_end_stats["save_failed"] = false
 	Progression.pending_end_stats["persisted"] = true
+	if _endless_btn:
+		_endless_btn.disabled = false
+	if _next_btn:
+		_next_btn.disabled = false
 	if retry_save is Button:
 		retry_save.text = _BRAND.SAVE_OK
 		retry_save.disabled = true

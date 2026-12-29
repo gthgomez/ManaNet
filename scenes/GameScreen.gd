@@ -93,6 +93,7 @@ var _pause_title: Label = null
 var _pause_sector: Label
 var _pause_snapshot := []
 var _pause_status_lbl: Label = null
+var _save_btn: Button
 var _resume_btn: Button = null
 var _restart_btn: Button = null
 var _quit_btn: Button = null
@@ -185,12 +186,16 @@ func _ready() -> void:
 	input_ctrl = InputController.new()
 
 	# Init game state from Progression run config
-	var run_config: Dictionary = Progression.get_run_config()
+	var run_config: Dictionary = Progression.fresh_config()
 	var map_id: int = Progression.pending_map_id
 	var map_data: Dictionary = _MAPS.MAPS[map_id]
-	game_state = GameState.new(map_data["path"], run_config, map_id)
-	_RUN_SETUP.apply_variant_stats(game_state)
-	_RUN_SETUP.place_starting_tower(game_state, run_config)
+	game_state = Progression.resume_state()
+	if game_state == null:
+		game_state = GameState.new(map_data["path"], run_config, map_id)
+		_RUN_SETUP.apply_variant_stats(game_state)
+		_RUN_SETUP.place_starting_tower(game_state, run_config)
+	else:
+		run_config = game_state._run_config
 	_active_modifier_id = run_config.get("modifier_id", "")
 	if renderer.arcana:
 		renderer.district.install(self,renderer,game_state.path)
@@ -213,7 +218,7 @@ func _ready() -> void:
 		input_ctrl.weapon_hit_test = renderer.units.hit
 
 	_prev_lives = game_state.lives
-	_integrity_max = maxi(1, game_state.lives)
+	_integrity_max = game_state.starting_capacity
 	_prev_wave = game_state.wave
 	_was_in_wave = false
 	_prev_kills = game_state.stat_enemies_killed
@@ -674,7 +679,17 @@ func _build_hud() -> void:
 	_instruction_label.custom_minimum_size = Vector2(400, 0)
 	_THEME.apply_label(_instruction_label, "heading")
 	_instruction_label.add_theme_font_size_override("font_size", 20)
-	_instruction_banner.add_child(_instruction_label)
+	var notice := HBoxContainer.new()
+	notice.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_instruction_banner.add_child(notice)
+	_preview_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_preview_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_preview_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_preview_icon.custom_minimum_size.x = 28
+	_preview_icon.hide()
+	notice.add_child(_preview_icon)
+	_instruction_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	notice.add_child(_instruction_label)
 
 	# ---- Wave progress bar ----
 	_wave_progress_bar = ProgressBar.new()
@@ -706,6 +721,7 @@ func _build_hud() -> void:
 	_wave_shop_modal = _wave_shop.modal
 	_details = _DETAILS_CTRL.new(hud_layer)
 	_details.resolve_game_state = _current_game_state
+	_details.buy_path = _on_path_upgrade_pressed
 	_details.raise_to_top = _raise_visible_modal_controls
 	_wire_hud_dpad()
 
@@ -761,7 +777,8 @@ func _build_pause_modal() -> void:
 	_pause_status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_pause_body.add_child(_pause_status_lbl)
 	_resume_btn = UI.button("Resume", _on_resume_pressed, "gold", 18)
-	_pause_body.add_child(_resume_btn)
+	_save_btn = UI.button("Save & exit", _save_and_exit, "nav", 14)
+	_pause_pair(_resume_btn, _save_btn)
 	_pause_body.add_child(UI.section("PLACEMENT", UI.DIM))
 	_placement_mode_btn = UI.button("", _on_placement_mode_toggle, "nav", 15)
 	_placement_confirm_toggle_btn = UI.button("", _on_placement_confirm_toggle, "nav", 15)
@@ -804,12 +821,15 @@ func _refresh_pause(now_ms: int) -> void:
 		return
 	_pause_snapshot = snapshot
 	var sector: String = _MAPS.MAPS[game_state.map_id]["name"]
-	_pause_sector.text = sector.to_upper()
-	_pause_status_lbl.text = "Wave %d/%d   ·   %s   ·   %s" % [
-		game_state.wave, _MAPS.MAX_WAVE, _BRAND.integrity_percent(game_state.lives, _integrity_max),
+	if game_state.endless:
+		sector += "  ·  +6 Shards / 5 waves"
+	_pause_sector.text = "%s  ·  %s  ·  #%d" % [sector.to_upper(), game_state.mode.capitalize(), game_state.run_seed]
+	_pause_sector.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_pause_status_lbl.text = "Wave %d/%s   ·   %s   ·   %s" % [
+		game_state.wave, "Endless" if game_state.endless else str(game_state.goal), _BRAND.integrity_percent(game_state.lives, _integrity_max),
 		_BRAND.credits_hud(game_state.gold)]
 	_restart_btn.text = ("Restart?  %ds" % seconds) if view_state.confirm_restart else "Restart Run"
-	_quit_btn.text = ("Quit?  %ds" % seconds) if view_state.confirm_quit else "Quit to Menu"
+	_quit_btn.text = ("Quit?  %ds" % seconds) if view_state.confirm_quit else ("Retire" if game_state.endless else "Quit to Menu")
 	if _quit_leave_unsaved:
 		_quit_btn.text = "Quit unsaved?" if small else "Leave unsaved?  %ds" % seconds
 	_placement_mode_btn.text = "Mode  ·  " + view_state.placement_mode.capitalize()
@@ -942,7 +962,7 @@ func _dpad_return_focus() -> void:
 func _show_wave_shop(now_ms: int) -> void:
 	if _wave_shop == null or _wave_shop.modal == null:
 		return
-	_wave_shop.show_shop(game_state.wave, game_state.get_wave_shop_offers(), now_ms, self)
+	_wave_shop.show_shop(game_state.wave, game_state.get_wave_shop_offers(), now_ms, self, game_state.boss_name())
 	_layout_modal(_wave_shop.modal, _wave_shop.desired_size)
 	_wave_shop.modal.visible = true
 	_raise_visible_modal_controls()
@@ -950,14 +970,21 @@ func _show_wave_shop(now_ms: int) -> void:
 	# both 60ms cues overlap into one muddy click.
 	_wave_shop.finish_open()
 
+func _save_patch_boundary() -> void:
+	if game_state.stat_waves_survived % 5 == 0 and game_state.wave_ready:
+		if not Progression.store_checkpoint(game_state):
+			view_state.show_toast("Checkpoint failed · Retry from pause", Time.get_ticks_msec(), 5000)
+
 func _on_wave_shop_pick(card_id: String, now_ms: int) -> void:
 	_wave_shop_modal.visible = false
 	_dispatch({"type": "wave_shop_pick", "card_id": card_id}, now_ms)
+	_save_patch_boundary()
 	_dpad_return_focus()
 
 func _on_wave_shop_skip(now_ms: int) -> void:
 	_wave_shop_modal.visible = false
 	_dispatch({"type": "wave_shop_skip"}, now_ms)
+	_save_patch_boundary()
 	_dpad_return_focus()
 
 func _apply_button_readability(btn: Button) -> void:
@@ -998,6 +1025,8 @@ func _apply_responsive_layout() -> void:
 	_world_scale = _world_rect.size.x / _LAYOUT.BASE_SIZE.x
 	renderer.position = _world_rect.position
 	renderer.scale = Vector2(_world_scale, _world_scale)
+	if _world_frozen:
+		renderer.freeze_world(Vector2i(viewport.ceil()))
 
 	var margins: Dictionary = _LAYOUT.content_margins(viewport, self)
 	var margin_l: float = float(margins["left"])
@@ -1103,7 +1132,7 @@ func _apply_responsive_layout() -> void:
 		var banner_y: float = minf(speed_bottom + 8.0, wave_y - banner_h - 4.0)
 		banner_y = maxf(banner_y, speed_bottom + 2.0)
 		_instruction_label.add_theme_font_size_override("font_size", banner_font)
-		_instruction_label.custom_minimum_size = Vector2(maxf(80.0, banner_w - 28.0), 0)
+		_instruction_label.custom_minimum_size = Vector2(maxf(80.0, banner_w - 56.0), 0)
 		_instruction_banner.custom_minimum_size = Vector2.ZERO
 		_LAYOUT.apply_modal(_instruction_banner, Rect2(
 			Vector2(margin_l + (viewport.x - margin_l - margin_r - banner_w) * 0.5, banner_y),
@@ -1195,7 +1224,7 @@ func _configure_tower_panel_density(compact: bool) -> void:
 	vbox.add_theme_constant_override("separation", 2 if compact else 8)
 	if _tower_stats_label != null:
 		_tower_stats_label.visible = not compact
-	var button_h: float = 40.0 if compact else _LAYOUT.min_touch_height(false)
+	var button_h: float = _LAYOUT.min_touch_height(false)
 	for btn in [_base_upg_btn, _sell_btn, _target_btn]:
 		if btn is Button:
 			btn.custom_minimum_size.y = button_h
@@ -1228,6 +1257,7 @@ func _layout_tower_panel(selected: Tower) -> void:
 		var sheet_top: float = top + top_bar_h + 2.0
 		var sheet_h: float = maxf(140.0, viewport.y - bottom - sheet_top)
 		_compact_tower_panel = true
+		_configure_tower_panel_density(true)
 		var sheet_w: float = maxf(240.0, viewport.x - margin_l - margin_r)
 		_LAYOUT.apply_modal(_tower_panel, Rect2(
 			Vector2(margin_l, sheet_top), Vector2(sheet_w, sheet_h)))
@@ -1243,6 +1273,7 @@ func _layout_tower_panel(selected: Tower) -> void:
 			_tower_panel_box.add_theme_constant_override("separation", 4)
 		return
 
+	_configure_tower_panel_density(false)
 	var panel_h: float = 260.0
 	var hard_room: float = shop_y - panel_top - 8.0
 	panel_h = minf(panel_h, maxf(120.0, hard_room))
@@ -1319,6 +1350,12 @@ func _refresh_hud_rects() -> void:
 # Game loop
 # ---------------------------------------------------------------------------
 
+var _world_frozen := false
+var _preview_wave := -1
+var _preview_hint := ""
+var _preview_icon := TextureRect.new()
+var _path_signature := []
+var _base_projection: Tower
 var _hud_rects_ready: bool = false
 var _last_speed_mult: float = -1.0
 var _shop_visual_state: Dictionary = {}
@@ -1353,6 +1390,16 @@ func _process(_delta: float) -> void:
 		JuiceManager.play_and_vibrate(JuiceManager.SFX.INTEGRITY_LOST, 60)
 	_prev_lives = game_state.lives
 
+	if game_state.paused:
+		if not _world_frozen:
+			renderer.freeze_world(Vector2i(_LAYOUT.viewport_size(self).ceil()))
+			_world_frozen = true
+		_update_hud(now_ms)
+		return
+	if _world_frozen:
+		renderer.thaw_world()
+		game_state.resume_clock(now_ms)
+		_world_frozen = false
 	view_state.tick(now_ms)
 	game_state.update_simulation(now_ms)
 	# Juice: kills and wave-clear (rising edges after sim step)
@@ -1361,6 +1408,9 @@ func _process(_delta: float) -> void:
 	_prev_kills = game_state.stat_enemies_killed
 	if game_state.wave_shop_pending and not _prev_wave_shop_pending:
 		JuiceManager.play(JuiceManager.SFX.WAVE_CLEAR)
+		if game_state.stat_waves_survived % 5 == 0:
+			if not Progression.store_checkpoint(game_state):
+				view_state.show_toast("Checkpoint failed · Retry from pause", now_ms, 5000)
 	_prev_wave_shop_pending = game_state.wave_shop_pending
 	renderer.render_frame(now_ms)
 	_update_selection_ring()
@@ -1376,6 +1426,37 @@ func _ui_icon(name: String) -> Texture2D:
 		_ui_icon_cache[name] = load(_UI_ICON_PATHS[name])
 	return _ui_icon_cache[name]
 
+func _show_incoming(wave: int) -> void:
+	var id: String = game_state.featured()
+	var entry: Array = GameState.Director.ROSTER[id]
+	if _preview_wave != wave:
+		_preview_wave = wave
+		var count := 0
+		var tags := PackedStringArray()
+		var lines := PackedStringArray()
+		for group in game_state.schedule():
+			var name: String = GameState.Director.ROSTER[group.id][0]
+			for tag in group.modifiers:
+				tags.append(tag)
+			var conditional := " (may split)" if group.conditional > 0 else ""
+			lines.append("%d × %s %s%s" % [group.count, name, " ".join(group.modifiers), conditional])
+			if group.id == id:
+				count += group.count
+		_preview_icon.texture = null
+		var key: String = renderer.units.resolve_actor(id) if renderer.arcana else entry[3]
+		if renderer.arcana and renderer.units.textures.has(key):
+			var icon := AtlasTexture.new()
+			icon.atlas = renderer.units.textures[key]
+			var side := 384 if key.begins_with("Boss") else 256
+			icon.region = Rect2(0, 0, side, side)
+			_preview_icon.texture = icon
+		_wave_btn.tooltip_text = " > ".join(lines)
+		_preview_hint = "%d × %s · %s" % [count, entry[0], entry[1]]
+		if not tags.is_empty():
+			_preview_hint = "%s · %s · %s escort" % [entry[0], entry[1], "+".join(tags)]
+	_instruction_label.text = _preview_hint
+	_preview_icon.visible = _preview_icon.texture != null
+
 func _update_hud(now_ms: int) -> void:
 	# Live clear count in the persistent top bar; the only old progress cue was
 	# a 5px bar near the shop.
@@ -1385,19 +1466,20 @@ func _update_hud(now_ms: int) -> void:
 	_prev_wave = game_state.wave
 	_was_in_wave = in_wave
 	if wave_started:
-		_wave_banner.announce(_prev_wave, now_ms)
-		var boss := _BRAND.BOSS_NAMES.has(_prev_wave)
+		_wave_banner.announce(_prev_wave, now_ms, game_state.boss_name())
+		var boss := game_state._is_boss_wave()
 		JuiceManager.play(JuiceManager.SFX.BOSS_APPEAR if boss else JuiceManager.SFX.WAVE_START)
 	var total: int = game_state.wave_target_count()
 	var resolved: int = game_state.wave_resolved_count()
+	var objective := "Endless" if game_state.endless else str(game_state.goal)
 	if in_wave:
 		var divider := "\n" if _hud_bounds.size.x < 640 else "  ·  "
-		_wave_label.text = "Wave %d/%d%s%d/%d" % [
-			game_state.wave, _MAPS.MAX_WAVE, divider, resolved, total]
+		_wave_label.text = "Wave %d/%s%s%d/%d" % [
+			game_state.wave, objective, divider, resolved, total]
 	else:
-		_wave_label.text = "Wave %d / %d" % [game_state.wave, _MAPS.MAX_WAVE]
+		_wave_label.text = "Wave %d / %s" % [game_state.wave, objective]
 	_wave_btn.icon = null
-	_wave_btn.text = "Start Boss Wave" if game_state.wave % 5 == 0 else _BRAND.START_WAVE
+	_wave_btn.text = "Start Boss Wave" if game_state._is_boss_wave() else _BRAND.START_WAVE
 
 	if _wave_progress_bar != null:
 		_wave_progress_bar.visible = in_wave
@@ -1425,8 +1507,11 @@ func _update_hud(now_ms: int) -> void:
 	var fast_promotion: bool = Progression.get_settings().get("fast_promotion_enabled", false)
 	var promo_visible: bool = view_state.promotion_pending and sel != null and not fast_promotion
 	var details_visible: bool = _details.is_open()
+	if details_visible and sel != null:
+		_details.refresh_prices(sel, game_state.gold)
 	# The tower-details overlay auto-pauses; it must not summon a pause modal on
 	# top of itself (the two were rendering simultaneously).
+	_save_btn.visible = game_state.wave_ready and game_state.stat_waves_survived > 0
 	var pause_visible: bool = game_state.paused and game_state.game_state == "playing" and not details_visible
 	var has_pending: bool = view_state.has_pending_placement()
 	var wave_shop_visible: bool = game_state.wave_shop_pending
@@ -1441,6 +1526,7 @@ func _update_hud(now_ms: int) -> void:
 	# A pending placement owns the banner until the player confirms or cancels.
 	# Compact HUDs also use this space for toasts during ordinary gameplay.
 	if _instruction_banner != null:
+		_preview_icon.hide()
 		if menu_overlay_visible or (sel != null and _tower_panel.visible):
 			_instruction_banner.visible = false
 		elif view_state.has_pending_placement():
@@ -1459,9 +1545,9 @@ func _update_hud(now_ms: int) -> void:
 		elif view_state.placement_active:
 			_instruction_banner.visible = true
 			_instruction_label.text = _placement_hint_text()
-		elif game_state.wave_ready and game_state.wave == 1 and game_state.enemies.size() == 0:
+		elif game_state.wave_ready and game_state.enemies.is_empty():
 			_instruction_banner.visible = true
-			_instruction_label.text = _BRAND.INSTRUCTION_START_WAVE
+			_show_incoming(game_state.wave)
 		else:
 			_instruction_banner.visible = false
 
@@ -1470,7 +1556,7 @@ func _update_hud(now_ms: int) -> void:
 	_update_placement_confirm_bar()
 
 	# Toast / message. Warning toasts read as warnings, not routine status.
-	var status: String = _BRAND.BOSS_NAMES.get(game_state.wave, "") if in_wave else "Build phase"
+	var status: String = game_state.boss_name() if in_wave else "Build phase"
 	_msg_label.text = toast if toast != "" else (status if status != "" else "Network defense")
 	var warning_toast: bool = toast.begins_with("Integrity") or toast.contains("Need ") \
 		or toast.contains("Cannot") or toast.contains("INVALID") or toast.contains("failed")
@@ -1542,11 +1628,19 @@ func _update_hud(now_ms: int) -> void:
 		_tower_stats_label.text = _BRAND.tower_stats(sel.get_effective_damage(game_state.sim_now()),
 			sel.effective_cooldown(), sel.effective_range())
 
+		var signature := [sel, sel.level, sel.tracker.path_levels.duplicate(),
+			sel.tracker.pending_promotion_path, sel.tracker.secondary_path, _compact_tower_panel,
+			sel.effective_range(), sel.effective_cooldown(), sel.damage_mult_bonus, sel.target_hit_count, sel.burst_until, sel.splash_mult_bonus, sel.chill_mult_bonus]
+		var changed: bool = signature != _path_signature
+		_path_signature = signature
 		# Base Upgrade Delta
 		if sel.level < 5:
 			var base_cost: int = sel.base_upgrade_cost()
-			var next_dmg := int(float(sel.base_damage) * pow(1.15, float(sel.level)))
-			var d_dmg := next_dmg - int(float(sel.base_damage) * pow(1.15, float(sel.level-1)))
+			if changed or _base_projection == null:
+				_base_projection = sel.preview_copy()
+				_base_projection.level += 1
+			var at_ms := game_state.sim_now()
+			var d_dmg := _base_projection.get_effective_damage(at_ms) - sel.get_effective_damage(at_ms)
 			_base_upg_btn.text = "UPGRADE (%s)   DMG +%d" % [_BRAND.credits_amount_suffix(base_cost), d_dmg]
 			_base_upg_btn.disabled = game_state.gold < base_cost
 		else:
@@ -1555,26 +1649,27 @@ func _update_hud(now_ms: int) -> void:
 			
 		for i in _path_upg_btns.size():
 			var path: String = pnames[i]
-			var can: bool = sel.tracker.can_attempt_upgrade(path)
-			var pcost: int = sel.path_upgrade_cost(path)
 			var lvl: int = sel.tracker.path_levels[path]
-			var p_data := _UP.get_path_data(sel.ttype, path)
-			
-			if can:
-				var next_mult: float = p_data["tiers"][lvl]
-				var cur_mult: float = p_data["tiers"][lvl-1] if lvl > 0 else 1.0
-				var d_pct := roundi((next_mult - cur_mult) * 100.0)
-				# Branch position instead of a 7-character name truncation: the
-				# branch is the choice, and "Vulnerability Exploit" became "Vulner".
-				_path_upg_btns[i].text = "%s +%d%%\n%s" % [
-					path, d_pct, _BRAND.credits_amount_suffix(pcost)]
-				_path_upg_btns[i].tooltip_text = "%s — %s" % [p_data["name"], p_data["desc"]]
-				_path_upg_btns[i].disabled = game_state.gold < pcost
+			var btn: Button = _path_upg_btns[i]
+			var price: int = sel.path_upgrade_cost(path) if lvl < 5 else -1
+			var pending: bool = fast_promotion and sel.tracker.pending_promotion_path == path
+			btn.disabled = game_state.gold < price or (not pending and not sel.tracker.can_attempt_upgrade(path))
+			if not changed:
+				continue
+			var data := _UP.get_path_data(sel.ttype, path)
+			var reason := _UP.restriction(sel, path)
+			var effect := _UP.change(sel, path).replace("→", "to")
+			btn.tooltip_text = "%s · %s\n%s" % [data.name, effect, data.desc.replace("→", "to")]
+			var cost: String = _BRAND.credits_amount_suffix(price) if price >= 0 else ""
+			var path_status: String = reason if reason != "" else "%d to %d · %s" % [lvl, lvl + 1, cost]
+			if pending:
+				path_status = "Confirm · " + cost
+			if _compact_tower_panel:
+				btn.add_theme_font_size_override("font_size", 11)
+				btn.text = "%s\n%s\n%s" % [data.name, effect, path_status]
 			else:
-				_path_upg_btns[i].text = ("%s\nLOCKED" % path) if lvl == 0 else ("%s\nMAX" % path)
-				_path_upg_btns[i].tooltip_text = p_data["name"]
-				_path_upg_btns[i].disabled = true
-				
+				btn.text = "%s +%d\n%s" % [path, lvl + 1, cost] if reason == "" else "%s\n%s" % [path, reason]
+
 		_target_btn.text = "Target: %s" % sel.target_mode.capitalize()
 		var sell_val: int = sel.sell_value(game_state.wave)
 		_sell_btn.text = ("Sell +%s" % _BRAND.credits_amount_suffix(sell_val)) if not view_state.confirm_sell else "Confirm Sell?"
@@ -2032,6 +2127,12 @@ func _on_quit_pressed() -> void:
 		_run_recorded = true
 	_leave_run_to_menu()
 
+func _save_and_exit() -> void:
+	if Progression.store_checkpoint(game_state):
+		_leave_run_to_menu()
+	else:
+		_save_btn.text = "Retry save"
+
 func _leave_run_to_menu() -> void:
 	view_state.confirm_quit = false
 	_quit_leave_unsaved = false
@@ -2187,9 +2288,10 @@ func _on_promotion_cancel_pressed() -> void:
 				  Time.get_ticks_msec())
 
 func _restart_current_run() -> void:
+	_preview_wave = -1
 	var map_id: int = game_state.map_id
 	var map_data: Dictionary = _MAPS.MAPS[map_id]
-	var run_config: Dictionary = Progression.get_run_config()
+	var run_config: Dictionary = Progression.fresh_config()
 
 	view_state = ViewState.new()
 	view_state.configure_from_settings(Progression.get_settings())
@@ -2207,7 +2309,7 @@ func _restart_current_run() -> void:
 	renderer.rebuild_path_for_map(map_data["path"])
 
 	_prev_lives = game_state.lives
-	_integrity_max = maxi(1, game_state.lives)
+	_integrity_max = game_state.starting_capacity
 	_prev_wave = game_state.wave
 	_was_in_wave = false
 	_prev_kills = game_state.stat_enemies_killed
@@ -2274,6 +2376,10 @@ func _on_run_ended() -> void:
 	Progression.pending_end_stats = {
 		"rp_earned":               rp,
 		"waves":                   game_state.stat_waves_survived,
+		"goal":                    game_state.goal,
+		"endless":                 game_state.endless,
+		"mode":                    game_state.mode,
+		"run_id":                  game_state.run_id,
 		"perfect_waves":           game_state.stat_perfect_waves,
 		"lives":                   game_state.lives,
 		"won":                     game_state.game_state == "won",

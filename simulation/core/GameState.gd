@@ -7,6 +7,25 @@ const _TT   := preload("res://data/tower_types.gd")
 const _MAPS := preload("res://data/maps.gd")
 const _UP   := preload("res://data/upgrade_paths.gd")
 
+const Director := preload("res://simulation/core/WaveDirector.gd")
+var mode := "beginner"
+var goal: int = Director.GOALS.beginner
+var run_id := ""
+var run_seed: int
+var starting_capacity := 10
+var continued := false
+var endless := false
+var entry_goal := 0
+var encounters := {}
+var peak_live := 0
+var first_leak := 0
+var _groups := []
+var _planned_wave := 0
+var _planned_count := 0
+var _planned_interval := 0
+var _planned_total := 0
+var _spawn_rng := RandomNumberGenerator.new()
+
 # Simulation collections
 var towers: Array      # Array[Tower]
 var enemies: Array     # Array[Enemy]
@@ -144,6 +163,18 @@ func _init(p_path: Array = [], run_config: Dictionary = {}, p_map_id: int = 0) -
 	pending_events = []
 
 	var cfg := run_config
+	mode = cfg.get("mode", "beginner")
+	if not Director.GOALS.has(mode):
+		mode = "beginner"
+	goal = Director.GOALS[mode]
+	continued = false
+	endless = false
+	entry_goal = 0
+	encounters = {}
+	peak_live = 0
+	first_leak = 0
+	_planned_wave = 0
+	run_id = str(cfg.get("run_id", ""))
 	var extra_gold: int   = cfg.get("extra_gold", 0)
 	var extra_lives: int  = cfg.get("extra_lives", 0)
 	var lives_override: int = cfg.get("starting_lives_override", -1)
@@ -154,7 +185,8 @@ func _init(p_path: Array = [], run_config: Dictionary = {}, p_map_id: int = 0) -
 	if map_id >= 0 and map_id < _MAPS.MAPS.size():
 		deployment_bonus = int(_MAPS.MAPS[map_id].get("deployment_bonus",0))
 	gold  = maxi(0, 300 + extra_gold + deployment_bonus)
-	lives = lives_override if lives_override >= 0 else (10 + extra_lives)
+	lives = lives_override if lives_override >= 0 else (int(Director.LIVES[mode]) + extra_lives)
+	starting_capacity = maxi(1, lives)
 
 	_enemy_hp_mult       = cfg.get("hp_mult_enemies",    1.0)
 	_enemy_speed_mult    = cfg.get("speed_mult_enemies",  1.0)
@@ -220,6 +252,7 @@ func _init(p_path: Array = [], run_config: Dictionary = {}, p_map_id: int = 0) -
 	# One seed fans out into isolated streams. Cosmetic consumption cannot
 	# change combat rolls or the cards a wave offers.
 	var base_seed: int = int(cfg["rng_seed"]) if cfg.has("rng_seed") else randi()
+	run_seed = base_seed
 	rng.seed = base_seed
 	_offer_rng.seed = base_seed ^ 0x9E3779B9
 	_fx_rng.seed = base_seed ^ 0x85EBCA6B
@@ -265,14 +298,17 @@ func _late_wave_pressure() -> float:
 	return clampf(float(wave - 6) / 8.0, 0.0, 1.0)
 
 func _current_enemy_hp_multiplier() -> float:
-	var idx: float = float(_wave_index())
+	var idx: float = float(mini(_wave_index(), 14))
 	var base := 1.0 + 0.05 * idx + 0.0035 * (idx * idx)
-	return base * (1.0 + 1.18 * _late_wave_pressure())
+	var chapter_scale := 1.0 + 0.062 * clampi(wave - 15, 0, 45)
+	return base * (1.0 + 1.18 * _late_wave_pressure()) * chapter_scale * Director.pressure(wave)
 
 func _current_enemy_speed_multiplier() -> float:
-	return 1.0 + 0.006 * float(_wave_index()) + 0.10 * _late_wave_pressure()
+	return 1.0 + 0.006 * float(mini(28, _wave_index())) + 0.10 * _late_wave_pressure()
 
 func _current_spawn_interval_ms() -> int:
+	if wave > 15:
+		return maxi(395, 480 - 2 * (wave - 16))
 	var idx: int = _wave_index()
 	var interval: int = 700 - 9 * idx - int(0.3 * float(idx * idx))
 	return int(maxi(500, interval) * (1.0 - 0.13 * _late_wave_pressure()))
@@ -293,6 +329,11 @@ func sim_now() -> int:
 ## Wall-clock time (ms) of the most recent tick — presentation only.
 func wall_now() -> int:
 	return _wall_ms
+
+# The screen skips idle combat frames. Rebase before its first resumed tick.
+func resume_clock(now_ms: int) -> void:
+	_last_sim_ms = now_ms
+	_wall_ms = now_ms
 
 func toggle_pause() -> void:
 	if game_state == "playing":
@@ -441,6 +482,8 @@ func add_effect(kind: String, pos: Vector2, now_ms: int,
 	var wall_now: int = _wall_ms if _wall_ms != 0 else now_ms
 	var final_until: int = until_ms_override if until_ms_override >= 0 else (wall_now + duration)
 	var has_tp: bool = target_pos != Vector2.ZERO
+	if effects.size() >= 160:
+		return
 	effects.append(Effect.new(kind, pos, final_until, radius, color, text, wall_now, dy, target_pos, has_tp))
 
 func emit_event(event: Dictionary) -> void:
@@ -627,14 +670,25 @@ func get_wave_shop_offers() -> Array:
 ## pool; otherwise the standard pool filtered by active modifiers. Healing is
 ## excluded under Sudden Death from BOTH pools (see C2).
 func _draw_wave_shop_offers() -> Array:
-	var is_milestone: bool = wave in [5, 10, 15]
-	if is_milestone:
-		var pool: Array = _WAVE_CARDS_DATA.milestone_pool(_active_modifier_ids)
-		_shuffle_with(pool, _offer_rng)
-		return pool.slice(0, mini(WAVE_SHOP_OFFER_COUNT, pool.size()))
-	var filtered: Array = _WAVE_CARDS_DATA.filtered_pool(_active_modifier_ids)
-	_shuffle_with(filtered, _offer_rng)
-	return filtered.slice(0, mini(WAVE_SHOP_OFFER_COUNT, filtered.size()))
+	var ordinary: Array = _WAVE_CARDS_DATA.filtered_pool(_active_modifier_ids)
+	var pool: Array = _WAVE_CARDS_DATA.milestone_pool(_active_modifier_ids) if _is_boss_wave() else ordinary
+	var capped := {
+		"life_recover": lives >= starting_capacity + 2,
+		"emergency_protocol": lives > starting_capacity,
+		"adrenaline": _perm_cd_mult <= .66,
+		"targeting_matrix": _perm_range_mult >= 1.28,
+		"bounty_contract": _perm_kill_bonus >= 8
+	}
+	pool = pool.filter(func(card): return not capped.get(card.id, false))
+	_shuffle_with(pool, _offer_rng)
+	if pool.size() < WAVE_SHOP_OFFER_COUNT:
+		_shuffle_with(ordinary, _offer_rng)
+		for card in ordinary:
+			if not capped.get(card.id, false):
+				pool.append(card)
+			if pool.size() >= WAVE_SHOP_OFFER_COUNT:
+				break
+	return pool.slice(0, WAVE_SHOP_OFFER_COUNT)
 
 func _shuffle_with(pool: Array, stream: RandomNumberGenerator) -> void:
 	for i in range(pool.size() - 1, 0, -1):
@@ -687,7 +741,7 @@ func _apply_wave_shop_card(card_id: String, now_ms: int) -> void:
 			add_effect("banner", mid, now_ms, 900, -1, 26, Color(0.9, 0.9, 0.4), "PREP TIME")
 		# ── Milestone cards (boss waves 5 / 10 / 15) ─────────────────────────
 		"adrenaline":
-			_perm_cd_mult *= 0.92
+			_perm_cd_mult = maxf(0.66, _perm_cd_mult * 0.92)
 			for t in towers:
 				t.perm_cd_mult = _perm_cd_mult
 			add_effect("banner", mid, now_ms, 1100, -1, 28, Color(1.0, 0.6, 0.2), "ADRENALINE!")
@@ -699,12 +753,12 @@ func _apply_wave_shop_card(card_id: String, now_ms: int) -> void:
 			lives += 2
 			add_effect("banner", mid, now_ms, 900, -1, 26, Color(0.4, 1.0, 0.4), "+2 INTEGRITY")
 		"targeting_matrix":
-			_perm_range_mult *= 1.05
+			_perm_range_mult = minf(1.28, _perm_range_mult * 1.05)
 			for t in towers:
 				t.perm_range_mult = _perm_range_mult
 			add_effect("banner", mid, now_ms, 1100, -1, 28, Color(0.3, 0.9, 1.0), "TARGETING MATRIX!")
 		"bounty_contract":
-			_perm_kill_bonus += 2
+			_perm_kill_bonus = mini(8, _perm_kill_bonus + 2)
 			add_effect("banner", mid, now_ms, 1100, -1, 28, Color(1.0, 0.843, 0.0), "BOUNTY +2C/KILL!")
 
 # ---------------------------------------------------------------------------
@@ -712,19 +766,43 @@ func _apply_wave_shop_card(card_id: String, now_ms: int) -> void:
 # ---------------------------------------------------------------------------
 
 func _is_boss_wave() -> bool:
-	return wave in [5, 10, 15]
+	return wave % 5 == 0 if wave > 60 else Director.BOSSES.has(wave)
+
+func featured() -> String:
+	if wave <= 60:
+		return Director.FEATURE[wave-1]
+	return schedule()[0].id
+
+func boss_name() -> String:
+	return Director.ROSTER[featured()][0] if _is_boss_wave() else ""
 
 ## Boss waves: 1 boss + the usual non-boss wave count as trash.
 ## Boss waves must be peaks, not the easiest waves in the run.
 const BOSS_TRASH_DENSITY: float = 1.0
 ## Extra pause after the boss enters before trash spawns (readability).
-const BOSS_POST_SPAWN_EXTRA_MS: int = 600
+const BOSS_POST_SPAWN_EXTRA_MS: int = Director.BOSS_GAP
+
+func schedule() -> Array:
+	if wave != _planned_wave or _planned_count != wave_enemy_total or _planned_interval != spawn_interval_ms:
+		_planned_wave = wave
+		_planned_count = wave_enemy_total
+		_planned_interval = spawn_interval_ms
+		_groups = Director.build(run_seed, map_id, mode, wave, wave_enemy_total, spawn_interval_ms)
+		_planned_total = 0
+		for group in _groups:
+			_planned_total += group.count
+	return _groups
 
 func get_wave_spawn_total() -> int:
-	if not _is_boss_wave():
-		return wave_enemy_total
-	var trash: int = maxi(0, int(round(float(wave_enemy_total) * BOSS_TRASH_DENSITY)))
-	return 1 + trash
+	schedule()
+	return _planned_total
+
+func next_group(index: int) -> Dictionary:
+	for group in schedule():
+		if index < group.count:
+			return group
+		index -= group.count
+	return {}
 
 ## Summons count for the HUD but must never extend the spawn queue.
 func wave_target_count() -> int:
@@ -733,61 +811,202 @@ func wave_target_count() -> int:
 func wave_resolved_count() -> int:
 	return maxi(0, enemies_spawned + wave_summons - enemies.size())
 
-func spawn_enemy(now_ms: int) -> void:
-	var enemy: Enemy
-	var spawned_boss := false
+func _scaled_summon_health(base_hp: int) -> int:
+	return maxi(1, roundi(
+		float(base_hp) * _current_enemy_hp_multiplier() * _enemy_hp_mult
+	))
 
-	# Boss waves: first spawn is always the boss
-	if _is_boss_wave() and enemies_spawned == 0:
-		match wave:
-			5:  enemy = Enemy.BossShieldBrute.new(path)
-			10: enemy = Enemy.BossSwarmCarrier.new(path)
-			15: enemy = Enemy.BossRegenerator.new(path)
-		spawned_boss = true
+func _release_fragments(source: Enemy, amount: int) -> void:
+	for i in mini(amount, maxi(0, Director.LIMIT - enemies.size())):
+		if endless and wave_summons >= Director.SUMMON_LIMIT:
+			break
+		var child := Enemy.SwarmMinion.new(path)
+		child.pos = source.pos + Vector2((i - 1) * 4, 0)
+		child.path_index = source.path_index
+		child.summoned = true
+		child.reward = 0
+		child.health = _scaled_summon_health(child.health)
+		child.max_health = child.health
+		enemies.append(child)
+		_encounter(child.type_name)
+		wave_summons += 1
+
+func _encounter(id: String) -> void:
+	if not encounters.has(id):
+		encounters[id] = 0
+
+func _summon_pod(unit: Enemy, count: int, pending: Array) -> void:
+	for i in mini(count, maxi(0, Director.LIMIT - enemies.size() - pending.size())):
+		if endless and wave_summons >= Director.SUMMON_LIMIT:
+			break
+		var child := Enemy.SwarmMinion.new(path)
+		child.pos = unit.pos + Vector2((i - 1) * 5, 0)
+		child.path_index = unit.path_index
+		child.summoned = true
+		child.health = _scaled_summon_health(child.health)
+		child.max_health = child.health
+		pending.append(child)
+		wave_summons += 1
+		_encounter(child.type_name)
+
+func _finale(unit: Enemy, now: int, pending: Array) -> void:
+	var ratio := float(unit.health) / unit.max_health
+	if unit.stage == 1 and ratio <= .67:
+		unit.stage = 2
+		unit.pulse_due = now + 700
+		unit.cue_start = now
+		add_effect("banner", unit.pos, _wall_ms, 1000, -1, 36, Color.GOLD, "SWARM • SPLASH")
+	if unit.stage == 2 and now >= unit.pulse_due:
+		_summon_pod(unit, 4, pending)
+		unit.pulses += 1
+		unit.pulse_due = now + 900
+		unit.cue_start = now + 200
+		if unit.pulses >= 2:
+			unit.stage = 3
+			unit.pulse_due = 0
+			add_effect("banner", unit.pos, _wall_ms, 1200, -1, 36, Color.GOLD, "CORE • FOCUS")
+
+func _chapter_ability(unit: Enemy, now: int, pending: Array) -> void:
+	if unit.type_name == "BossSingularity":
+		_finale(unit, now, pending)
+		return
+	if unit.type_name not in ["PhaseRunner", "ManaLeech", "BossArchon", "BossPhantom",
+			"Nullcaster", "BossNull", "BroodEngine", "BossBrood", "Chronophage", "BossTime",
+			"VoidSentinel", "BossEmperor", "BossDragon"]:
+		return
+	if unit.type_name == "BossPhantom":
+		unit.stealthed = now < unit.link_until and now >= unit.disrupt_until
+	if now < unit.disrupt_until or unit.pulse_due == 0:
+		unit.phase_until = 0
+		unit.pulse_due = maxi(unit.disrupt_until, now) + 1600
+		unit.cue_start = unit.pulse_due - 750
+		return
+	if now < unit.pulse_due:
+		return
+	unit.pulse_due = now + 3300
+	unit.cue_start = unit.pulse_due - 750
+	unit.pulses += 1
+	match unit.type_name:
+		"Nullcaster", "BossNull":
+			var radius := 145.0 if unit.type_name == "BossNull" else 108.0
+			for tower: Tower in towers:
+				if tower.pos.distance_to(unit.pos) <= radius:
+					tower.suppressed_until = now + 520
+		"BroodEngine", "BossBrood":
+			var queen := unit.type_name == "BossBrood"
+			if unit.pulses <= (3 if queen else 2):
+				_summon_pod(unit, 4 if queen else 2, pending)
+		"Chronophage", "BossTime":
+			var radius := 195.0 if unit.type_name == "BossTime" else 125.0
+			var budget := 4 if unit.type_name == "BossTime" else 2
+			for ally: Enemy in enemies:
+				if ally != unit and not ally.type_name.begins_with("Boss") and ally.pos.distance_to(unit.pos) <= radius:
+					ally.haste_until = now + 1400
+					budget -= 1
+					if budget == 0:
+						break
+		"VoidSentinel", "BossEmperor":
+			unit.armor = 0.0 if unit.pulses % 2 else 0.32
+			unit.max_shields = 450 if unit.type_name == "BossEmperor" else 125
+			unit.shields = unit.max_shields if unit.armor == 0.0 else 0
+		"BossDragon":
+			unit.flying = not unit.flying
+			unit.stealthed = unit.flying
+			unit.armor = 0.0 if unit.flying else 0.32
+		"PhaseRunner":
+			unit.phase_until = now + 450
+		"ManaLeech":
+			for tower: Tower in towers:
+				if tower.pos.distance_squared_to(unit.pos) <= 125.0 * 125.0:
+					tower.drained_until = now + 1200
+		"BossPhantom":
+			unit.link_until = now + 1500
+		"BossArchon":
+			if unit.pulses <= 3:
+				for id in ["Restorer", "WardWeaver"]:
+					if enemies.size() + pending.size() >= 80:
+						break
+					var escort := Director.create(id, path)
+					escort.pos = unit.pos
+					escort.path_index = unit.path_index
+					escort.health = _scaled_summon_health(escort.health)
+					escort.max_health = escort.health
+					escort.summoned = true
+					pending.append(escort)
+					_encounter(escort.type_name)
+					wave_summons += 1
+
+func _tick_support(unit: Enemy, now: int) -> void:
+	if unit.ward_hp > 0 and now >= unit.ward_until:
+		unit.ward_hp = 0
+	if unit.type_name != "Restorer" and unit.type_name != "WardWeaver":
+		return
+	if now >= unit.link_until:
+		unit.link_target = null
+	if now < unit.disrupt_until or unit.pulse_due == 0:
+		unit.pulse_due = maxi(now, unit.disrupt_until) + 1800
+		unit.cue_start = unit.pulse_due - 650
+		return
+	if now < unit.pulse_due:
+		return
+	unit.pulse_due = now + 2200
+	unit.cue_start = unit.pulse_due - 650
+	var heal := unit.type_name == "Restorer"
+	var closest := 125.0 * 125.0
+	var recipient: Enemy
+	for ally: Enemy in enemies:
+		if ally.health <= 0 or ally.summoned or ally.supported_until > now:
+			continue
+		if ally.type_name in ["Restorer", "WardWeaver"] or ally.type_name.begins_with("Boss"):
+			continue
+		if (heal and ally.health >= ally.max_health) or (not heal and ally.ward_hp > 0):
+			continue
+		var distance := ally.pos.distance_squared_to(unit.pos)
+		if distance <= closest:
+			closest = distance
+			recipient = ally
+	if recipient == null:
+		return
+	recipient.supported_until = now + 1600
+	if heal:
+		recipient.health = mini(recipient.max_health, recipient.health + mini(80, ceili(recipient.max_health * 0.12)))
 	else:
-		var weights: Array
-		if wave <= 2:
-			# No stealthed/flying enemies in the opening: 4 of 6 towers could not
-			# answer them, so no 300-credit opening was viable.
-			weights = [0.52, 0.00, 0.16, 0.00, 0.26, 0.06]
-		elif wave <= 7:
-			weights = [0.40, 0.10, 0.18, 0.08, 0.16, 0.08]
-		elif wave >= 8:
-			weights = [0.24, 0.18, 0.18, 0.14, 0.14, 0.12]
-		else:
-			weights = [0.38, 0.16, 0.14, 0.12, 0.12, 0.08]
+		recipient.ward_hp = mini(90, ceili(recipient.max_health * 0.15))
+		recipient.ward_until = now + 1800
+	unit.link_target = recipient
+	unit.link_until = now + 400
 
-		var roll: float = rng.randf()
-		var cumulative: float = 0.0
-		var chosen_idx: int = 0
-		for i in range(weights.size()):
-			cumulative += weights[i]
-			if roll < cumulative:
-				chosen_idx = i
-				break
-
-		match chosen_idx:
-			0: enemy = Enemy.new(path)
-			1: enemy = Enemy.FastScout.new(path)
-			2: enemy = Enemy.ArmoredTank.new(path)
-			3: enemy = Enemy.FlyingDrone.new(path)
-			4: enemy = Enemy.SwarmMinion.new(path)
-			5: enemy = Enemy.HeavyBrute.new(path)
-			_: enemy = Enemy.new(path)
-
+func spawn_enemy(now_ms: int) -> void:
+	var group := next_group(enemies_spawned)
+	if group.is_empty():
+		return
+	if enemies_spawned == 0:
+		_spawn_rng.seed = hash([run_seed, map_id, mode, wave, "positions"])
+	var enemy := Director.create(group.id, path)
+	var spawned_boss: bool = group.boss
+	_encounter(enemy.type_name)
+	enemy.modifiers = group.modifiers.duplicate()
+	for tag in enemy.modifiers:
+		match tag:
+			"Veiled": enemy.stealthed = true
+			"Fortified": enemy.armor = minf(.4, enemy.armor + .18)
+			"Barrier":
+				enemy.shields = maxi(95, enemy.shields)
+				enemy.max_shields = enemy.shields
+			"Overclocked": enemy.speed *= 1.15
 	var wave_hp_mult: float    = _current_enemy_hp_multiplier()
 	var wave_speed_mult: float = _current_enemy_speed_multiplier()
 	enemy.health     = maxi(1, int(round(float(enemy.health) * wave_hp_mult * _enemy_hp_mult)))
-	if spawned_boss:
+	if spawned_boss and wave <= 15:
 		enemy.health = int(round(enemy.health * (1.0 + 0.5 * _late_wave_pressure())))
 	enemy.max_health = enemy.health
-	enemy.speed      = enemy.speed * wave_speed_mult * _enemy_speed_mult * _ws_next_spawn_speed_mult
+	enemy.speed = minf(4.6, enemy.speed * wave_speed_mult * _enemy_speed_mult * _ws_next_spawn_speed_mult)
 
 	if _ws_frost_vanguard_remaining > 0:
 		enemy.chilled_until = maxi(enemy.chilled_until, now_ms + 3000)
 		_ws_frost_vanguard_remaining -= 1
 
-	var jitter: int = rng.randi_range(-5, 5)
+	var jitter: int = _spawn_rng.randi_range(-5, 5)
 	enemy.pos.x += float(jitter)
 	enemy.pos.y += float(jitter)
 
@@ -800,9 +1019,7 @@ func spawn_enemy(now_ms: int) -> void:
 	# correction at all: the sim clock itself runs faster at 2x/3x. This is what
 	# makes the number of concurrent enemies per unit of simulated distance
 	# identical at every speed.
-	var interval: int = int(float(spawn_interval_ms) * _ws_spawn_interval_mult)
-	if spawned_boss:
-		interval += BOSS_POST_SPAWN_EXTRA_MS
+	var interval := maxi(1, roundi(float(group.interval) * _ws_spawn_interval_mult))
 	next_spawn_ms = now_ms + interval
 	wave_started = true
 
@@ -830,6 +1047,7 @@ func _credit_kill(enemy: Enemy, tower_type: String) -> void:
 	if enemy.death_processed:
 		return
 	enemy.death_processed = true
+	encounters[enemy.type_name] = int(encounters.get(enemy.type_name, 0)) + 1
 	stat_enemies_killed += 1
 	if tower_type in stat_tower_kills_by_type:
 		stat_tower_kills_by_type[tower_type] += 1
@@ -910,7 +1128,7 @@ func apply_hit(tower: Tower, target: Enemy, damage: int, now_ms: int) -> void:
 
 	if tower.ttype == "sniper":
 		if tower.tracker.path_levels["Top"] >= 1:
-			var crit_chance: float = 0.12 + 0.04 * float(tower.tracker.path_levels["Top"])
+			var crit_chance: float = tower.critical_chance()
 			if rng.randf() < crit_chance:
 				damage = int(float(damage) * 2.5)
 				add_effect("banner", target.pos, now_ms, 420, -1, 24, Color(1.0, 0.157, 0.157), "CRIT!")
@@ -918,7 +1136,9 @@ func apply_hit(tower: Tower, target: Enemy, damage: int, now_ms: int) -> void:
 		if tower.tracker.path_levels["Middle"] >= 2:
 			var flare_ms: int = 2500 + 500 * tower.tracker.path_levels["Middle"]
 			target.revealed_until = maxi(target.revealed_until, now_ms + flare_ms)
-			add_effect("radar_pulse", target.pos, now_ms, 650, -1, 110, Color(0.784, 0.902, 0.196))
+			if effects.size() < 36 and now_ms >= target.last_radar + 500:
+				target.last_radar = now_ms
+				add_effect("radar_pulse", target.pos, now_ms, 420, -1, 65, Color(0.784, 0.902, 0.196))
 		target.armor = maxf(0.0, target.armor - tower.armor_ignore())
 		# Longshot Sniper variant — Mark the target for 3s
 		if tower.variant_key == "sniper_longshot":
@@ -928,6 +1148,13 @@ func apply_hit(tower: Tower, target: Enemy, damage: int, now_ms: int) -> void:
 	if tower.ttype == "lightning" and target.revealed_until > now_ms:
 		damage = int(round(float(damage) * 1.18))
 
+	if target.type_name == "PrismGuardian":
+		if target.resist_type == tower.ttype and now_ms < target.resist_until and now_ms >= target.disrupt_until:
+			damage = maxi(1, roundi(damage * .57))
+		target.resist_type = tower.ttype
+		target.resist_until = now_ms + 1000
+	if target.type_name == "BossSingularity" and target.stage == 3:
+		damage = roundi(damage * 1.35)
 	var killed: bool = target.take_damage(damage)
 	target.last_damage_type = tower.ttype
 	if killed:
@@ -1032,6 +1259,7 @@ func apply_hit(tower: Tower, target: Enemy, damage: int, now_ms: int) -> void:
 		var disrupt_ms: int = tower.disrupt_duration_ms()
 		if disrupt_ms > 0:
 			target.disrupt_until = maxi(target.disrupt_until, now_ms + disrupt_ms)
+			target.ward_hp = 0
 			target.shields = maxi(0, target.shields - 10 * tower.tracker.path_levels["Bottom"])
 			add_effect("ring", target.pos, now_ms, 300, -1, 24, Color(0.47, 1.0, 1.0))
 
@@ -1047,7 +1275,7 @@ func apply_hit(tower: Tower, target: Enemy, damage: int, now_ms: int) -> void:
 	# Archer Rooting
 	if tower.ttype == "archer" and tower.root_chance() > 0.0:
 		if rng.randf() < tower.root_chance():
-			target.rooted_until = maxi(target.rooted_until, now_ms + 1200)
+			target.rooted_until = maxi(target.rooted_until, now_ms + Tower.ROOT_DURATION_MS)
 			add_effect("banner", target.pos, now_ms, 400, -1, 16, Color(0.4, 0.9, 0.4), "ROOTED")
 
 	if killed:
@@ -1100,14 +1328,25 @@ func update_simulation(now_ms: int) -> void:
 	if not is_finite(sim_dt_ms) or sim_dt_ms < 0.0:
 		sim_dt_ms = 0.0
 	_last_sim_ms = now_ms
+	# Fast-forward must not skip target windows or quantize every cooldown
+	# to 48 ms. Keep one wall timestamp for feedback across all substeps.
+	var steps := clampi(ceili(sim_dt_ms / 16.0), 1, 24)
+	for index in steps:
+		_advance_combat(now_ms, sim_dt_ms / steps)
+		if game_state != "playing" or wave_ready or wave_shop_pending:
+			break
+
+func _advance_combat(now_ms: int, sim_dt_ms: float) -> void:
 	_sim_ms += sim_dt_ms
 	var sim_ms: int = sim_now()
 
 	# Step 1: spawn
-	if enemies_spawned < get_wave_spawn_total() and sim_ms >= next_spawn_ms:
+	if enemies_spawned < get_wave_spawn_total() and sim_ms >= next_spawn_ms and enemies.size() < Director.LIMIT:
 		spawn_enemy(sim_ms)
 
 	# Step 2: move enemies, detect leaks
+	peak_live = maxi(peak_live, enemies.size())
+	var reinforcements := []
 	var leaked_enemies: Array = []
 	for enemy in enemies:
 		# Apply DOT effects. Carry the fractional remainder on the enemy so the
@@ -1117,7 +1356,10 @@ func update_simulation(now_ms: int) -> void:
 			var dot: int = int(floor(enemy.burn_accum))
 			if dot > 0:
 				enemy.burn_accum -= float(dot)
-				enemy.health -= dot
+				if enemy.type_name == "BossSingularity":
+					enemy.take_damage(dot)
+				else:
+					enemy.health -= dot
 				# A killing burn tick is still a mage kill, not an unattributed
 				# death picked up by whichever tower's attack ran later.
 				if enemy.health <= 0 and not enemy.death_processed:
@@ -1132,8 +1374,12 @@ func update_simulation(now_ms: int) -> void:
 			enemy.burn_accum = 0.0
 
 		# BossRegenerator — same fractional integration so regen is real at 60fps.
-		if enemy is Enemy.BossRegenerator and enemy.health > 0 and enemy.health < enemy.max_health:
-			enemy.regen_accum += enemy.regen_dps * sim_dt_ms / 1000.0
+		if (enemy is Enemy.BossRegenerator or "Regenerating" in enemy.modifiers) and enemy.health > 0 and enemy.health < enemy.max_health:
+			# Keep already earned fractions. Disrupted time earns nothing,
+			# even when expiry falls inside a multi-speed simulation step.
+			var active_ms := clampf(_sim_ms - enemy.disrupt_until, 0.0, sim_dt_ms)
+			var healing_rate: float = enemy.regen_dps if enemy is Enemy.BossRegenerator else 22.0
+			enemy.regen_accum += healing_rate * active_ms / 1000.0
 			var regen_amount: int = int(floor(enemy.regen_accum))
 			if regen_amount > 0:
 				enemy.regen_accum -= float(regen_amount)
@@ -1143,10 +1389,15 @@ func update_simulation(now_ms: int) -> void:
 		if enemy.health <= 0:
 			continue
 
+		_tick_support(enemy, sim_ms)
+		_chapter_ability(enemy, sim_ms, reinforcements)
 		var leaked: bool = enemy.move(sim_ms, sim_dt_ms)
 		if leaked:
 			leaked_enemies.append(enemy)
+	enemies.append_array(reinforcements)
 	for enemy in leaked_enemies:
+		if first_leak == 0:
+			first_leak = wave
 		enemies.erase(enemy)
 		lives -= 1
 		wave_perfect = false
@@ -1211,6 +1462,10 @@ func update_simulation(now_ms: int) -> void:
 		# Wave-shop Prospector bonus + permanent Bounty Contract
 		reward += _ws_kill_reward_bonus + _perm_kill_bonus
 
+		if wave > 15:
+			reward = mini(14, ceili(reward * 0.26))
+		if enemy.summoned:
+			reward = 0
 		gold += reward
 		stat_gold_earned += reward
 		# Attribute the kill to whoever actually did the damage. Direct hits and
@@ -1222,11 +1477,18 @@ func update_simulation(now_ms: int) -> void:
 		enemies.erase(enemy)
 		add_effect("banner", enemy.pos, now_ms, 260, -1, 18, Color(1.0, 0.843, 0.0), "+%d" % reward)
 
+		if "Volatile" in enemy.modifiers and not enemy.summoned and sim_ms >= enemy.disrupt_until:
+			_release_fragments(enemy, 2)
+		if enemy.type_name == "Splitter" and not enemy.summoned and sim_ms >= enemy.disrupt_until:
+			_release_fragments(enemy, 3)
+
 		# BossSwarmCarrier — spawn 4 SwarmMinions on death
 		if enemy is Enemy.BossSwarmCarrier and not enemy.spawned_swarm:
 			enemy.spawned_swarm = true
 			add_effect("explosion", enemy.pos, now_ms, 700, -1, 90, Color(1.0, 0.5, 0.1, 0.55))
 			for _i in range(4):
+				if enemies.size() >= Director.LIMIT:
+					break
 				var minion := Enemy.SwarmMinion.new(path)
 				minion.health = maxi(1, int(float(minion.health) * _current_enemy_hp_multiplier() * _enemy_hp_mult))
 				minion.max_health = minion.health
@@ -1236,6 +1498,7 @@ func update_simulation(now_ms: int) -> void:
 				)
 				minion.path_index = enemy.path_index
 				enemies.append(minion)
+				_encounter(minion.type_name)
 				wave_summons += 1
 
 	# Step 6: expire effects (Optimized frequency)
@@ -1263,7 +1526,8 @@ func update_simulation(now_ms: int) -> void:
 
 	# Step 8: wave completion check (skip if wave shop is already pending)
 	if not wave_shop_pending and enemies_spawned >= get_wave_spawn_total() and enemies.is_empty() and game_state == "playing":
-		var wave_bonus: int = int(round(float(50 + wave * 15) * _wave_bonus_mult))
+		var base_clear := 50 + wave * 15 if wave <= 15 else 110
+		var wave_bonus: int = int(round(float(base_clear) * _wave_bonus_mult))
 		gold += wave_bonus
 		stat_gold_earned += wave_bonus
 		stat_waves_survived += 1
@@ -1274,32 +1538,55 @@ func update_simulation(now_ms: int) -> void:
 			stat_perfect_waves += 1
 			add_effect("banner", Vector2(_MAPS.WIDTH / 2.0, 48), now_ms, 1000, -1, 30,
 					   Color(0.471, 1.0, 0.471), "PERFECT WAVE")
-		if wave >= _MAPS.MAX_WAVE:
+		if not endless and wave >= goal:
 			game_state = "won"
-			last_message = "All 15 waves cleared."
+			last_message = "All %d waves cleared." % goal
 			return
-		wave += 1
-		enemies_spawned = 0
-		wave_summons = 0
-		# Smooth early scaling: +2 for waves 2-3, +4 thereafter
-		var jump = 2 if wave <= 3 else 4
-		wave_enemy_total += jump
-		spawn_interval_ms = _current_spawn_interval_ms()
-		next_spawn_ms = sim_ms + 1200
-		wave_started = false
-		wave_perfect = true
-		# Clear per-wave shop bonuses before offering next wave shop
-		_ws_damage_boost = 1.0
-		_ws_cost_discount = 1.0
-		_ws_kill_reward_bonus = 0
-		_ws_armor_ignore = 0.0
-		_ws_spawn_interval_mult = 1.0
-		_ws_frost_vanguard_remaining = 0
-		_ws_expose_active = false
-		# Show wave shop instead of immediately readying
-		wave_shop_pending = true
-		_wave_shop_offers = _draw_wave_shop_offers()
-		last_message = "Wave %d ready — choose a bonus!" % wave
+		_prepare_next_wave()
+
+func begin_endless() -> bool:
+	if game_state != "won" or not Director.CHAPTERS.has(goal) or wave != goal:
+		return false
+	entry_goal = goal
+	endless = true
+	game_state = "playing"
+	_prepare_next_wave()
+	return true
+
+func continue_chapter() -> bool:
+	if game_state != "won" or not Director.CHAPTERS.has(goal) or goal == Director.CHAPTERS.back():
+		return false
+	goal = Director.CHAPTERS[Director.CHAPTERS.find(goal) + 1]
+	continued = true
+	game_state = "playing"
+	_prepare_next_wave()
+	return true
+
+func _prepare_next_wave() -> void:
+	wave += 1
+	enemies_spawned = 0
+	wave_summons = 0
+	# Smooth early scaling: +2 for waves 2-3, +4 thereafter
+	var jump = 2 if wave <= 3 else 4
+	wave_enemy_total = wave_enemy_total + jump if wave <= 15 else 38 + 2 * ((wave - 16) % 5) + mini(12, (wave - 16) / 5 * 2)
+	spawn_interval_ms = _current_spawn_interval_ms()
+	next_spawn_ms = sim_now() + 1200
+	wave_ready = false
+	wave_started = false
+	_ws_next_spawn_speed_mult = 1.0
+	wave_perfect = true
+	# Clear per-wave shop bonuses before offering next wave shop
+	_ws_damage_boost = 1.0
+	_ws_cost_discount = 1.0
+	_ws_kill_reward_bonus = 0
+	_ws_armor_ignore = 0.0
+	_ws_spawn_interval_mult = 1.0
+	_ws_frost_vanguard_remaining = 0
+	_ws_expose_active = false
+	# Show wave shop instead of immediately readying
+	wave_shop_pending = true
+	_wave_shop_offers = _draw_wave_shop_offers()
+	last_message = "Wave %d ready — choose a bonus!" % wave
 
 # ---------------------------------------------------------------------------
 # Particle burst helper

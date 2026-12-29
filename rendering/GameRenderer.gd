@@ -252,7 +252,47 @@ func _build_path_viewport() -> void:
 # Per-frame update — called by GameScreen
 # ---------------------------------------------------------------------------
 
+var battlefield_frames := 0
+var battlefield_draws := 0
+var _still: SubViewport
+var _snapshot: Sprite2D
+var _world_parent: Node
+var _world_index: int
+
+# Only the battlefield changes viewport. Menus and the already baked district
+# stay on the main canvas. No GPU readback or extra active-play render pass.
+func freeze_world(size_px: Vector2i) -> void:
+	if _still == null:
+		_world_parent = get_parent()
+		_world_index = get_index()
+		_still = SubViewport.new()
+		_still.disable_3d = true
+		_still.transparent_bg = true
+		_still.gui_disable_input = true
+		_world_parent.add_child(_still)
+		_snapshot = Sprite2D.new()
+		_snapshot.centered = false
+		_snapshot.texture = _still.get_texture()
+		_world_parent.add_child(_snapshot)
+		_world_parent.move_child(_snapshot, _world_index)
+		reparent(_still, false)
+	_still.size = size_px.max(Vector2i(2, 2))
+	_still.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+func thaw_world() -> void:
+	if _still == null:
+		return
+	reparent(_world_parent, false)
+	_world_parent.move_child(self, _world_index)
+	_snapshot.hide()
+	_snapshot.queue_free()
+	_still.queue_free()
+	_snapshot = null
+	_still = null
+	_world_parent = null
+
 func render_frame(now_ms: int) -> void:
+	battlefield_frames += 1
 	_consume_simulation_events()
 	queue_redraw()
 	_update_multimeshes(now_ms)
@@ -322,6 +362,8 @@ func _update_enemy_meshes(now_ms: int) -> void:
 func _enemy_base_color(enemy: Enemy, sim_ms: int, wall_ms: int) -> Color:
 	var base: Color = Color.WHITE
 	# Boss stealth: dim until revealed (Swarm Carrier / stealthed types)
+	if sim_ms < enemy.phase_until:
+		return Color(.72, .89, 1., .36)
 	if enemy.stealthed and sim_ms >= enemy.revealed_until:
 		return Color(0.45, 0.55, 0.70, 0.55)
 	if sim_ms < enemy.frozen_until:
@@ -331,7 +373,7 @@ func _enemy_base_color(enemy: Enemy, sim_ms: int, wall_ms: int) -> Color:
 	if sim_ms < enemy.revealed_until:
 		return base.lerp(Color(1.0, 1.0, 0.4), 0.35)
 	# Boss regenerator: soft green pulse while healing below max HP
-	if enemy is Enemy.BossRegenerator and enemy.health > 0 and enemy.health < enemy.max_health:
+	if enemy is Enemy.BossRegenerator and sim_ms >= enemy.disrupt_until and enemy.health > 0 and enemy.health < enemy.max_health:
 		var pulse: float = 0.35 + 0.25 * (0.5 + 0.5 * sin(float(wall_ms) * 0.008))
 		return base.lerp(Color(0.35, 1.0, 0.55), pulse)
 	# Damage-over-time / debuff readability.
@@ -434,6 +476,7 @@ func _draw_projectile_trails(shake: Vector2) -> void:
 # ---------------------------------------------------------------------------
 
 func _draw() -> void:
+	battlefield_draws += 1
 	if game_state == null:
 		return
 	var now_ms: int = Time.get_ticks_msec()
@@ -815,7 +858,7 @@ func _draw_health_bars(canvas: CanvasItem, shake: Vector2) -> void:
 		var has_status: bool = _enemy_has_visible_status(enemy, now_ms)
 		var has_shield: bool = enemy.shields > 0
 		var hit_shield: int = _boss_hit_shield_hp(enemy)
-		var is_boss: bool = hit_shield >= 0 or enemy is Enemy.BossRegenerator or enemy is Enemy.BossSwarmCarrier
+		var is_boss: bool = enemy.type_name.begins_with("Boss")
 		if enemy.health >= enemy.max_health and not has_status and not has_shield and not is_boss:
 			continue
 		if now_ms - enemy.last_damage_time > 5500 and not has_status and not has_shield and not is_boss:
@@ -836,7 +879,7 @@ func _draw_health_bars(canvas: CanvasItem, shake: Vector2) -> void:
 			fill_color = _THEME.RED
 		elif hp_frac <= 0.65:
 			fill_color = Color("ff8055")
-		if enemy is Enemy.BossRegenerator and enemy.health < enemy.max_health:
+		if enemy is Enemy.BossRegenerator and now_ms >= enemy.disrupt_until and enemy.health < enemy.max_health:
 			fill_color = fill_color.lerp(Color(0.4, 1.0, 0.55), 0.35)
 
 		canvas.draw_rect(Rect2(bar_x, bar_y, BAR_W * hp_frac, BAR_H), fill_color)
@@ -855,6 +898,9 @@ func _draw_health_bars(canvas: CanvasItem, shake: Vector2) -> void:
 			canvas.draw_line(Vector2(bar_x, s_y), Vector2(bar_x + BAR_W * s_frac, s_y), Color.WHITE, 0.5)
 
 		# Boss hit-shield charges (BossShieldBrute): pips above HP bar
+		if enemy.plates > 0:
+			for i in ceili(enemy.plates / 3.0):
+				canvas.draw_rect(Rect2(bar_x + i*8, bar_y - 6, 6, 3), _THEME.GOLD)
 		if hit_shield > 0:
 			var pip_y: float = bar_y - 10.0
 			for i in range(3):
@@ -877,7 +923,7 @@ func _boss_hit_shield_hp(enemy: Enemy) -> int:
 func _enemy_has_visible_status(enemy: Enemy, now_ms: int) -> bool:
 	if enemy.stealthed and now_ms >= enemy.revealed_until:
 		return true
-	if enemy is Enemy.BossRegenerator and enemy.health < enemy.max_health:
+	if enemy is Enemy.BossRegenerator and now_ms >= enemy.disrupt_until and enemy.health < enemy.max_health:
 		return true
 	if _boss_hit_shield_hp(enemy) > 0:
 		return true
@@ -897,7 +943,7 @@ func _draw_enemy_status_pips(canvas: CanvasItem, enemy: Enemy, now_ms: int, star
 		colors.append(_THEME.GOLD)
 	if enemy.stealthed and now_ms >= enemy.revealed_until:
 		colors.append(Color(0.55, 0.65, 0.85, 0.95))  # stealth
-	if enemy is Enemy.BossRegenerator and enemy.health < enemy.max_health:
+	if enemy is Enemy.BossRegenerator and now_ms >= enemy.disrupt_until and enemy.health < enemy.max_health:
 		colors.append(Color(0.35, 1.0, 0.55, 1.0))  # regen
 	# Previously-invisible statuses: burn, mark, transmute, disrupt, root.
 	if now_ms < enemy.burn_until:
@@ -937,7 +983,7 @@ func _draw_boss_telegraphs(canvas: CanvasItem, shake: Vector2, now_ms: int, wall
 				canvas.draw_arc(pos, r + 7.0, a0, a1, 12, Color(0.7, 0.95, 1.0, 0.9), 3.0, true)
 		elif enemy is Enemy.BossSwarmCarrier and enemy.stealthed and now_ms >= enemy.revealed_until:
 			canvas.draw_arc(pos, r, 0.0, TAU, 32, Color(0.5, 0.6, 0.85, 0.35), 1.5, true)
-		elif enemy is Enemy.BossRegenerator and enemy.health > 0 and enemy.health < enemy.max_health:
+		elif enemy is Enemy.BossRegenerator and now_ms >= enemy.disrupt_until and enemy.health > 0 and enemy.health < enemy.max_health:
 			var gpulse: float = 0.4 + 0.35 * (0.5 + 0.5 * sin(float(pulse_ms) * 0.01))
 			canvas.draw_arc(pos, r + 3.0, 0.0, TAU, 36, Color(0.3, 1.0, 0.5, gpulse), 2.0, true)
 

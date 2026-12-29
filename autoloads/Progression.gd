@@ -269,6 +269,121 @@ func _legacy_desktop_save_path() -> String:
 
 # Transient: map id chosen on MapSelectScreen, read by GameScreen on load
 var pending_map_id: int = 0
+var pending_mode := "beginner"
+var pending_resume := ""
+const Snapshot := preload("res://simulation/core/RunSnapshot.gd")
+
+func fresh_config() -> Dictionary:
+	var cfg := get_run_config()
+	cfg.mode = pending_mode
+	cfg.run_id = "%d-%d-%d" % [int(Time.get_unix_time_from_system()), Time.get_ticks_usec(), randi()]
+	return cfg
+
+func checkpoint() -> Dictionary:
+	initialize()
+	var record = _profile.get("checkpoint", {})
+	if not record is Dictionary or record.is_empty():
+		return {}
+	var gs := Snapshot.decode(record)
+	if gs == null:
+		return {}
+	gs.dispose()
+	return record.duplicate(true)
+
+const BLOCK_REWARD := 6
+
+func _record_key(gs: GameState) -> String:
+	var route := "continued" if gs.continued else "direct"
+	return "%d/%s/%s%s" % [gs.map_id, gs.mode, "endless/" if gs.endless else "", route]
+
+func _blocks(gs: GameState) -> int:
+	return maxi(0, gs.stat_waves_survived - gs.entry_goal) / 5 if gs.endless else 0
+
+func store_checkpoint(gs: GameState) -> bool:
+	if has_pending_run() or writes_blocked():
+		return false
+	var record := Snapshot.encode(gs)
+	if record.is_empty():
+		return false
+	var previous := _profile.duplicate(true)
+	_track_threats(gs.run_id, gs.encounters)
+	if gs.endless:
+		var receipt: Dictionary = _profile.reward_ledger[gs.run_id]
+		if receipt.get("closed", false):
+			_profile = previous
+			return false
+		var blocks := _blocks(gs)
+		var delta := maxi(0, blocks - int(receipt.get("blocks", 0))) * BLOCK_REWARD
+		receipt.blocks = maxi(blocks, int(receipt.get("blocks", 0)))
+		receipt.paid = int(receipt.get("paid", 0)) + delta
+		_profile.total_rp += delta
+		_profile.banked_rp += delta
+		var records: Dictionary = _profile.get("records", {})
+		var key := _record_key(gs)
+		records[key] = maxi(gs.stat_waves_survived, int(records.get(key, 0)))
+		_profile.records = records
+	_profile.checkpoint = record
+	if save_profile():
+		return true
+	_profile = previous
+	return false
+
+func resume_state() -> GameState:
+	if pending_resume.is_empty():
+		return null
+	var destination := pending_resume
+	pending_resume = ""
+	var gs := Snapshot.decode(checkpoint())
+	if gs == null:
+		return null
+	if gs.game_state == "won" and not (gs.begin_endless() if destination == "endless" else gs.continue_chapter()):
+		gs.dispose()
+		return null
+	pending_mode = gs.mode
+	pending_map_id = gs.map_id
+	return gs
+
+func _counter_delta(current: Dictionary, prior: Dictionary) -> Dictionary:
+	var delta := {}
+	for key in current:
+		delta[key] = maxi(0, int(current[key]) - int(prior.get(key, 0)))
+	return delta
+
+func _track_threats(run: String, seen: Dictionary) -> void:
+	var archive: Dictionary = _profile.get("threats", {}).duplicate(true)
+	var ledger: Dictionary = _profile.get("reward_ledger", {}).duplicate(true)
+	var receipt: Dictionary = ledger.get(run, {})
+	var prior: Dictionary = receipt.get("encounters", {})
+	for id in seen:
+		if not GameState.Director.ROSTER.has(id):
+			continue
+		archive[id] = int(archive.get(id, 0)) + maxi(0, int(seen[id]) - int(prior.get(id, 0)))
+		prior[id] = maxi(int(prior.get(id, 0)), int(seen[id]))
+	receipt.encounters = prior
+	ledger[run] = receipt
+	_profile.reward_ledger = ledger
+	_profile.threats = archive
+
+func _commit_campaign(campaign: Dictionary) -> void:
+	if campaign.is_empty():
+		return
+	var ledger: Dictionary = _profile.get("reward_ledger", {}).duplicate(true)
+	campaign.totals.encounters = ledger.get(campaign.id, {}).get("encounters", {}).duplicate()
+	ledger[campaign.id] = campaign.totals
+	if ledger.size() > 64:
+		for key in ledger.keys():
+			if key != campaign.id and key != _profile.get("checkpoint", {}).get("id", ""):
+				ledger.erase(key)
+				break
+	_profile.reward_ledger = ledger
+	_track_threats(campaign.id, campaign.get("seen", {}))
+	if not campaign.snapshot.is_empty():
+		_profile.checkpoint = campaign.snapshot
+	elif _profile.get("checkpoint", {}).get("id", "") == campaign.id:
+		_profile.checkpoint = {}
+	var records: Dictionary = _profile.get("records", {}).duplicate(true)
+	records[campaign.key] = maxi(int(records.get(campaign.key, 0)), int(campaign.waves))
+	_profile.records = records
 var pending_end_stats: Dictionary = {}
 
 # ---------------------------------------------------------------------------
@@ -469,6 +584,18 @@ func _as_int(value, fallback: int = 0) -> int:
 	return fallback
 
 func _normalize_profile(profile: Dictionary) -> void:
+	# JSON numbers arrive as floats. Keep zero kills as a real discovery.
+	var threats := {}
+	if profile.get("threats") is Dictionary:
+		for id in profile.threats:
+			if GameState.Director.ROSTER.has(id):
+				var kills := _as_int(profile.threats[id], -1)
+				if kills >= 0:
+					threats[id] = kills
+	profile.threats = threats
+	for section in ["records", "reward_ledger", "checkpoint"]:
+		if not profile.get(section) is Dictionary:
+			profile[section] = {}
 	for key in ["active_starting_tower", "active_modifier", "active_modifier_2"]:
 		var v = profile.get(key)
 		profile[key] = "" if v == null else str(v)
@@ -815,6 +942,14 @@ func record_run(gs: Object, map_id: int, abandoned: bool = false) -> Dictionary:
 	if _profile.is_empty() or not _initialized:
 		initialize()
 	var fingerprint := _run_fingerprint(gs, map_id, abandoned)
+	var run_id: String = gs.run_id if gs is GameState else ""
+	var prior := {}
+	if not run_id.is_empty():
+		fingerprint = "%s/%d/%s/%s" % [run_id, gs.goal, gs.game_state, fingerprint]
+		prior = _profile.get("reward_ledger", {}).get(run_id, {})
+		if prior.get("fingerprint") == fingerprint or prior.get("closed", false) or int(prior.get("waves", -1)) > gs.stat_waves_survived:
+			return {"rp": 0, "duplicate": true, "persisted": true, "save_failed": false,
+				"newly_unlocked_variants": [], "milestone_deltas": []}
 	if fingerprint == _committed_fingerprint and not _last_commit_result.is_empty():
 		var dup: Dictionary = _last_commit_result.duplicate(true)
 		dup["duplicate"] = true
@@ -849,6 +984,25 @@ func record_run(gs: Object, map_id: int, abandoned: bool = false) -> Dictionary:
 	)
 	rp = int(round(float(rp) * gs._rp_mult)) if gs.game_state == "won" else rp
 
+	var use_delta := _counter_delta(gs.stat_tower_use_by_type, prior.get("uses", {}))
+	var kill_delta := _counter_delta(gs.stat_tower_kills_by_type, prior.get("kills", {}))
+	var campaign := {}
+	var backup := _profile.duplicate(true)
+	if not run_id.is_empty():
+		var win: bool = gs.game_state == "won"
+		var paid := int(prior.get("paid", 0))
+		var blocks := maxi(int(prior.get("blocks", 0)), _blocks(gs))
+		if gs.endless:
+			rp = paid + (blocks - int(prior.get("blocks", 0))) * BLOCK_REWARD
+		var totals := {"blocks": blocks, "paid": maxi(rp, paid), "uses": gs.stat_tower_use_by_type.duplicate(),
+			"kills": gs.stat_tower_kills_by_type.duplicate(), "fingerprint": fingerprint,
+			"waves": gs.stat_waves_survived, "closed": not win,
+			"secured": maxi(int(prior.get("secured", 0)), gs.goal if win else 0)}
+		campaign = {"id": run_id, "totals": totals, "seen": gs.encounters.duplicate(), "waves": gs.stat_waves_survived,
+			"key": _record_key(gs),
+			"snapshot": Snapshot.encode(gs) if win else {}}
+		rp = maxi(0, rp - paid)
+		_commit_campaign(campaign)
 	_profile["total_rp"]  += rp
 	_profile["banked_rp"] += rp
 
@@ -865,12 +1019,18 @@ func record_run(gs: Object, map_id: int, abandoned: bool = false) -> Dictionary:
 
 	for ttype in gs.stat_tower_use_by_type:
 		_profile["tower_use_counts"][ttype] = \
-			_profile["tower_use_counts"].get(ttype, 0) + gs.stat_tower_use_by_type[ttype]
+			_profile["tower_use_counts"].get(ttype, 0) + use_delta[ttype]
 	for ttype in gs.stat_tower_kills_by_type:
 		_profile["tower_kill_counts"][ttype] = \
-			_profile["tower_kill_counts"].get(ttype, 0) + gs.stat_tower_kills_by_type[ttype]
+			_profile["tower_kill_counts"].get(ttype, 0) + kill_delta[ttype]
 
 	var entry: Dictionary = {
+		"run_id": run_id,
+		"route": campaign.get("key", ""),
+		"seed": str(gs.run_seed) if gs is GameState else "",
+		"rules": GameState.Director.RULES,
+		"entry_goal": gs.entry_goal if gs is GameState else 0,
+		"secured": campaign.get("totals", {}).get("secured", 0),
 		"map_id":      map_id,
 		"waves":       gs.stat_waves_survived,
 		"perfect":     gs.stat_perfect_waves,
@@ -898,6 +1058,7 @@ func record_run(gs: Object, map_id: int, abandoned: bool = false) -> Dictionary:
 		for ttype in pre_use:
 			_profile["tower_use_counts"][ttype] = pre_use[ttype]
 			_profile["tower_kill_counts"][ttype] = pre_kill[ttype]
+		_profile = backup
 		var failed := {
 			"rp":                     rp,
 			"newly_unlocked_variants": [],
@@ -911,8 +1072,9 @@ func record_run(gs: Object, map_id: int, abandoned: bool = false) -> Dictionary:
 			"fingerprint": fingerprint,
 			"rp": rp,
 			"entry": entry.duplicate(true),
-			"use_adds": gs.stat_tower_use_by_type.duplicate(),
-			"kill_adds": gs.stat_tower_kills_by_type.duplicate(),
+			"use_adds": use_delta,
+			"kill_adds": kill_delta,
+			"campaign": campaign,
 			"result": failed.duplicate(true),
 		}
 		if not writes_blocked():
@@ -935,8 +1097,8 @@ func record_run(gs: Object, map_id: int, abandoned: bool = false) -> Dictionary:
 		if key in _profile["unlocked_variants"] and not key in prev_unlocked_v:
 			newly_unlocked.append(variant["label"])
 		elif not key in _profile["unlocked_variants"]:
-			var run_uses: int  = gs.stat_tower_use_by_type.get(ttype, 0)
-			var run_kills: int = gs.stat_tower_kills_by_type.get(ttype, 0)
+			var run_uses: int  = use_delta.get(ttype, 0)
+			var run_kills: int = kill_delta.get(ttype, 0)
 			if run_uses > 0 or run_kills > 0:
 				milestone_deltas.append({
 					"label":      variant["label"],
@@ -988,6 +1150,8 @@ func retry_pending_run() -> Dictionary:
 		blocked["persisted"] = false
 		return blocked
 	var snap: Dictionary = _pending_run
+	var retry_backup := _profile.duplicate(true)
+	_commit_campaign(snap.get("campaign", {}))
 	var prev_total: int = int(_profile.get("total_rp", 0))
 	var prev_banked: int = int(_profile.get("banked_rp", 0))
 	var prev_history: Array = _profile.get("run_history", []).duplicate(true)
@@ -1011,6 +1175,7 @@ func retry_pending_run() -> Dictionary:
 		_profile["unlocked_variants"] = prev_unlocked
 		_profile["tower_use_counts"] = prev_use
 		_profile["tower_kill_counts"] = prev_kill
+		_profile = retry_backup
 		var failed: Dictionary = (snap["result"] as Dictionary).duplicate(true)
 		failed["save_failed"] = true
 		failed["persisted"] = false

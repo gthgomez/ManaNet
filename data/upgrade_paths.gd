@@ -93,7 +93,7 @@ const UPGRADE_PATHS: Dictionary = {
 		{
 			"path": "Top", "name": "Static Charge", "tiers": [1.1, 1.15, 1.2, 1.25, 1.35],
 			"special": "voltage",
-			"desc": "Static charge builds up on sustained discharge against the same entity.\n+5% damage for each consecutive discharge on the same target (unlimited stacking). Range bonus: +2% per level (+10% at L5).\nDamage multiplier: ×1.10 (L1) → ×1.35 (L5).",
+			"desc": "Static charge builds up on sustained discharge against the same entity.\n+5% damage for each consecutive discharge on the same target (up to ten stacks). Range bonus: +2% per level (+10% at L5).\nDamage multiplier: ×1.10 (L1) → ×1.35 (L5).",
 		},
 		{
 			"path": "Middle", "name": "Coil Supercharge", "tiers": [1.18, 1.24, 1.3, 1.38, 1.5],
@@ -114,3 +114,61 @@ static func get_path_data(ttype: String, path: String) -> Dictionary:
 		if item["path"] == path:
 			return item
 	return {}
+
+# The projection uses Tower's combat methods, including variant and Patch bonuses.
+static func effect_value(tower, special: String) -> String:
+	match special:
+		"root": return "%d%%" % roundi(100 * tower.root_chance())
+		"multi": return "%d" % tower.multi_shot()
+		"focus": return "%d%%" % roundi(100 * (tower.focus_bonus() - 1))
+		"burn", "aoe": return "%d px" % tower.splash_radius()
+		"transmute": return "+%d" % tower.transmute_bonus()
+		"mana_leak": return "%d%%" % roundi(100 * (tower.mana_leak_bonus() - 1))
+		"rapid": return "%d ms" % tower.effective_cooldown()
+		"shock": return "%d ms" % tower.stun_duration_ms()
+		"crit": return "%d%%" % roundi(100 * tower.critical_chance())
+		"reveal", "voltage": return "%d px" % roundi(tower.effective_range())
+		"armor": return "%d%%" % roundi(100 * tower.armor_ignore())
+		"fragile": return "%d ms" % tower.chill_duration_ms()
+		"shatter": return "%d ms" % tower.freeze_duration_ms()
+		"rewind": return "%d%%" % roundi(100 * tower.teleport_chance())
+		"flare": return "%d ms" % tower.flare_duration_ms()
+		"disrupt": return "%d ms" % tower.disrupt_duration_ms()
+	return ""
+
+const EFFECT_NAMES := {
+	"root": "Root", "multi": "Bolts", "focus": "Focus", "burn": "Blast",
+	"aoe": "Blast", "transmute": "Credits/kill", "mana_leak": "Exposed",
+	"rapid": "Delay", "shock": "Stun", "crit": "Critical", "reveal": "Range",
+	"voltage": "Range", "armor": "Pierce", "fragile": "Chill", "shatter": "Freeze",
+	"rewind": "Recall", "flare": "Reveal", "disrupt": "EMP"
+}
+
+static func change(tower, path: String) -> String:
+	var level: int = tower.tracker.path_levels[path]
+	var special: String = get_path_data(tower.ttype, path)["special"]
+	var current := effect_value(tower, special)
+	if level >= 5:
+		return "%s %s" % [EFFECT_NAMES[special], current]
+	var projected = tower.preview_copy()
+	projected.tracker.path_levels[path] = level + 1
+	var after := effect_value(projected, special)
+	if current == after:
+		return "Damage %d → %d" % [tower.get_effective_damage(0), projected.get_effective_damage(0)]
+	var suffix := ""
+	if special == "root":
+		suffix = " · %.1fs" % (tower.ROOT_DURATION_MS / 1000.0)
+	elif special == "focus" and level == 0:
+		suffix = " · Detect"
+	return "%s %s → %s%s" % [EFFECT_NAMES[special], current, after, suffix]
+
+static func restriction(tower, path: String) -> String:
+	if tower.tracker.path_levels[path] >= 5:
+		return "Max tier"
+	if tower.tracker.has_pending_promotion():
+		return "Confirm path"
+	if tower.tracker.can_attempt_upgrade(path):
+		return ""
+	if tower.tracker.secondary_path == path:
+		return "Secondary cap"
+	return "Third path locked"

@@ -28,6 +28,23 @@ var flash_until: int
 var rooted_until: int = 0
 var transmute_until: int = 0
 var disrupt_until: int = 0
+var modifiers := []
+var haste_until := 0
+var resist_type := ""
+var resist_until := 0
+var stage := 1
+var last_radar := -500
+var plates := 0
+var phase_until := 0
+var pulses := 0
+var summoned := false
+var pulse_due := 0
+var cue_start := 0
+var link_target: Enemy
+var link_until := 0
+var ward_until := 0
+var ward_hp := 0
+var supported_until := 0
 var rewind_count: int = 0
 var facing_right: bool = true
 var marked_until: int = 0   # Longshot Sniper variant — all towers deal +15% to marked targets
@@ -116,7 +133,7 @@ func current_speed(now_ms: int) -> float:
 		return 0.0
 	if now_ms < chilled_until:
 		return speed * 0.6
-	return speed
+	return minf(4.6, speed * 1.18) if now_ms < haste_until else speed
 
 func move(now_ms: int, sim_dt_ms: float) -> bool:
 	if path_index >= path.size() - 1:
@@ -137,7 +154,14 @@ func move(now_ms: int, sim_dt_ms: float) -> bool:
 	return path_index >= path.size() - 1
 
 func take_damage(dmg: int) -> bool:
+	if plates > 0 and dmg > 0:
+		plates -= 1
+		armor = 0.05 * plates
 	var rem: int = dmg
+	if ward_hp > 0:
+		var absorbed := mini(rem, ward_hp)
+		ward_hp -= absorbed
+		rem -= absorbed
 	if shields > 0:
 		var s_dmg: int = mini(shields, rem)
 		shields -= s_dmg
@@ -146,6 +170,8 @@ func take_damage(dmg: int) -> bool:
 	if rem > 0:
 		var effective: int = maxi(1, int(round(float(rem) * (1.0 - armor))))
 		health -= effective
+		if type_name == "BossSingularity" and stage < 3:
+			health = maxi(health, ceili(max_health * (0.66 if stage == 1 else 0.33)))
 	return health <= 0
 
 

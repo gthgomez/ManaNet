@@ -268,9 +268,9 @@ def actor(kind,angle,phase):
     root = root @ rot(angle)
     m = root
     boss = kind.startswith("Boss")
-    drone = kind in ("FlyingDrone","BossSwarmCarrier")
-    brute = kind in ("HeavyBrute","ArmoredTank","BossShieldBrute","BossRegenerator")
-    scout = kind in ("FastScout","SwarmMinion")
+    drone = kind in ("BossDragon","Chronophage","BossSingularity","FlyingDrone","BossSwarmCarrier","ManaLeech","BossPhantom")
+    brute = kind in ("VoidSentinel","BossEmperor","BossBrood","BroodEngine","PrismGuardian","Splitter","BossColossus","BossArchon","HeavyBrute","ArmoredTank","BossShieldBrute","BossRegenerator")
+    scout = kind in ("Ghostblade","Dashling","PhaseRunner","FastScout","SwarmMinion")
     paintjob = hostile if not scout else red
     energy = mint if kind=="BossRegenerator" else (amber if kind=="BossShieldBrute" else pink)
     z = .79 + .044*cos(phase*2)
@@ -313,6 +313,74 @@ def actor(kind,angle,phase):
             rod((.989,w*s,z+.394),(1.077,w*s,z+.394),.106,red)
         if kind=="FastScout":
             rod((-.36,w*s,z+.25),(-1.185,w*s,z+.453),.084,energy)
+    # Mechanically distinct dorsal hardware, visible from all three bearings.
+    lift = .07*sin(phase)
+    if kind == "Restorer":
+        cyl((0,0,z+.49),.335,.32,carbon,8)
+        for angle in (0,pi/2):
+            box((0,0,z+.69+lift),(.79,.21,.13),mint,.03,(0,0,angle))
+    elif kind == "Splitter":
+        for i in (-1,0,1):
+            cyl((i*.44,0,z+.47+lift*i),.20,.34,armor,6)
+            cyl((i*.44,0,z+.67+lift*i),.153,.07,amber,6)
+    elif kind == "WardWeaver":
+        for sign in (-1,1):
+            rod((0,.25*sign,z+.25),(0,.56*sign,z+.75+lift),.095,armor)
+        ring(z+.80+lift,.59,.06,mint,6)
+    elif kind in ("Dashling","PhaseRunner"):
+        for sign in (-1,1):
+            rod((.36,.12*sign,z+.36),(-.69,.55*sign,z+.49+lift),.084,amber)
+        if kind == "PhaseRunner":
+            ring(z+.62+lift,.55,.042,pink,12)
+    elif kind == "ManaLeech":
+        for i in (-1,0,1):
+            rod((.23,i*.24,z+.29),(1.32,.37*i,z+.28+lift),.07,amber)
+    elif kind == "BossColossus":
+        for i in (-1,0,1):
+            box((.96,.47*i,z+.15),(.26,.41,1.19),armor,.043)
+            box((1.1,.47*i,z+.17),(.055,.32,.13),amber)
+    elif kind == "BossPhantom":
+        for i in (-1,1):
+            rod((0,.25*i,z+.4),(-.89,.87*i,z+.75+lift),.135,carbon)
+            rod((0,.25*i,z+.5),(-.89,.87*i,z+.85+lift),.063,mint)
+    elif kind == "BossArchon":
+        for i in (-1,1):
+            cyl((-.15,.68*i,z+.42),.245,.58,armor,8)
+            cyl((-.15,.68*i,z+.76+lift),.195,.12,mint if i==1 else amber,8)
+    elif kind == "PrismGuardian":
+        for i in range(3):
+            a = i*2*pi/3 + phase*.5
+            cyl((.43*cos(a),.43*sin(a),z+.56),.212,.52,mint,3,.035)
+    elif kind in ("Nullcaster","BossNull"):
+        for sign in (-1,1):
+            rod((0,sign*.2,z+.2),(0,sign*.63,z+.96+lift),.115,carbon)
+            cyl((0,sign*.63,z+.96+lift),.143,.1,pink,6)
+        ring(z+.74+lift,.83 if boss else .48,.043,pink,8)
+    elif kind in ("Ghostblade","BossDragon"):
+        for sign in (-1,1):
+            for i in range(3 if boss else 1):
+                rod((.54,sign*.26,z+.26),(-.71+i*.32,sign*(1.27-.16*i if boss else .72),z+.65+lift*3),.105,mint if i==0 else armor,4)
+    elif kind in ("BroodEngine","BossBrood"):
+        for sign in (-1,1):
+            for i in range(3 if boss else 2):
+                x = -.46+.4*i
+                cyl((x,sign*.59,z+.42),.19,.59,armor,6)
+                cyl((x,sign*.59,z+.75+lift),.14,.09,amber,6)
+    elif kind in ("Chronophage","BossTime"):
+        ring(z+.81,.75,.044,amber,12)
+        for i in range(12 if boss else 4):
+            a = i*pi/(6 if boss else 2)
+            cyl((.75*cos(a),.75*sin(a),z+.84),.058,.18,mint,6)
+        rod((0,0,z+.88),(.61*cos(phase),.61*sin(phase),z+.88),.066,amber)
+    elif kind in ("VoidSentinel","BossEmperor"):
+        for i in range(6 if boss else 3):
+            a = i*pi/(3 if boss else 1.5)+phase*.5
+            box((.79*cos(a),.79*sin(a),z+.19+lift),(.15,.46,.93),armor,.04,(0,0,a))
+            box((.88*cos(a),.88*sin(a),z+.19+lift),(.04,.33,.12),pink,.01,(0,0,a))
+    elif kind == "BossSingularity":
+        for i in range(3):
+            ring(z+.33+i*.28+lift,1.05-i*.18,.055,pink if i==1 else mint,12)
+        cyl((0,0,z+.97),.35,.46,carbon,8,.05)
     if boss:
         cyl((0,0,z+.432),.485,.25,armor,8)
         cyl((0,0,z+.592),.377,.118,energy,8)
@@ -346,11 +414,24 @@ def render(name, cols, rows, res, span, height, draw):
     bpy.data.batch_remove(ids=models)
     models.clear()
 
-for name in ('archer','sniper','cannon','lightning','frost','mage'):
+for name in (() if os.getenv('CANDIDATES') == '1' else ('archer','sniper','cannon','lightning','frost','mage')):
     directions = 4 if name in ('archer','sniper','cannon') else 1
     render(name,directions,directions,256,3.42,1.05,
            lambda i,j: weapon(name, -(j*4+i)*pi/8))
+# Never mix unreviewed renders into the shipped output directory.
+candidates = ('Dashling','Splitter','Restorer','WardWeaver','PhaseRunner','ManaLeech',
+              'BossColossus','BossPhantom','BossArchon',
+              'PrismGuardian','Nullcaster','Ghostblade','BroodEngine','Chronophage','VoidSentinel','BossBrood','BossNull','BossDragon','BossTime','BossEmperor','BossSingularity')
+if os.getenv("CANDIDATES") == "1":
+    OUT = Path(os.getenv("CANDIDATE_OUT", "build/arcana-review")).resolve()
+    OUT.mkdir(parents=True, exist_ok=True)
+    for kind in candidates:
+        render(kind,4,3,384 if kind.startswith("Boss") else 256,3.49,.68,
+               lambda i,j: actor(kind, (0,-pi/2,pi/2)[j], i*pi/2))
+
 for kind in ('Enemy','ArmoredTank','HeavyBrute','FlyingDrone','FastScout','SwarmMinion',
              'BossShieldBrute','BossSwarmCarrier','BossRegenerator'):
+    if os.getenv("CANDIDATES") == "1":
+        break
     render(kind,4,3,384 if kind.startswith("Boss") else 256,3.49,.68,
            lambda i,j: actor(kind, (0,-pi/2,pi/2)[j], i*pi/2))
