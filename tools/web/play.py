@@ -98,6 +98,24 @@ def click(key):
     point(c["x"], c["y"])
 
 
+def pick_patch():
+    if not args.adaptive or args.map != "plaza":
+        click("patch0")
+        return
+    # Plaza has a short exit lane. Prefer lasting fire rate and range,
+    # then extra damage or time to fire, using only the displayed offers.
+    priority = ("Adrenaline", "Targeting Matrix", "Bounty Contract", "Power Surge",
+                "Prep Time", "Entropy Field", "Prospector", "Windfall", "Expose",
+                "+1 Integrity", "Supply Drop", "Frost Vanguard", "Emergency Protocol", "War Chest")
+    panel = hud()
+    offers = {key: panel["patchTitle" + key[5:]]["text"] for key in panel
+              if re.fullmatch(r"patch[0-9]+", key)}
+    rank = {name: i for i, name in enumerate(priority)}
+    choice = min(offers, key=lambda k: rank.get(offers[k], len(rank)))
+    print("Plaza Patch", offers, "picked", choice, flush=True)
+    click(choice)
+
+
 def buy_path(key):
     before = balance()
     click(key)
@@ -719,7 +737,7 @@ def play():
                     continuation = None
                 wait("h.start || h.patch0")
                 if "patch0" in hud():
-                    click("patch0")
+                    pick_patch()
                 continue
             click("menu")
             wait("h.play")
@@ -728,7 +746,7 @@ def play():
         capture(f"{wave:02}-patch")
         if args.stop_after == wave:
             if goal is None:
-                click("patch0")
+                pick_patch()
                 wait("h.start && !h.patch0")
                 if not re.search(rf"\b{wave + 1}\s*/\s*Endless", hud()["wave"]["text"]):
                     raise RuntimeError("Generated boss did not resolve")
@@ -747,7 +765,7 @@ def play():
                 print("Retired after", wave, "bank", actual, "secured", secured, flush=True)
             print(f"Stopped after wave {wave}, no victory claimed", flush=True)
             return
-        click("patch0")
+        pick_patch()
 
 
 server = None

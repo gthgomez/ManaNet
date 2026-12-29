@@ -106,6 +106,7 @@ func _process(delta: float) -> void:
 			if scene._wave_shop_modal.visible:
 				for i in scene._wave_shop._card_btns.size():
 					show_control(out, "patch%d" % i, scene._wave_shop._card_btns[i])
+					show_control(out, "patchTitle%d" % i, scene._wave_shop._cards[i].label)
 			var rect: Rect2 = scene._world_rect
 			out.board = [rect.position.x, rect.position.y, rect.size.x / 900.0]
 		"EndScreen":
