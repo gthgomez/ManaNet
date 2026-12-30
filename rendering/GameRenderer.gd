@@ -463,6 +463,39 @@ func _update_projectile_meshes() -> void:
 			var col: Color = proj.tower.color if proj.tower else Color.YELLOW
 			mmi.multimesh.set_instance_color(j, col.lightened(0.2))
 
+func _draw_mana_network(now_ms: int, shake: Vector2, motion: bool) -> void:
+	if game_state == null or not game_state.mana_network_enabled:
+		return
+	var mana_net := preload("res://simulation/core/ManaNetwork.gd")
+	var pulse := (0.65 + 0.35 * sin(float(now_ms) * 0.005)) if motion else 0.85
+	for link in game_state.network_links:
+		var a: Vector2 = (link.pos_a as Vector2) + shake
+		var b: Vector2 = (link.pos_b as Vector2) + shake
+		var syn := str(link.synergy)
+		var col := Color(0.32, 0.90, 1.0, 0.55 * pulse)
+		if syn == "thermal_shock":
+			col = Color(1.0, 0.65, 0.28, 0.60 * pulse)
+		elif syn == "arc_residue":
+			col = Color(0.76, 0.52, 1.0, 0.60 * pulse)
+		elif syn == "overcharge":
+			col = Color(1.0, 0.88, 0.34, 0.60 * pulse)
+		draw_line(a, b, Color(col.r, col.g, col.b, col.a * 0.35), 6.0, true)
+		if motion:
+			draw_line(a, b, col, 2.0, true)
+			var t := fposmod(float(now_ms) * 0.0012, 1.0)
+			draw_circle(a.lerp(b, t), 3.0, Color(1.0, 1.0, 1.0, 0.85))
+		else:
+			draw_dashed_line(a, b, col, 2.2, 8.0)
+	# Placement-time connection preview
+	if view_state and view_state.placement_active and view_state.placement_tower_type != "":
+		var gpos: Vector2 = view_state.placement_ghost_pos
+		var gtype: String = view_state.placement_tower_type
+		for tower in game_state.towers:
+			if mana_net.describe_pair(gtype, tower.ttype).is_empty():
+				continue
+			if gpos.distance_to(tower.pos) <= mana_net.LINK_RANGE:
+				draw_dashed_line(gpos + shake, tower.pos + shake, Color(0.42, 0.95, 0.84, 0.8), 2.0, 6.0)
+
 func _draw_projectile_trails(shake: Vector2) -> void:
 	if game_state == null:
 		return
@@ -512,6 +545,7 @@ func _draw() -> void:
 	else:
 		_draw_tower_base_glow(shake)
 		_draw_portals(now_ms, shake)
+	_draw_mana_network(now_ms, shake, motion)
 	_draw_projectile_trails(shake)
 	_draw_effects(now_ms, shake)
 	if view_state == null or view_state.particles:

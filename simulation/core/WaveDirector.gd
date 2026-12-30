@@ -258,11 +258,12 @@ const REST := ["Enemy SwarmMinion Enemy Dashling Enemy", "Dashling Enemy Enemy S
 const ELITES := ["BossDragon", "BossTime", "BossEmperor", "BossBrood", "BossNull", "BossSingularity"]
 const SUPPORT := ["Restorer","Nullcaster","Chronophage","WardWeaver","ManaLeech","BroodEngine"]
 const INSTABILITIES := [
-	{"id": "mana_storm", "name": "Mana Storm", "desc": "Dense corrupted packs push the grid harder."},
-	{"id": "ghost_signal", "name": "Ghost Signal", "desc": "Stealth units surge through the lane — verify detection."},
-	{"id": "overclock", "name": "Overclock", "desc": "Enemies accelerate under unstable network current."},
-	{"id": "corrupted_economy", "name": "Corrupted Economy", "desc": "High-value elites replace standard escort waves."},
-	{"id": "fracture", "name": "Fracture", "desc": "Mixed boss-tier pressure tests every defender role."},
+	{"id": "mana_storm", "name": "Mana Storm", "desc": "Denser corrupted packs push the grid harder; periodic link disturbance.", "speed_mult": 1.0, "interval_mult": 0.92, "reward_mult": 1.0, "debt_advance": 0, "bonus_mult": 1.0},
+	{"id": "ghost_signal", "name": "Ghost Signal", "desc": "Stealth units surge through the lane — verify detection coverage.", "speed_mult": 1.0, "interval_mult": 1.0, "reward_mult": 1.0, "debt_advance": 0, "bonus_mult": 1.0},
+	{"id": "overclock", "name": "Overclock", "desc": "Enemies accelerate (+12% speed) under unstable network current.", "speed_mult": 1.12, "interval_mult": 0.88, "reward_mult": 1.0, "debt_advance": 0, "bonus_mult": 1.0},
+	{"id": "corrupted_economy", "name": "Corrupted Economy", "desc": "Heavy elites yield +20% kill Credits with tougher waves.", "speed_mult": 1.0, "interval_mult": 1.0, "reward_mult": 1.20, "debt_advance": 0, "bonus_mult": 0.85},
+	{"id": "fracture", "name": "Fracture", "desc": "Mixed elite pressure adds extra Armored Tank escorts.", "speed_mult": 1.04, "interval_mult": 0.95, "reward_mult": 1.05, "debt_advance": 0, "bonus_mult": 1.0},
+	{"id": "energy_debt", "name": "Energy Debt", "desc": "Instant +120 Credit advance at block start; wave-clear bonus -25%.", "speed_mult": 1.0, "interval_mult": 1.0, "reward_mult": 1.0, "debt_advance": 120, "bonus_mult": 0.75},
 ]
 
 static func instability_for_wave(wave: int) -> Dictionary:
@@ -292,6 +293,9 @@ static func generate(run_seed: int, map_id: int, mode: String, wave: int) -> Arr
 	stream.seed = hash([RULES,run_seed,map_id,mode,wave])
 	var rest := wave % 5 == 4
 	var boss := wave % 5 == 0
+	var inst := instability_for_wave(wave)
+	var inst_id := str(inst.get("id", ""))
+	var inst_interval_mult := float(inst.get("interval_mult", 1.0))
 	var choices := []
 	for row in LIBRARY:
 		if row[0] <= wave:
@@ -302,11 +306,29 @@ static func generate(run_seed: int, map_id: int, mode: String, wave: int) -> Arr
 	var groups := []
 	var start := 0
 	var left := budget(wave)
+	if inst_id == "mana_storm":
+		left = roundi(left * 1.15)
 	if boss:
 		var id: String = ELITES[stream.randi_range(0,ELITES.size()-1)]
 		groups.append(group(id,0,1000,1,true))
 		left -= int(ROSTER[id][2])
 		start = 1000
+	# Instability-driven deterministic encounter mutations
+	if not rest and inst_id == "ghost_signal":
+		var g_count := 3 if left >= 12 else 1
+		groups.append(group("FastScout", start, maxi(180, roundi(360 * inst_interval_mult)), g_count, false, []))
+		start += g_count * maxi(180, roundi(360 * inst_interval_mult))
+		left = maxi(0, left - g_count * int(ROSTER["FastScout"][2]))
+	elif not rest and inst_id == "corrupted_economy":
+		var e_count := 2 if left >= 12 else 1
+		groups.append(group("ArmoredTank", start, maxi(220, roundi(440 * inst_interval_mult)), e_count, false, []))
+		start += e_count * maxi(220, roundi(440 * inst_interval_mult))
+		left = maxi(0, left - e_count * int(ROSTER["ArmoredTank"][2]))
+	elif not rest and inst_id == "fracture":
+		var f_count := 2 if left >= 16 else 1
+		groups.append(group("HeavyBrute", start, maxi(240, roundi(460 * inst_interval_mult)), f_count, false, []))
+		start += f_count * maxi(240, roundi(460 * inst_interval_mult))
+		left = maxi(0, left - f_count * int(ROSTER["HeavyBrute"][2]))
 	var tagged := false
 	var ids := pattern.split(" ")
 	for i in ids.size():
@@ -322,11 +344,12 @@ static func generate(run_seed: int, map_id: int, mode: String, wave: int) -> Arr
 					tags.append(second)
 					break
 		var cost := int(ROSTER[unit][2]) + tags.size()
-		var cap := 2 if unit in SUPPORT else (3 if "Volatile" in tags else 9)
+		var cap := 2 if unit in SUPPORT else (3 if "Volatile" in tags else (11 if inst_id == "mana_storm" else 9))
 		var amount := mini(cap, mini(left / cost, stream.randi_range(6,9)))
 		if amount < 1:
 			break
-		var interval := 460 if rest else (310 if unit == "SwarmMinion" else 395)
+		var base_interval := 460 if rest else (310 if unit == "SwarmMinion" else 395)
+		var interval := maxi(160, roundi(base_interval * inst_interval_mult))
 		groups.append(group(unit,start,interval,amount,false,tags))
 		start += interval * amount
 		left -= amount * cost

@@ -31,6 +31,7 @@ func _init() -> void:
 	_test_mana_network()
 	_test_map_expansion()
 	_test_endless_instabilities()
+	_test_legendary_protocols()
 	_test_boss_briefings()
 	_test_next_unlock()
 	_test_snapshot_compat()
@@ -165,11 +166,74 @@ func _test_endless_instabilities() -> void:
 	_check(Director.instability_for_wave(1).is_empty(), "wave 1 has no instability")
 	_check(Director.instability_for_wave(60).is_empty(), "wave 60 has no instability")
 	var seen := {}
-	for w in [61, 71, 81, 91, 101]:
+	for w in [61, 71, 81, 91, 101, 111]:
 		var inst := Director.instability_for_wave(w)
 		_check(not inst.is_empty(), "wave %d has instability" % w)
 		seen[inst.get("id", "")] = true
-	_check(seen.size() == 5, "all 5 Endless instabilities cycle deterministically (got %d)" % seen.size())
+	_check(seen.size() == 6, "all 6 Endless instabilities cycle deterministically (got %d)" % seen.size())
+	# Verify real gameplay consequences in generated encounters
+	var ghost_groups := Director.generate(42, 0, "expert", 71) # block 1 -> ghost_signal
+	var has_stealth := false
+	for g in ghost_groups:
+		if str(g.id) == "FastScout":
+			has_stealth = true
+	_check(has_stealth, "ghost_signal injects FastScout stealth group into wave 71")
+	var frac_groups := Director.generate(42, 0, "expert", 101) # block 4 -> fracture
+	var has_brute := false
+	for g in frac_groups:
+		if str(g.id) == "HeavyBrute":
+			has_brute = true
+	_check(has_brute, "fracture injects HeavyBrute elite group into wave 101")
+	var econ_groups := Director.generate(42, 0, "expert", 91) # block 3 -> corrupted_economy
+	var has_tank := false
+	for g in econ_groups:
+		if str(g.id) == "ArmoredTank":
+			has_tank = true
+	_check(has_tank, "corrupted_economy injects ArmoredTank group into wave 91")
+	# Energy Debt grants +120 Credits once per block on wave start
+	var debt_gs := GameState.new(Maps.MAPS[0].path, {"mode": "expert", "rng_seed": 42}, 0)
+	debt_gs.endless = true
+	debt_gs.entry_goal = 60
+	debt_gs.wave = 111 # block 5 -> energy_debt
+	debt_gs.wave_ready = true
+	var gold_before := debt_gs.gold
+	debt_gs.start_wave()
+	_check(debt_gs.gold == gold_before + 120, "energy_debt grants +120 Credits on block start")
+	debt_gs.wave_ready = true
+	debt_gs.start_wave()
+	_check(debt_gs.gold == gold_before + 120, "energy_debt does not duplicate advance within same block")
+	debt_gs.dispose()
+
+func _test_legendary_protocols() -> void:
+	var gs := GameState.new(Maps.MAPS[0].path, {"mode": "expert", "rng_seed": 77, "run_id": "proto-test-1", "mana_network_enabled": true}, 0)
+	_check(gs.add_protocol("ricochet_matrix"), "add ricochet_matrix succeeds")
+	_check(not gs.add_protocol("ricochet_matrix"), "duplicate protocol rejected")
+	_check(gs.add_protocol("echo_strike"), "add echo_strike succeeds")
+	_check(not gs.add_protocol("cryo_shatter"), "3rd protocol rejected (MAX_ACTIVE=2)")
+	_check(gs.has_protocol("ricochet_matrix") and gs.has_protocol("echo_strike"), "active_protocols tracks both")
+	# Ricochet bounces damage to nearby enemy
+	gs.gold = 1000
+	gs.apply_action({"type": "place_tower", "tower_type": "archer", "pos": Vector2(180, 220)}, 0)
+	var t: Tower = gs.towers[0]
+	var e1 := Enemy.new(Maps.MAPS[0].path)
+	e1.pos = Vector2(200, 300)
+	e1.health = 500
+	e1.max_health = 500
+	var e2 := Enemy.new(Maps.MAPS[0].path)
+	e2.pos = Vector2(240, 300)
+	e2.health = 500
+	e2.max_health = 500
+	gs.enemies = [e1, e2]
+	gs.apply_hit(t, e1, 100, 0)
+	_check(e1.health < 500 and e2.health < 500, "ricochet_matrix damages both primary and nearby target")
+	# Snapshot preserves active_protocols
+	gs.enemies.clear()
+	var rec := Snapshot.encode(gs)
+	var dec := Snapshot.decode(rec)
+	_check(dec != null and dec.has_protocol("ricochet_matrix") and dec.has_protocol("echo_strike"), "Snapshot restores active_protocols")
+	if dec != null:
+		dec.dispose()
+	gs.dispose()
 
 func _test_boss_briefings() -> void:
 	for w in Director.BOSSES.keys():

@@ -435,6 +435,7 @@ func _default_settings() -> Dictionary:
 		"sfx_volume_db":             0.0,
 		"haptics_enabled":           true,
 		"reduce_motion":             false,
+		"mana_network_enabled":      false,
 	}
 	defaults.merge(COMMAND_SETTINGS)
 	return defaults
@@ -1449,6 +1450,7 @@ func get_run_config() -> Dictionary:
 	var cfg := _base_config()
 	cfg.default_speed = float(get_settings().get("default_speed", 1.0))
 	cfg.default_target_mode = str(get_settings().get("default_target_mode", "first"))
+	cfg.mana_network_enabled = bool(get_settings().get("mana_network_enabled", false))
 
 	# Starting tower
 	var st: String = _profile.get("active_starting_tower", "")

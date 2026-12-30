@@ -58,6 +58,7 @@ var _detail_lbl: Label
 var _mode_row: HBoxContainer
 var _campaign_btn: Button
 var _endless_btn: Button
+var _network_btn: Button
 var _mode_hint: Label
 
 var _mod_wrap: HFlowContainer
@@ -254,6 +255,12 @@ func _build_ui() -> void:
 	_endless_btn.custom_minimum_size.y = 40
 	_mode_row.add_child(_endless_btn)
 
+	_network_btn = UI.button("Mana Net: OFF", _on_toggle_network, "quiet", 12)
+	_network_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_network_btn.custom_minimum_size.y = 40
+	_network_btn.tooltip_text = "Opt-in ruleset: nearby compatible defenders link (max 2 links) for mechanical synergies."
+	_mode_row.add_child(_network_btn)
+
 	_mode_hint = UI.label("", 11, UI.DIM, false, true)
 	_right_col.add_child(_mode_hint)
 
@@ -439,6 +446,12 @@ func _on_endless_pressed() -> void:
 	if _can_resume_endless():
 		_handle_resume()
 
+func _on_toggle_network() -> void:
+	var cur := bool(Progression.get_settings().get("mana_network_enabled", false))
+	Progression.set_setting("mana_network_enabled", not cur)
+	_confirming_overwrite = false
+	_refresh_all()
+
 func _can_resume_endless() -> bool:
 	return not _saved_info.is_empty() and int(_saved_info.map_id) == map_id and _saved_info.resume_kind == "endless"
 
@@ -537,6 +550,12 @@ func _refresh_all() -> void:
 		_endless_btn.text = "Endless (Locked)"
 		UI.style(_endless_btn, "quiet", 12)
 		_mode_hint.text = "Clear a campaign victory checkpoint (Wave 60) to enter Endless mode."
+	var net_on := bool(Progression.get_settings().get("mana_network_enabled", false))
+	if _network_btn:
+		_network_btn.text = "Mana Net: ON" if net_on else "Mana Net: OFF"
+		UI.style(_network_btn, "selected" if net_on else "quiet", 12)
+		if net_on:
+			_mode_hint.text += " Mana Network active (Cryo+Tesla, Cryo+Nova, Tesla+Plasma, Flux+Nova)."
 
 	# Modifiers
 	var active: Array = Progression.get_active_modifier_ids()
