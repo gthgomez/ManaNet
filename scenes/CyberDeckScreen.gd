@@ -21,7 +21,7 @@ const ROLES := {
 }
 const CHALLENGES := {
 	"mod_iron_economy":"Start with 50 fewer Credits and no selling. Earn 15% more per kill.",
-	"mod_glass_cannon":"Start at 5 Integrity. Plasma and Rail deal 18% more damage. Wave payouts rise 30%.",
+	"mod_glass_cannon":"-2 starting Integrity (min 1). Plasma and Rail deal 18% more damage. Wave payouts rise 30%.",
 	"mod_blitz":"No Cryo. Enemies move 25% faster. Tesla deals 35% more damage and kills pay 20% more.",
 	"mod_hardened":"No Plasma. Enemies have 40% more health. Nova and Flux get wider splash. Wave payouts double.",
 	"mod_sudden_death":"Start with 1 Integrity and no selling. A single leak ends the run.",

@@ -8,6 +8,7 @@ const _MAPS := preload("res://data/maps.gd")
 const _UP   := preload("res://data/upgrade_paths.gd")
 
 const Director := preload("res://simulation/core/WaveDirector.gd")
+const ManaNet := preload("res://simulation/core/ManaNetwork.gd")
 const BASE_STARTING_GOLD: int = 300
 
 ## Single authoritative resolver for starting resources, campaign length, and
@@ -17,13 +18,14 @@ static func resolve_starting_conditions(p_map_id: int, p_mode: String, cfg: Dict
 	var goal_waves := int(Director.GOALS[resolved_mode])
 	var extra_gold := int(cfg.get("extra_gold", 0))
 	var extra_lives := int(cfg.get("extra_lives", 0))
+	var lives_penalty := maxi(0, int(cfg.get("lives_penalty", 0)))
 	var lives_override := int(cfg.get("starting_lives_override", -1))
 	var deploy_bonus := 0
 	if p_map_id >= 0 and p_map_id < _MAPS.MAPS.size():
 		deploy_bonus = int(_MAPS.MAPS[p_map_id].get("deployment_bonus", 0))
 	var start_gold := maxi(0, BASE_STARTING_GOLD + extra_gold + deploy_bonus)
 	var base_lives := int(Director.LIVES[resolved_mode])
-	var start_lives := lives_override if lives_override >= 0 else (base_lives + extra_lives)
+	var start_lives := lives_override if lives_override >= 0 else maxi(1, base_lives + extra_lives - lives_penalty)
 	return {
 		"mode": resolved_mode,
 		"goal": goal_waves,
@@ -34,6 +36,7 @@ static func resolve_starting_conditions(p_map_id: int, p_mode: String, cfg: Dict
 		"gold": start_gold,
 		"base_lives": base_lives,
 		"extra_lives": extra_lives,
+		"lives_penalty": lives_penalty,
 		"lives_override": lives_override >= 0,
 		"lives": start_lives,
 		"rp_mult": float(cfg.get("rp_mult", 1.0)),
@@ -71,6 +74,15 @@ var projectiles: Array # Array[Projectile]
 var effects: Array     # Array[Effect]
 var particles: Array   # Array[Particle]
 var pending_events: Array
+# Active deterministic Mana Network tower links (opt-in ruleset; Classic Defense stays unaffected).
+var mana_network_enabled: bool = false
+var network_links: Array = []
+
+func recompute_network_links() -> void:
+	if not mana_network_enabled:
+		network_links.clear()
+		return
+	network_links = ManaNet.compute_links(towers)
 
 # Run state
 var path: Array        # Array[Vector2]
@@ -135,11 +147,35 @@ const MAX_SIM_STEP_MS: float = 50.0
 # Run stats
 var stat_towers_placed: int
 var stat_enemies_killed: int
+# Backward-compatible total Credits pool (starting + earned) used by compute_rp().
 var stat_gold_earned: int
+# Separated economic accounting (excludes starting Credits from earned income).
+var stat_starting_gold: int = 0
+var stat_kill_gold: int = 0
+var stat_wave_bonus_gold: int = 0
+var stat_patch_gold: int = 0
+var stat_gold_spent: int = 0
+var stat_gold_refunded: int = 0
 var stat_waves_survived: int
 var stat_perfect_waves: int
 var stat_tower_use_by_type: Dictionary
 var stat_tower_kills_by_type: Dictionary
+
+func earned_credits() -> int:
+	return stat_kill_gold + stat_wave_bonus_gold + stat_patch_gold
+
+func economy_summary() -> Dictionary:
+	return {
+		"starting": stat_starting_gold,
+		"combat": stat_kill_gold,
+		"wave_bonus": stat_wave_bonus_gold,
+		"patch": stat_patch_gold,
+		"earned": earned_credits(),
+		"spent": stat_gold_spent,
+		"refunded": stat_gold_refunded,
+		"remaining": gold,
+		"total_pool": stat_gold_earned,
+	}
 var _spatial_grid_cache: Dictionary = {}
 var _sim_tick_count: int = 0
 
@@ -205,6 +241,8 @@ func _init(p_path: Array = [], run_config: Dictionary = {}, p_map_id: int = 0) -
 	var start_cond := resolve_starting_conditions(map_id, str(cfg.get("mode", "beginner")), cfg)
 	mode = start_cond.mode
 	goal = start_cond.goal
+	mana_network_enabled = bool(cfg.get("mana_network_enabled", false))
+	network_links = []
 	continued = false
 	endless = false
 	entry_goal = 0
@@ -255,6 +293,12 @@ func _init(p_path: Array = [], run_config: Dictionary = {}, p_map_id: int = 0) -
 
 	stat_towers_placed = 0
 	stat_enemies_killed = 0
+	stat_starting_gold = gold
+	stat_kill_gold = 0
+	stat_wave_bonus_gold = 0
+	stat_patch_gold = 0
+	stat_gold_spent = 0
+	stat_gold_refunded = 0
 	stat_gold_earned = gold
 	stat_waves_survived = 0
 	stat_perfect_waves = 0
@@ -580,10 +624,13 @@ func _apply_action(action: Dictionary, now_ms: int) -> Dictionary:
 		var placed: Tower = towers.pop_back()
 		_placement_stack.pop_back()
 		gold += placed.spent_gold
+		stat_gold_refunded += placed.spent_gold
+		stat_gold_spent = maxi(0, stat_gold_spent - placed.spent_gold)
 		stat_towers_placed -= 1
 		if stat_tower_use_by_type.has(placed.ttype):
 			stat_tower_use_by_type[placed.ttype] -= 1
 		placed.game_state = null
+		recompute_network_links()
 		return {"success": true, "message": "Returned %d Credits" % placed.spent_gold}
 	if action_type == "place_tower":
 		var tower_type: String = action["tower_type"]
@@ -595,7 +642,9 @@ func _apply_action(action: Dictionary, now_ms: int) -> Dictionary:
 		var tower := _configure_tower(Tower.new(p, tower_type, tower_id_counter))
 		tower_id_counter += 1
 		towers.append(tower)
+		recompute_network_links()
 		gold -= cost
+		stat_gold_spent += cost
 		# Sell value must be based on what was actually paid, not list price,
 		# otherwise a discount card enables a buy/sell profit loop.
 		tower.spent_gold = cost
@@ -624,6 +673,7 @@ func _apply_action(action: Dictionary, now_ms: int) -> Dictionary:
 			return res
 		_placement_stack.clear()
 		gold -= res["cost"]
+		stat_gold_spent += res["cost"]
 		last_message = res["message"]
 		if tower.level >= 5:
 			add_effect("banner", tower.pos, now_ms, 900, -1, 34, Color(1.0, 0.843, 0.314), "MAXED")
@@ -641,6 +691,7 @@ func _apply_action(action: Dictionary, now_ms: int) -> Dictionary:
 			last_message = "Confirm %s as secondary path?" % action["path"]
 			return res
 		gold -= res["cost"]
+		stat_gold_spent += res["cost"]
 		last_message = res["message"]
 		add_effect("flash", tower.pos, now_ms, 500, -1, 30, tower.color)
 		return res
@@ -653,6 +704,7 @@ func _apply_action(action: Dictionary, now_ms: int) -> Dictionary:
 		if not res["success"]:
 			return res
 		gold -= res["cost"]
+		stat_gold_spent += res["cost"]
 		last_message = res["message"]
 		add_effect("banner", tower.pos, now_ms, 1150, -1, 44, Color(1.0, 0.843, 0.0), "%s PATH" % res["path"])
 		return res
@@ -676,7 +728,9 @@ func _apply_action(action: Dictionary, now_ms: int) -> Dictionary:
 		_placement_stack.clear()
 		var value: int = tower.sell_value(wave)
 		gold += value
+		stat_gold_refunded += value
 		towers = towers.filter(func(t): return t.id != tower.id)
+		recompute_network_links()
 		last_message = "Sold %s for %d Credits." % [tower.tower_name, value]
 		add_effect("flash", tower.pos, now_ms, 450, -1, 30, Color(1.0, 0.706, 0.275))
 		return {"success": true, "sold": true, "value": value, "message": last_message}
@@ -826,6 +880,7 @@ func _apply_wave_shop_card(card_id: String, now_ms: int) -> void:
 		"windfall":
 			var amount := windfall_amount()
 			gold += amount
+			stat_patch_gold += amount
 			stat_gold_earned += amount
 			add_effect("banner", mid, now_ms, 900, -1, 26, Color(1.0, 0.843, 0.0), "+%d CREDITS" % amount)
 		"life_recover":
@@ -860,6 +915,7 @@ func _apply_wave_shop_card(card_id: String, now_ms: int) -> void:
 			add_effect("banner", mid, now_ms, 1100, -1, 28, Color(1.0, 0.6, 0.2), "ADRENALINE!")
 		"war_chest":
 			gold += 80
+			stat_patch_gold += 80
 			stat_gold_earned += 80
 			add_effect("banner", mid, now_ms, 900, -1, 26, Color(1.0, 0.843, 0.0), "+80 CREDITS")
 		"emergency_protocol":
@@ -1263,6 +1319,16 @@ func apply_hit(tower: Tower, target: Enemy, damage: int, now_ms: int) -> void:
 
 	if tower.ttype == "lightning" and target.revealed_until > now_ms:
 		damage = int(round(float(damage) * 1.18))
+	if mana_network_enabled and not network_links.is_empty():
+		var t_syns := ManaNet.synergies_for_tower(network_links, tower.id)
+		if not t_syns.is_empty():
+			var chilled: bool = target.slow_until > now_ms or target.freeze_until > now_ms
+			var net_mult := ManaNet.damage_multiplier(t_syns, chilled, tower.ttype)
+			if not is_equal_approx(net_mult, 1.0):
+				damage = maxi(1, int(round(float(damage) * net_mult)))
+			var arm_bonus := ManaNet.armor_ignore_bonus(t_syns, tower.ttype)
+			if arm_bonus > 0.0:
+				target.armor = maxf(0.0, target.armor - arm_bonus)
 
 	if target.type_name == "PrismGuardian":
 		if target.resist_type == tower.ttype and now_ms < target.resist_until and now_ms >= target.disrupt_until:
@@ -1608,6 +1674,7 @@ func _advance_combat(now_ms: int, sim_dt_ms: float) -> void:
 		if enemy.summoned:
 			reward = 0
 		gold += reward
+		stat_kill_gold += reward
 		stat_gold_earned += reward
 		# Attribute the kill to whoever actually did the damage. Direct hits and
 		# splash already credited themselves; a burn/DOT death is credited here
@@ -1670,6 +1737,7 @@ func _advance_combat(now_ms: int, sim_dt_ms: float) -> void:
 		var base_clear := 50 + wave * 15 if wave <= 15 else 110
 		var wave_bonus: int = int(round(float(base_clear) * _wave_bonus_mult))
 		gold += wave_bonus
+		stat_wave_bonus_gold += wave_bonus
 		stat_gold_earned += wave_bonus
 		stat_waves_survived += 1
 		for defender in towers:
@@ -1678,6 +1746,7 @@ func _advance_combat(now_ms: int, sim_dt_ms: float) -> void:
 		if wave_perfect:
 			var perf_bonus: int = int(round(20.0 * _wave_bonus_mult))
 			gold += perf_bonus
+			stat_wave_bonus_gold += perf_bonus
 			stat_gold_earned += perf_bonus
 			stat_perfect_waves += 1
 			add_effect("banner", Vector2(_MAPS.WIDTH / 2.0, 48), now_ms, 1000, -1, 30,

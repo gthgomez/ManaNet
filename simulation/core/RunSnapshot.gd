@@ -12,6 +12,8 @@ const FIELDS := [
 	"_ws_armor_ignore", "_ws_spawn_interval_mult", "_ws_frost_vanguard_remaining", "_ws_expose_active",
 	"_perm_cd_mult", "_perm_range_mult", "_perm_kill_bonus", "_variant_deltas",
 	"stat_towers_placed", "stat_enemies_killed", "stat_gold_earned", "stat_waves_survived",
+	"stat_starting_gold", "stat_kill_gold", "stat_wave_bonus_gold", "stat_patch_gold",
+	"stat_gold_spent", "stat_gold_refunded",
 	"stat_perfect_waves", "stat_tower_use_by_type", "stat_tower_kills_by_type", "first_leak", "peak_live", "encounters"
 ]
 const TOWER_FIELDS := ["level", "spent_gold", "target_mode", "last_shot_ms", "burst_until",
@@ -67,7 +69,7 @@ static func decode(record: Dictionary) -> GameState:
 	var state: Dictionary = data[2]
 	var gs := GameState.new(Maps.MAPS[map_id].path, config, map_id)
 	for key in FIELDS:
-		if key in ["encounters", "endless", "entry_goal"] and not state.has(key):
+		if key in ["encounters", "endless", "entry_goal", "stat_starting_gold", "stat_kill_gold", "stat_wave_bonus_gold", "stat_patch_gold", "stat_gold_spent", "stat_gold_refunded"] and not state.has(key):
 			continue
 		if not state.has(key) or typeof(state[key]) != typeof(gs.get(key)):
 			return null
@@ -112,4 +114,5 @@ static func decode(record: Dictionary) -> GameState:
 	gs.rng.state = data[4]
 	gs._offer_rng.state = data[5]
 	gs._fx_rng.state = data[6]
+	gs.recompute_network_links()
 	return gs

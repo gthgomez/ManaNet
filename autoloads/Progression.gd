@@ -16,27 +16,27 @@ extends Node
 
 const STARTING_TOWER_CHAIN: Array = [
 	# [id, cost, tower_type, label]
-	["start_archer",    40,  "archer",    "Start: Free Archer"],
-	["start_frost",     70,  "frost",     "Start: Free Frost"],
-	["start_mage",     100,  "mage",      "Start: Free Mage"],
-	["start_lightning",130,  "lightning", "Start: Free Lightning"],
-	["start_sniper",   160,  "sniper",    "Start: Free Sniper"],
-	["start_cannon",   200,  "cannon",    "Start: Free Cannon"],
-	["start_choice",   280,  "choice",    "Start: Choose Any Tower"],
+	["start_archer",    40,  "archer",    "Start: Free Plasma Repeater"],
+	["start_frost",     70,  "frost",     "Start: Free Cryo Obelisk"],
+	["start_mage",     100,  "mage",      "Start: Free Flux Crucible"],
+	["start_lightning",130,  "lightning", "Start: Free Tesla Spire"],
+	["start_sniper",   160,  "sniper",    "Start: Free Rail Ballista"],
+	["start_cannon",   200,  "cannon",    "Start: Free Nova Bombard"],
+	["start_choice",   280,  "choice",    "Start: Choose Any Defender"],
 ]
 
 const MAP_MODIFIERS: Array = [
 	# [id, cost, label, desc]
 	["mod_iron_economy",  60, "Iron Economy",
-	 "Start with -50 Credits, cannot sell towers, but earn +15% per kill"],
+	 "Start with -50 Credits, cannot sell defenders, but earn +15% per kill"],
 	["mod_glass_cannon",  80, "Glass Cannon",
-	 "Start with 5 Integrity; Archer and Sniper gain +18% damage; waves give +30% Credit bonus"],
+	 "-2 starting Integrity (min 1); Plasma Repeater and Rail Ballista gain +18% damage; waves give +30% Credit bonus"],
 	["mod_blitz",        100, "Blitz Mode",
-	 "Frost towers disabled; Lightning damage +35%; enemies move 25% faster; kill rewards +20%"],
+	 "Cryo Obelisk disabled; Tesla Spire damage +35%; enemies move 25% faster; kill rewards +20%"],
 	["mod_hardened",     120, "Hardened",
-	 "Archer towers disabled; Cannon splash +25%; Mage splash +20%; all enemies have +40% HP; wave bonuses doubled"],
+	 "Plasma Repeater disabled; Nova Bombard splash +25%; Flux Crucible splash +20%; all enemies have +40% HP; wave bonuses doubled"],
 	["mod_sudden_death", 150, "Sudden Death",
-	 "Only 1 life; tower selling disabled; earn 3x RP on clear"],
+	 "Only 1 Integrity; defender selling disabled; earn 3x Shards on clear"],
 ]
 
 const MODIFIER_RP_MULT: Dictionary = {
@@ -59,8 +59,8 @@ const CONVENIENCE_UPGRADES: Array = [
 	# [id, cost, label, desc]
 	["bonus_gold_10",  30, "+10 Starting Credits",  "Each run begins with 10 extra Credits"],
 	["bonus_gold_25",  80, "+25 Starting Credits",  "Each run begins with 25 extra Credits (replaces +10)"],
-	["bonus_life_1",   50, "+1 Starting Integrity",   "Each run begins with 11 Integrity"],
-	["bonus_life_2",  110, "+2 Starting Integrity",  "Each run begins with 12 Integrity (replaces +1)"],
+	["bonus_life_1",   50, "+1 Starting Integrity",   "+1 Integrity on every difficulty (11 / 9 / 7 / 5 before modifiers)"],
+	["bonus_life_2",  110, "+2 Starting Integrity",  "+2 Integrity on every difficulty (12 / 10 / 8 / 6 before modifiers; replaces +1)"],
 	["unlock_geomancer", 250, "Terrestrial Resonance", "Unlock the 4th Element: Earth. Grants access to the Geomancer variant."],
 ]
 
@@ -1417,6 +1417,7 @@ func _base_config() -> Dictionary:
 		"starting_tower_type":     "",
 		"extra_gold":              0,
 		"extra_lives":             0,
+		"lives_penalty":           0,
 		"modifier_id":             "",
 		"speed_mult_enemies":      1.0,
 		"hp_mult_enemies":         1.0,
@@ -1501,8 +1502,7 @@ func _apply_modifier_to_config(mod: String, cfg: Dictionary) -> void:
 		cfg["kill_reward_mult"] = maxf(cfg["kill_reward_mult"], 1.15)
 		cfg["sell_disabled"]    = true
 	elif mod == "mod_glass_cannon":
-		if cfg["starting_lives_override"] < 0 or cfg["starting_lives_override"] > 5:
-			cfg["starting_lives_override"] = 5
+		cfg["lives_penalty"]   = maxi(int(cfg.get("lives_penalty", 0)), 2)
 		cfg["wave_bonus_mult"] = maxf(cfg["wave_bonus_mult"], 1.30)
 		var dmg_mults: Dictionary = cfg.get("tower_damage_mults", {})
 		dmg_mults["archer"]  = maxf(dmg_mults.get("archer", 1.0), 1.18)
