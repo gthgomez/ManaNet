@@ -24,6 +24,11 @@ const _PLACEMENT_HINTS := preload("res://ui/controllers/PlacementHints.gd")
 const _RUN_SETUP := preload("res://ui/controllers/RunSetup.gd")
 const _WAVE_SHOP_CTRL := preload("res://ui/controllers/WaveShopModalController.gd")
 const _DETAILS_CTRL := preload("res://ui/controllers/TowerDetailsOverlayController.gd")
+const _PLAN_CTRL := preload("res://ui/controllers/PlanModeController.gd")
+const _ONBOARD_CTRL := preload("res://ui/controllers/OnboardingOverlay.gd")
+const _PROTO_CTRL := preload("res://ui/controllers/ProtocolModalController.gd")
+const _STORY := preload("res://simulation/core/StoryCampaign.gd")
+const _MANA_NET := preload("res://simulation/core/ManaNetwork.gd")
 const _TOWER_SPRITE_PATHS: Dictionary = {
 	"archer": "res://assets/sprites/production/towers/plasma_repeater.svg",
 	"mage": "res://assets/sprites/production/towers/flux_crucible.svg",
@@ -110,6 +115,8 @@ var _dock_panel: PanelContainer = null
 var _speed_strip: HBoxContainer = null
 var _shop_bar: HBoxContainer = null
 var _shop_scroll: ScrollContainer = null
+var _shop_cat_btn: Button = null
+var _shop_category: String = "core"
 var _modifier_badge: Label = null
 var _active_modifier_id: String = ""
 const Lens := preload("res://ui/widgets/PlacementLens.gd")
@@ -125,6 +132,10 @@ var _pause_body: VBoxContainer = null
 var _instruction_banner: PanelContainer = null
 var _instruction_label: Label = null
 var _details = null   # TowerDetailsOverlayController
+var _plan_ctrl = null # PlanModeController
+var _onboarding = null # OnboardingOverlay
+var _protocol_modal = null # ProtocolModalController
+var _protocols_offered_waves: Dictionary = {}
 var _tower_stats_label: Label = null
 var _wave_progress_bar: ProgressBar = null
 var _wave_fill := Color.TRANSPARENT
@@ -612,6 +623,12 @@ func _build_hud() -> void:
 	_shop_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_shop_scroll.add_child(_shop_bar)
 
+	_shop_cat_btn = UI.button("Core 1/2", _toggle_shop_category, "selected", 11)
+	_shop_cat_btn.custom_minimum_size = Vector2(72.0, 32.0)
+	_shop_cat_btn.tooltip_text = "Switch between Core (6) and Tech (6) defenders"
+	_shop_cat_btn.z_index = _Z_SHOP_BAR + 1
+	hud_layer.add_child(_shop_cat_btn)
+
 	for ttype in _TT.TOWER_TYPES_LIST:
 		var info: Dictionary = _TT.TOWER_TYPES[ttype]
 		var sbtn := Button.new()
@@ -625,7 +642,7 @@ func _build_hud() -> void:
 		var shop_vbox := Control.new()
 		shop_vbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		shop_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var icon := _DECK.stencil(_DECK.HEADS[ttype])
+		var icon := _DECK.tower_icon(ttype)
 		if renderer.arcana and renderer.units.textures.has(ttype):
 			var art := AtlasTexture.new()
 			art.atlas = renderer.units.textures[ttype]
@@ -776,6 +793,34 @@ func _build_hud() -> void:
 	_details.resolve_game_state = _current_game_state
 	_details.buy_path = _on_path_upgrade_pressed
 	_details.raise_to_top = _raise_visible_modal_controls
+	_plan_ctrl = _PLAN_CTRL.new(hud_layer, _current_game_state, func(msg: String): view_state.show_toast(msg, Time.get_ticks_msec(), 1400))
+	_plan_ctrl.deployed.connect(func(res: Dictionary):
+		JuiceManager.play(JuiceManager.SFX.TOWER_PLACE)
+		view_state.show_toast("Deployed %d defenders · %dc spent" % [int(res.get("placed", 0)), int(res.get("cost", 0))], Time.get_ticks_msec(), 1600)
+		view_state.exit_placement()
+		if _onboarding:
+			_onboarding.notify("place_defender")
+	)
+	_plan_ctrl.cancelled.connect(func():
+		view_state.exit_placement()
+	)
+	_onboarding = _ONBOARD_CTRL.new(hud_layer, func(bonus: int):
+		var msg := "Tutorial complete!" + (" +%d Shards earned!" % bonus if bonus > 0 else "")
+		view_state.show_toast(msg, Time.get_ticks_msec(), 3200)
+	)
+	_onboarding.maybe_start(not str(game_state._run_config.get("story_mission_id", "")).is_empty(), not game_state.exercise.is_empty())
+	_protocol_modal = _PROTO_CTRL.new(hud_layer)
+	_protocol_modal.protocol_chosen.connect(func(pid: String):
+		if game_state.add_protocol(pid):
+			var info := preload("res://simulation/core/LegendaryProtocols.gd").get_by_id(pid)
+			view_state.show_toast("Protocol active: %s" % str(info.get("name", pid)), Time.get_ticks_msec(), 2400)
+			if game_state.paused:
+				game_state.paused = false
+	)
+	_protocol_modal.skipped.connect(func():
+		if game_state.paused:
+			game_state.paused = false
+	)
 	_wire_hud_dpad()
 
 func _build_promotion_modal() -> void:
@@ -1180,8 +1225,11 @@ func _apply_responsive_layout() -> void:
 	if renderer.arcana:
 		renderer.district.walls.size = viewport
 
-	# Shop strip: fit within viewport; horizontal scroll when 6 towers exceed width
-	var tower_count: int = max(1, _shop_btns.size())
+	# Shop strip: fit 6 visible category cards cleanly even at 568x320.
+	var active_types: Array = _TT.CORE_TYPES_LIST if _shop_category == "core" else _TT.TECH_TYPES_LIST
+	for ttype in _shop_btns.keys():
+		(_shop_btns[ttype] as Button).visible = ttype in active_types
+	var tower_count: int = max(1, active_types.size())
 	var gap_count: int = max(0, tower_count - 1)
 	var shop_sep := 8. if viewport.x>=960. else 4.
 	var docked := viewport.x>=790. and viewport.y>=460.
@@ -1227,6 +1275,12 @@ func _apply_responsive_layout() -> void:
 		wave_x = margin_l
 	_LAYOUT.apply_rect(_wave_btn,Rect2(Vector2(wave_x,wave_y),wave_size))
 	_LAYOUT.apply_rect(_dock_caption,Rect2(wave_x,shop_y+6.,wave_size.x,shop_h-19.))
+	if _shop_cat_btn != null:
+		var cat_w := 74.0
+		var cat_h := 34.0
+		var cat_x := viewport.x - margin_r - cat_w
+		var cat_y := shop_y - cat_h - 6.0
+		_LAYOUT.apply_rect(_shop_cat_btn, Rect2(Vector2(cat_x, cat_y), Vector2(cat_w, cat_h)))
 	if _wave_progress_bar != null:
 		_LAYOUT.apply_rect(_wave_progress_bar,Rect2(wave_x,shop_y+shop_h-6. if docked else shop_y-11.,wave_size.x,4.))
 
@@ -1268,6 +1322,10 @@ func _apply_responsive_layout() -> void:
 	if _wave_shop != null and _wave_shop.is_open():
 		_wave_shop.reflow(self)
 		_layout_modal(_wave_shop.modal, _wave_shop.desired_size)
+	if _plan_ctrl != null:
+		_plan_ctrl.layout(viewport, _wave_btn, top + top_bar_h, shop_y)
+	if _onboarding != null:
+		_onboarding.layout(viewport, top + top_bar_h)
 	_raise_core_hud_controls()
 	_raise_visible_modal_controls()
 
@@ -1543,6 +1601,21 @@ func _process(_delta: float) -> void:
 			if not Progression.store_checkpoint(game_state):
 				view_state.show_toast("Checkpoint failed · Retry from pause", now_ms, 5000)
 	_prev_wave_shop_pending = game_state.wave_shop_pending
+	if _onboarding != null:
+		if not game_state.wave_ready and game_state.wave >= 1:
+			_onboarding.notify("observe_combat")
+		if game_state.stat_kill_gold > 0:
+			_onboarding.notify("learn_resources")
+		if game_state.wave >= 2:
+			_onboarding.notify("spot_cluster")
+		if str(_onboarding.tracker.current_step().get("id", "")) == "area_damage":
+			for _tw in game_state.towers:
+				if _tw.ttype in ["cannon", "mage", "firewall", "entropy"]:
+					_onboarding.notify("area_damage")
+					break
+		if game_state.wave >= 5:
+			_onboarding.notify("boss_encounter")
+	renderer.plan_entries = _plan_ctrl.plan.entries if (_plan_ctrl != null and _plan_ctrl.active) else []
 	renderer.render_frame(now_ms)
 	_update_selection_ring()
 	_update_virtual_cursor(now_ms)
@@ -1654,11 +1727,29 @@ func _update_hud(now_ms: int) -> void:
 	# The tower-details overlay auto-pauses; it must not summon a pause modal on
 	# top of itself (the two were rendering simultaneously).
 	_save_btn.visible = game_state.exercise.is_empty() and game_state.wave_ready and game_state.stat_waves_survived > 0
-	var pause_visible: bool = game_state.paused and game_state.game_state == "playing" and not details_visible
+	var proto_visible: bool = _protocol_modal != null and _protocol_modal.is_open()
+	var pause_visible: bool = game_state.paused and game_state.game_state == "playing" and not details_visible and not proto_visible
 	var has_pending: bool = view_state.has_pending_placement()
 	var wave_shop_visible: bool = game_state.wave_shop_pending
-	var blocking_menu_visible: bool = wave_shop_visible or promo_visible or pause_visible or has_pending or details_visible
-	var menu_overlay_visible: bool = wave_shop_visible or promo_visible or pause_visible or details_visible
+	var blocking_menu_visible: bool = wave_shop_visible or promo_visible or pause_visible or has_pending or details_visible or proto_visible
+	var menu_overlay_visible: bool = wave_shop_visible or promo_visible or pause_visible or details_visible or proto_visible
+	if _plan_ctrl != null:
+		if not game_state.wave_ready and _plan_ctrl.active:
+			_plan_ctrl.exit_mode()
+		_plan_ctrl.toggle_btn.visible = game_state.wave_ready and game_state.game_state == "playing" \
+			and not (wave_shop_visible or promo_visible or pause_visible or details_visible or proto_visible) and not _compact_tower_panel
+		_plan_ctrl.bar.visible = _plan_ctrl.active and not menu_overlay_visible
+		if _plan_ctrl.active:
+			_plan_ctrl.refresh(game_state)
+	# Offer Legendary Protocols at Endless milestones (wave 61, 66, ...) while slots remain.
+	if game_state.endless and game_state.wave_ready and not game_state.wave_shop_pending \
+			and not menu_overlay_visible and _protocol_modal != null \
+			and game_state.active_protocols.size() < 2 \
+			and game_state.wave >= 61 and ((game_state.wave - 61) % 5 == 0) \
+			and not _protocols_offered_waves.has(game_state.wave):
+		_protocols_offered_waves[game_state.wave] = true
+		game_state.paused = true
+		_protocol_modal.open(game_state, self)
 	var toast: String = view_state.get_toast(now_ms)
 	var vp_now: Vector2 = _LAYOUT.viewport_size(self)
 	var compact_hud: bool = vp_now.x < 780.0 or vp_now.y < 430.0
@@ -1667,9 +1758,11 @@ func _update_hud(now_ms: int) -> void:
 
 	# A pending placement owns the banner until the player confirms or cancels.
 	# Compact HUDs also use this space for toasts during ordinary gameplay.
+	if _onboarding != null:
+		_onboarding.panel.visible = _onboarding.tracker.active and not menu_overlay_visible and sel == null and not has_pending
 	if _instruction_banner != null:
 		_preview_icon.hide()
-		if menu_overlay_visible or (sel != null and _tower_panel.visible):
+		if menu_overlay_visible or (sel != null and _tower_panel.visible) or (_onboarding != null and _onboarding.panel.visible and compact_hud):
 			_instruction_banner.visible = false
 		elif view_state.has_pending_placement():
 			_instruction_banner.visible = true
@@ -1721,6 +1814,8 @@ func _update_hud(now_ms: int) -> void:
 		_shop_scroll.visible = not blocking_menu_visible and not _compact_tower_panel
 		_dock_panel.visible = _shop_scroll.visible
 		_command_panel.visible = _dock_panel.visible and vp_now.x>=790. and vp_now.y>=460.
+		if _shop_cat_btn != null:
+			_shop_cat_btn.visible = _shop_scroll.visible
 	elif _shop_bar != null:
 		_shop_bar.visible = not blocking_menu_visible
 	if _speed_strip != null:
@@ -1766,11 +1861,19 @@ func _update_hud(now_ms: int) -> void:
 		var pnames := ["Top","Middle","Bottom"]
 		if _portrait_key != sel.ttype:
 			_portrait_key = sel.ttype
-			(_tower_portrait.texture as AtlasTexture).region = _DECK.HEADS[sel.ttype]
+			_DECK.apply_tower_icon(_tower_portrait, sel.ttype)
 		_tower_name_label.text = "%s\nLv. %d" % [sel.tower_name, sel.level]
 		_tower_name_label.tooltip_text = sel.tower_name + "  ·  Drag to move. Swipe up for details. Hold a path to inspect."
 		_tower_stats_label.text = _BRAND.tower_stats(sel.get_effective_damage(game_state.sim_now()),
 			sel.effective_cooldown(), sel.effective_range())
+		if game_state.mana_network_enabled:
+			var syns := _MANA_NET.synergies_for_tower(game_state.network_links, sel.id)
+			if game_state.is_mana_storm_disturbed(game_state.sim_now()):
+				_tower_stats_label.text += "\nSTORM: links disrupted"
+			elif not syns.is_empty():
+				_tower_stats_label.text += "\nNet: " + ", ".join(PackedStringArray(syns)).replace("_", " ").capitalize()
+			else:
+				_tower_stats_label.text += "\nNet: pair within 135px"
 
 		var signature := [sel, sel.level, sel.tracker.path_levels.duplicate(),
 			sel.tracker.pending_promotion_path, sel.tracker.secondary_path, _compact_tower_panel,
@@ -1984,8 +2087,9 @@ func _placement_hint_text() -> String:
 	if bool(check[0]):
 		if view_state.lanes:
 			var preview: Tower = renderer.placement_tower(tower_type)
-			var percent := Lane.reach(game_state.path,view_state.placement_ghost_pos,preview.effective_range())
-			return "%s  ·  %d%% route  ·  %s" % [Lane.role(preview),percent,"Release" if view_state.placement_mode == "drag" else "Tap"]
+			var percent := Lane.reach(game_state.path,view_state.placement_ghost_pos,preview.effective_range_at(view_state.placement_ghost_pos))
+			var adv := _PLACEMENT_HINTS.advice_line(game_state, view_state.placement_ghost_pos, tower_type)
+			return "%s  ·  %d%% route%s  ·  %s" % [Lane.role(preview),percent,(" · " + adv) if adv != "" else "","Release" if view_state.placement_mode == "drag" else "Tap"]
 		if view_state.placement_mode == "drag":
 			return "VALID PLACEMENT - RELEASE TO BUILD"
 		return "VALID PLACEMENT - TAP TO BUILD"
@@ -2079,6 +2183,13 @@ func _notification(what: int) -> void:
 		get_viewport().set_input_as_handled()
 
 func _handle_back(now_ms: int) -> void:
+	if _protocol_modal != null and _protocol_modal.is_open():
+		_protocol_modal.modal.visible = false
+		_protocol_modal.skipped.emit()
+		return
+	if _plan_ctrl != null and _plan_ctrl.active:
+		_plan_ctrl.exit_mode()
+		return
 	if _tactical != null:
 		_close_tactical()
 		return
@@ -2104,6 +2215,11 @@ func _handle_back(now_ms: int) -> void:
 		_on_pause_pressed()
 
 func _input(event: InputEvent) -> void:
+	if _protocol_modal != null and _protocol_modal.is_open():
+		if event.is_action_pressed("ui_cancel"):
+			_handle_back(Time.get_ticks_msec())
+			get_viewport().set_input_as_handled()
+		return
 	if _tactical != null:
 		if event.is_action_pressed("ui_cancel"):
 			_handle_back(Time.get_ticks_msec())
@@ -2200,6 +2316,9 @@ func _dispatch(action: Dictionary, now_ms: int) -> void:
 		view_state.confirm_restart = false
 		_restart_current_run()
 		return
+	if action.get("type", "") == "place_tower" and _plan_ctrl != null and _plan_ctrl.active:
+		_plan_ctrl.stage_ghost(str(action.get("tower_type", "")), action.get("pos", Vector2.ZERO))
+		return
 	if action.get("type", "") == "placement_failed":
 		view_state.show_toast(_PLACEMENT_HINTS.format_ui_reason(str(action.get("reason", "Cannot place here"))), now_ms, 1200)
 		return
@@ -2221,6 +2340,10 @@ func _handle_action_result(result: Dictionary, action: Dictionary, now_ms: int) 
 		"place_tower":
 			JuiceManager.play(JuiceManager.SFX.TOWER_PLACE)
 			view_state.show_toast("Placed · %d Credits left" % game_state.gold, now_ms, 800)
+			if _onboarding != null:
+				_onboarding.notify("place_defender")
+				if str(action.get("tower_type", "")) in ["cannon", "mage"]:
+					_onboarding.notify("area_damage")
 			# Exit placement mode unless continuous placement is enabled and affordable.
 			var cont_on: bool = Progression.get_settings().get("continuous_placement", true)
 			var can_afford: bool = game_state.gold >= game_state._tower_purchase_cost(action.get("tower_type", ""))
@@ -2236,6 +2359,8 @@ func _handle_action_result(result: Dictionary, action: Dictionary, now_ms: int) 
 		"upgrade_base":
 			JuiceManager.play(JuiceManager.SFX.TOWER_UPGRADE)
 			view_state.show_toast(result.get("message",""), now_ms, 800)
+			if _onboarding != null:
+				_onboarding.notify("purchase_upgrade")
 		"upgrade_path":
 			if result.get("preview_promotion", false):
 				JuiceManager.play(JuiceManager.SFX.TOWER_PROMOTE)
@@ -2248,6 +2373,8 @@ func _handle_action_result(result: Dictionary, action: Dictionary, now_ms: int) 
 			else:
 				JuiceManager.play(JuiceManager.SFX.TOWER_UPGRADE)
 				view_state.show_toast(result.get("message",""), now_ms, 800)
+				if _onboarding != null:
+					_onboarding.notify("purchase_upgrade")
 		"confirm_promotion":
 			JuiceManager.play(JuiceManager.SFX.TOWER_PROMOTE)
 			view_state.promotion_pending = false
@@ -2262,6 +2389,11 @@ func _handle_action_result(result: Dictionary, action: Dictionary, now_ms: int) 
 			_dpad_return_focus()
 		"select_tower":
 			_hud_rects_ready = false   # refresh upgrade rect tower_ids
+			if _onboarding != null:
+				_onboarding.notify("check_coverage")
+		"start_wave":
+			if _onboarding != null:
+				_onboarding.notify("start_wave")
 		"toggle_pause":
 			_clear_pause_confirmations()
 			view_state.show_toast(result.get("message",""), now_ms, 600)
@@ -2340,6 +2472,7 @@ func _save_and_exit() -> void:
 func _leave_run_to_menu() -> void:
 	view_state.confirm_quit = false
 	_quit_leave_unsaved = false
+	Progression.pending_story_mission_id = ""
 	# A stale result must not leak into a later EndScreen after an abandon.
 	# A failed save keeps its pending retry on Progression; it is not a result card.
 	if not Progression.has_pending_run():
@@ -2402,6 +2535,16 @@ func _on_sell_pressed() -> void:
 		_sell_confirm_tower_id = view_state.selected_tower_id
 		_sell_confirm_start_ms = Time.get_ticks_msec()
 		view_state.show_toast("Tap Sell again to confirm.", _sell_confirm_start_ms, 1200)
+
+func _toggle_shop_category() -> void:
+	_shop_category = "tech" if _shop_category == "core" else "core"
+	if _shop_cat_btn != null:
+		_shop_cat_btn.text = "Core 1/2" if _shop_category == "core" else "Tech 2/2"
+		UI.style(_shop_cat_btn, "selected" if _shop_category == "core" else "on", 11)
+	_apply_responsive_layout()
+	if _shop_scroll != null:
+		_shop_scroll.scroll_horizontal = 0
+	_hud_rects_ready = false
 
 func _shop_cost(ttype: String) -> int:
 	return game_state._tower_purchase_cost(ttype)
@@ -2509,6 +2652,12 @@ func _restart_current_run() -> void:
 		return
 	Progression.lab.reset()
 	_preview_wave = -1
+	_protocols_offered_waves.clear()
+	if _protocol_modal != null and _protocol_modal.is_open():
+		_protocol_modal.modal.visible = false
+	if _plan_ctrl != null:
+		_plan_ctrl.exit_mode()
+	renderer.plan_entries = []
 	var map_id: int = game_state.map_id
 	var map_data: Dictionary = _MAPS.MAPS[map_id]
 	var run_config: Dictionary = Progression.fresh_config()
@@ -2536,6 +2685,8 @@ func _restart_current_run() -> void:
 	_prev_kills = game_state.stat_enemies_killed
 	_prev_wave_shop_pending = game_state.wave_shop_pending
 	_hud_rects_ready = false
+	if _onboarding != null:
+		_onboarding.maybe_start(not str(game_state._run_config.get("story_mission_id", "")).is_empty(), not game_state.exercise.is_empty())
 	set_process(true)
 	view_state.show_toast("Game restarted.", Time.get_ticks_msec(), 900)
 
@@ -2588,11 +2739,15 @@ func _on_run_ended() -> void:
 	Progression.lab.finish(game_state)
 	if not game_state.exercise.is_empty():
 		var result: Dictionary = Progression.lab.outcome
+		var compare: Dictionary = {}
+		if game_state.exercise == "Practice" and not Progression.lab.original_outcome.is_empty():
+			compare = Progression.lab.compare_outcomes(Progression.lab.original_outcome, result)
 		Progression.pending_end_stats = {"lab":game_state.exercise,"map_id":game_state.map_id,
 			"mode":game_state.mode,"waves":int(result.cleared),"goal":result.wave,
 			"won":result.cleared,"lives":game_state.lives,"credits_left":game_state.gold,
 			"enemies_killed":result.kills,"towers_placed":game_state.towers.size(),
-			"perfect_waves":int(result.cleared and result.leaks.is_empty()),"gold_earned":result.earned}
+			"perfect_waves":int(result.cleared and result.leaks.is_empty()),"gold_earned":result.earned,
+			"breach_compare": compare}
 		get_tree().change_scene_to_file("res://scenes/EndScreen.tscn")
 		return
 	if game_state.game_state == "won":
@@ -2605,8 +2760,32 @@ func _on_run_ended() -> void:
 	# retryable and must not be described as banked.
 	_run_recorded = not save_failed
 	var rp: int = run_result.get("rp", 0) if run_result is Dictionary else int(run_result)
+	var story_id: String = str(game_state._run_config.get("story_mission_id", ""))
+	var story_ok: bool = false
+	var story_bonus: int = 0
+	var story_obj: String = ""
+	var story_next_id: String = ""
+	if not story_id.is_empty():
+		Progression.pending_story_mission_id = ""
+		var all_m := _STORY.all_missions()
+		for mi in all_m.size():
+			var m: Dictionary = all_m[mi]
+			if str(m.id) == story_id:
+				story_obj = str(m.objective)
+				story_ok = _STORY.mission_complete(m, game_state.stat_waves_survived, game_state.lives, game_state.game_state == "won")
+				if story_ok and not save_failed:
+					var sr: Dictionary = Progression.record_story_clear(story_id, int(m.shards))
+					story_bonus = int(sr.get("bonus_shards", 0))
+				if mi + 1 < all_m.size():
+					story_next_id = str(all_m[mi + 1].id)
+				break
 	Progression.pending_end_stats = {
-		"rp_earned":               rp,
+		"rp_earned":               rp + story_bonus,
+		"story_mission_id":        story_id,
+		"story_complete":          story_ok,
+		"story_bonus_shards":      story_bonus,
+		"story_objective":         story_obj,
+		"story_next_id":           story_next_id,
 		"waves":                   game_state.stat_waves_survived,
 		"goal":                    game_state.goal,
 		"endless":                 game_state.endless,
@@ -2619,6 +2798,7 @@ func _on_run_ended() -> void:
 		"towers_placed":           game_state.stat_towers_placed,
 		"enemies_killed":          game_state.stat_enemies_killed,
 		"gold_earned":             game_state.stat_gold_earned,
+		"economy":                 game_state.economy_summary(),
 		"credits_left":            game_state.gold,
 		"newly_unlocked_variants": run_result.get("newly_unlocked_variants", []) if run_result is Dictionary else [],
 		"milestone_deltas":        run_result.get("milestone_deltas", []) if run_result is Dictionary else [],

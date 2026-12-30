@@ -230,7 +230,8 @@ func _test_city() -> void:
 	await _click_control(city.tabs.get_child(2))
 	_check(city.sections[1].visible and not city.sections[0].visible, "city grid opens personal records")
 	await _click_control(city.tabs.get_child(1))
-	_check(city.sections[0].get_child(1).routes.size()==4, "four districts open campaign routes")
+	var expected_districts: int = preload("res://data/maps.gd").MAPS.size()
+	_check(city.sections[0].get_child(1).routes.size() == expected_districts, "all %d districts open campaign routes" % expected_districts)
 	await _unmount(city)
 	Progression.focus_sector = 3
 	var maps := await _mount("res://scenes/MapSelectScreen.tscn")
@@ -251,8 +252,9 @@ func _test_city() -> void:
 			for level in range(1,6):
 				var caption := Guide.title(specimen,path,level)
 				if detail.contains(caption):
-					names[caption] = true
-	_check(names.size() == 90, "all ninety named tiers appear in the guide")
+					names["%s:%s:%d" % [kind, path, level]] = true
+	var expected_tiers := Guide.Types.TOWER_TYPES_LIST.size() * Guide.PATHS.size() * 5
+	_check(names.size() == expected_tiers, "all %d named tiers appear in the guide" % expected_tiers)
 	_check(codex.visible and not menu._library.visible, "Codex opens from Intel")
 	await _click_control(codex.cards.Top[1])
 	codex._add("Middle")

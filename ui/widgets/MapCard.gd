@@ -40,15 +40,17 @@ func _init(map: Dictionary, launch: Callable, p_progress: Dictionary = {}, p_fav
 	set_meta("thumb", thumb)
 	title = UI.label(str(map.name).to_upper(), 21, UI.ICE, true)
 	var best_w := int(_progress.get("best_wave", 0))
-	var sub_txt := "BEST WAVE %d" % best_w if best_w > 0 else str(map.subtitle)
+	var sub_txt := str(Data.MAP_TAGS.get(map.id, map.subtitle))
 	if _progress.get("mastered", false):
 		sub_txt = "MASTERED · BEST W%d" % best_w
+	elif best_w > 0:
+		sub_txt = "BEST W%d · %s" % [best_w, sub_txt]
 	subtitle = UI.label(sub_txt, 11, UI.MINT if best_w > 0 else UI.DIM, true)
 	UI.font(subtitle, best_w > 0, 1)
 	description = UI.label(str(map.desc), 14, UI.BODY, false, true)
 	description.clip_text = true
 	difficulty = UI.label(RANK[rank], 11, TONE[rank], true)
-	difficulty.tooltip_text = "Map complexity (independent of campaign difficulty): %s" % Data.COMPLEXITY_HINT.get(rank, "")
+	difficulty.tooltip_text = "Map complexity (independent of campaign difficulty): %s" % Data.MAP_RECOMMEND_REASON.get(map.id, Data.COMPLEXITY_HINT.get(rank, ""))
 	difficulty.add_theme_stylebox_override("normal", UI.plate(Color(TONE[rank], 0.12), Color(TONE[rank], 0.7), 1, 3, 7))
 	medals = MedalStrip.new(_progress, true)
 	play = UI.button("SELECT", launch, "gold", 18)

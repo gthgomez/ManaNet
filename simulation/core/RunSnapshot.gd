@@ -12,10 +12,13 @@ const FIELDS := [
 	"_ws_armor_ignore", "_ws_spawn_interval_mult", "_ws_frost_vanguard_remaining", "_ws_expose_active",
 	"_perm_cd_mult", "_perm_range_mult", "_perm_kill_bonus", "_variant_deltas",
 	"stat_towers_placed", "stat_enemies_killed", "stat_gold_earned", "stat_waves_survived",
+	"stat_starting_gold", "stat_kill_gold", "stat_wave_bonus_gold", "stat_patch_gold",
+	"stat_gold_spent", "stat_gold_refunded",
+	"active_protocols", "energy_debt_paid_block",
 	"stat_perfect_waves", "stat_tower_use_by_type", "stat_tower_kills_by_type", "first_leak", "peak_live", "encounters"
 ]
 const TOWER_FIELDS := ["level", "spent_gold", "target_mode", "last_shot_ms", "burst_until",
-	"volley_counter", "drained_until", "suppressed_until"]
+	"volley_counter", "hit_counter", "drained_until", "suppressed_until"]
 
 static func encode(gs: GameState) -> Dictionary:
 	if gs.run_id.is_empty() or not gs.enemies.is_empty() or gs.lives <= 0:
@@ -67,21 +70,33 @@ static func decode(record: Dictionary) -> GameState:
 	var state: Dictionary = data[2]
 	var gs := GameState.new(Maps.MAPS[map_id].path, config, map_id)
 	for key in FIELDS:
-		if key in ["encounters", "endless", "entry_goal"] and not state.has(key):
+		if key in ["encounters", "endless", "entry_goal", "stat_starting_gold", "stat_kill_gold", "stat_wave_bonus_gold", "stat_patch_gold", "stat_gold_spent", "stat_gold_refunded", "active_protocols", "energy_debt_paid_block"] and not state.has(key):
 			continue
 		if not state.has(key) or typeof(state[key]) != typeof(gs.get(key)):
+			gs.dispose()
 			return null
 		gs.set(key, state[key])
+	# Backfill missing keys from old 6-tower checkpoints so Tech tower stats stay valid.
+	for ttype in Types.TOWER_TYPES_LIST:
+		if not gs.stat_tower_use_by_type.has(ttype):
+			gs.stat_tower_use_by_type[ttype] = 0
+		if not gs.stat_tower_kills_by_type.has(ttype):
+			gs.stat_tower_kills_by_type[ttype] = 0
 	if gs.wave != record.get("wave") or gs.wave < 1 or (not gs.endless and gs.wave > gs.goal) or gs.lives < 1 or gs.gold < 0:
+		gs.dispose()
 		return null
 	if not GameState.Director.CHAPTERS.has(gs.goal) or gs.speed_multiplier not in gs.SUPPORTED_SPEEDS:
+		gs.dispose()
 		return null
 	if gs.endless and (gs.entry_goal != gs.goal or gs.wave <= gs.entry_goal or gs.game_state == "won"):
+		gs.dispose()
 		return null
 	if gs.game_state == "won":
 		if gs.wave != gs.goal or gs.stat_waves_survived != gs.goal:
+			gs.dispose()
 			return null
 	elif gs.game_state != "playing" or gs.wave_ready == gs.wave_shop_pending or gs.wave != gs.stat_waves_survived + 1:
+		gs.dispose()
 		return null
 	for item in data[3]:
 		if not item is Dictionary or not Types.TOWER_TYPES.has(item.get("type")) or not item.get("pos") is Vector2:
@@ -96,7 +111,7 @@ static func decode(record: Dictionary) -> GameState:
 				return null
 		var tower := Tower.new(item.pos, item.type, item.id)
 		for key in TOWER_FIELDS:
-			if key == "suppressed_until" and not item.has(key):
+			if key in ["suppressed_until", "hit_counter"] and not item.has(key):
 				item[key] = 0
 			if not item.has(key) or typeof(tower.get(key)) != typeof(item[key]):
 				gs.dispose()
@@ -112,4 +127,5 @@ static func decode(record: Dictionary) -> GameState:
 	gs.rng.state = data[4]
 	gs._offer_rng.state = data[5]
 	gs._fx_rng.state = data[6]
+	gs.recompute_network_links()
 	return gs

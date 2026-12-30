@@ -83,6 +83,16 @@ static func wave_shop_header(wave: int, is_milestone: bool) -> String:
 		return "BOSS INCOMING  /  %d  /  %s" % [wave, str(BOSS_NAMES.get(wave, "")).to_upper()]
 	return "%s BEFORE WAVE %d" % [WAVE_SHOP_TITLE, wave]
 
+## Authoritative boss counter briefing sourced from WaveDirector.ROSTER.
+static func boss_briefing(wave: int) -> String:
+	var boss_id := str(GameState.Director.BOSSES.get(wave, ""))
+	if boss_id == "" or not GameState.Director.ROSTER.has(boss_id):
+		return wave_briefing(wave)
+	var row: Array = GameState.Director.ROSTER[boss_id]
+	var desc := str(row[7]) if row.size() >= 8 else ""
+	var tip := "Counter: %s." % str(row[1])
+	return ("%s — %s" % [desc, tip]) if desc != "" else ("%s: %s" % [str(row[0]), tip])
+
 static func wave_briefing(wave: int) -> String:
 	match wave:
 		3: return "Stealth incoming. Rail, Cryo and Tesla detect hidden units."

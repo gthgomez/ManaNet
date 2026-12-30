@@ -18,10 +18,16 @@ const ROLES := {
 	"lightning":"Strikes rapidly and detects hidden enemies.",
 	"sniper":"Covers distant lanes and spots hidden enemies.",
 	"cannon":"Fires heavy shells. Upgrade for splash damage or a stun.",
+	"conduit":"Network hub that pulses multiple enemies and accelerates nearby defenders.",
+	"prism":"Detects stealth and splits a refracting beam across nearby targets.",
+	"foundry":"Launches long-range homing micro-drones to finish escaping packs.",
+	"entropy":"Gravity vortex that chills and exposes clusters to bonus damage.",
+	"chrono":"Temporal detector that rewinds ground threats and disrupts abilities.",
+	"firewall":"Thermal barrier emitting burn DoT, splash and armor melt.",
 }
 const CHALLENGES := {
 	"mod_iron_economy":"Start with 50 fewer Credits and no selling. Earn 15% more per kill.",
-	"mod_glass_cannon":"Start at 5 Integrity. Plasma and Rail deal 18% more damage. Wave payouts rise 30%.",
+	"mod_glass_cannon":"-2 starting Integrity (min 1). Plasma and Rail deal 18% more damage. Wave payouts rise 30%.",
 	"mod_blitz":"No Cryo. Enemies move 25% faster. Tesla deals 35% more damage and kills pay 20% more.",
 	"mod_hardened":"No Plasma. Enemies have 40% more health. Nova and Flux get wider splash. Wave payouts double.",
 	"mod_sudden_death":"Start with 1 Integrity and no selling. A single leak ends the run.",

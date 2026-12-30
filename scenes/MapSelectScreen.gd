@@ -8,7 +8,7 @@ const Card := preload("res://ui/widgets/MapCard.gd")
 const Data := preload("res://ui/MapExplorerData.gd")
 const DetailView := preload("res://ui/controllers/MapDetailView.gd")
 const GAP := 16
-const ORDER := [2, 1, 0, 3]
+var ORDER: Array = []
 const FILTERS := ["all", "favorites", "progress", "uncompleted"]
 const FILTER_LABEL := {
 	"all": "All",
@@ -89,6 +89,7 @@ func _start_run(map_id: int, mode: String) -> void:
 	UI.go(self, "res://scenes/GameScreen.tscn")
 
 func _ready() -> void:
+	ORDER = Data.ordered_map_ids()
 	UI.city(self)
 	_prefs = Data.load_prefs()
 	_saved_info = Data.checkpoint_info(Progression.checkpoint())

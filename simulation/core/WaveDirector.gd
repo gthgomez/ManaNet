@@ -257,6 +257,20 @@ const LIBRARY := [
 const REST := ["Enemy SwarmMinion Enemy Dashling Enemy", "Dashling Enemy Enemy SwarmMinion Enemy"]
 const ELITES := ["BossDragon", "BossTime", "BossEmperor", "BossBrood", "BossNull", "BossSingularity"]
 const SUPPORT := ["Restorer","Nullcaster","Chronophage","WardWeaver","ManaLeech","BroodEngine"]
+const INSTABILITIES := [
+	{"id": "mana_storm", "name": "Mana Storm", "desc": "Denser corrupted packs push the grid harder; periodic link disturbance.", "speed_mult": 1.0, "interval_mult": 0.92, "reward_mult": 1.0, "debt_advance": 0, "bonus_mult": 1.0},
+	{"id": "ghost_signal", "name": "Ghost Signal", "desc": "Stealth units surge through the lane — verify detection coverage.", "speed_mult": 1.0, "interval_mult": 1.0, "reward_mult": 1.0, "debt_advance": 0, "bonus_mult": 1.0},
+	{"id": "overclock", "name": "Overclock", "desc": "Enemies accelerate (+12% speed) under unstable network current.", "speed_mult": 1.12, "interval_mult": 0.88, "reward_mult": 1.0, "debt_advance": 0, "bonus_mult": 1.0},
+	{"id": "corrupted_economy", "name": "Corrupted Economy", "desc": "All non-summoned kills yield +20% Credits; wave-clear bonus -15%.", "speed_mult": 1.0, "interval_mult": 1.0, "reward_mult": 1.20, "debt_advance": 0, "bonus_mult": 0.85},
+	{"id": "fracture", "name": "Fracture", "desc": "Mixed elite pressure adds extra Armored Tank escorts.", "speed_mult": 1.04, "interval_mult": 0.95, "reward_mult": 1.05, "debt_advance": 0, "bonus_mult": 1.0},
+	{"id": "energy_debt", "name": "Energy Debt", "desc": "Instant +120 Credit advance at block start; wave-clear bonus -25%.", "speed_mult": 1.0, "interval_mult": 1.0, "reward_mult": 1.0, "debt_advance": 120, "bonus_mult": 0.75},
+]
+
+static func instability_for_wave(wave: int) -> Dictionary:
+	if wave <= 60:
+		return {}
+	var block := int((wave - 61) / 10)
+	return INSTABILITIES[posmod(block, INSTABILITIES.size())]
 
 static func pressure(wave: int) -> float:
 	return pow(1.08, clampi((wave - 61) / 5, 0, 60)) if wave > 60 else 1.0
@@ -279,6 +293,9 @@ static func generate(run_seed: int, map_id: int, mode: String, wave: int) -> Arr
 	stream.seed = hash([RULES,run_seed,map_id,mode,wave])
 	var rest := wave % 5 == 4
 	var boss := wave % 5 == 0
+	var inst := instability_for_wave(wave)
+	var inst_id := str(inst.get("id", ""))
+	var inst_interval_mult := float(inst.get("interval_mult", 1.0))
 	var choices := []
 	for row in LIBRARY:
 		if row[0] <= wave:
@@ -294,6 +311,19 @@ static func generate(run_seed: int, map_id: int, mode: String, wave: int) -> Arr
 		groups.append(group(id,0,1000,1,true))
 		left -= int(ROSTER[id][2])
 		start = 1000
+	# Instability-driven deterministic encounter mutations (strictly bounded within wave budget).
+	if not rest and inst_id == "ghost_signal" and left >= 12:
+		groups.append(group("FastScout", start, maxi(180, roundi(360 * inst_interval_mult)), 2, false, []))
+		start += 2 * maxi(180, roundi(360 * inst_interval_mult))
+		left -= 2 * int(ROSTER["FastScout"][2])
+	elif not rest and inst_id == "corrupted_economy" and left >= 12:
+		groups.append(group("HeavyBrute", start, maxi(220, roundi(440 * inst_interval_mult)), 2, false, []))
+		start += 2 * maxi(220, roundi(440 * inst_interval_mult))
+		left -= 2 * int(ROSTER["HeavyBrute"][2])
+	elif not rest and inst_id == "fracture" and left >= 12:
+		groups.append(group("ArmoredTank", start, maxi(240, roundi(460 * inst_interval_mult)), 2, false, []))
+		start += 2 * maxi(240, roundi(460 * inst_interval_mult))
+		left -= 2 * int(ROSTER["ArmoredTank"][2])
 	var tagged := false
 	var ids := pattern.split(" ")
 	for i in ids.size():
@@ -313,7 +343,8 @@ static func generate(run_seed: int, map_id: int, mode: String, wave: int) -> Arr
 		var amount := mini(cap, mini(left / cost, stream.randi_range(6,9)))
 		if amount < 1:
 			break
-		var interval := 460 if rest else (310 if unit == "SwarmMinion" else 395)
+		var base_interval := 460 if rest else (310 if unit == "SwarmMinion" else 395)
+		var interval := maxi(160, roundi(base_interval * inst_interval_mult))
 		groups.append(group(unit,start,interval,amount,false,tags))
 		start += interval * amount
 		left -= amount * cost

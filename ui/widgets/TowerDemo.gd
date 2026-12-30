@@ -8,12 +8,12 @@ var icon: TextureRect
 func show_build(t: Tower, animate: bool) -> void:
 	unit = t
 	if not icon:
-		icon = Deck.stencil(Deck.HEADS[t.ttype])
+		icon = Deck.tower_icon(t.ttype)
 		icon.position = Vector2(9,8)
 		icon.size = Vector2(48,48)
 		icon.show_behind_parent = true
 		add_child(icon)
-	(icon.texture as AtlasTexture).region = Deck.HEADS[t.ttype]
+	Deck.apply_tower_icon(icon, t.ttype)
 	set_process(animate)
 	queue_redraw()
 
@@ -30,7 +30,7 @@ func _draw() -> void:
 	Rig.draw(self,unit,a,phase < .28)
 	draw_arc(b,10.,0,TAU,16,Color("ff9879"),2.)
 	var tint := unit.color
-	if unit.ttype in ["sniper","lightning"]:
+	if unit.ttype in ["sniper","lightning","prism"]:
 		draw_line(a+Vector2(24,0),b,Color(tint,1.-phase),3.)
 	else:
 		for i in unit.multi_shot():

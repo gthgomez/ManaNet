@@ -58,6 +58,7 @@ var _detail_lbl: Label
 var _mode_row: HBoxContainer
 var _campaign_btn: Button
 var _endless_btn: Button
+var _network_btn: Button
 var _mode_hint: Label
 
 var _mod_wrap: HFlowContainer
@@ -244,15 +245,24 @@ func _build_ui() -> void:
 	_mode_row.add_theme_constant_override("separation", 6)
 	_right_col.add_child(_mode_row)
 
-	_campaign_btn = UI.button("Campaign (Active)", func(): pass, "selected", 13)
+	_campaign_btn = UI.button("Campaign", func(): pass, "selected", 12)
 	_campaign_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_campaign_btn.custom_minimum_size.y = 40
+	_campaign_btn.clip_text = true
+	_campaign_btn.custom_minimum_size = Vector2(0, 40)
 	_mode_row.add_child(_campaign_btn)
 
-	_endless_btn = UI.button("Endless", _on_endless_pressed, "quiet", 13)
+	_endless_btn = UI.button("Endless", _on_endless_pressed, "quiet", 12)
 	_endless_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_endless_btn.custom_minimum_size.y = 40
+	_endless_btn.clip_text = true
+	_endless_btn.custom_minimum_size = Vector2(0, 40)
 	_mode_row.add_child(_endless_btn)
+
+	_network_btn = UI.button("Net: OFF", _on_toggle_network, "quiet", 12)
+	_network_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_network_btn.clip_text = true
+	_network_btn.custom_minimum_size = Vector2(0, 40)
+	_network_btn.tooltip_text = "Opt-in ruleset: nearby compatible defenders link (max 2 links) for mechanical synergies."
+	_mode_row.add_child(_network_btn)
 
 	_mode_hint = UI.label("", 11, UI.DIM, false, true)
 	_right_col.add_child(_mode_hint)
@@ -439,6 +449,12 @@ func _on_endless_pressed() -> void:
 	if _can_resume_endless():
 		_handle_resume()
 
+func _on_toggle_network() -> void:
+	var cur := bool(Progression.get_settings().get("mana_network_enabled", false))
+	Progression.set_setting("mana_network_enabled", not cur)
+	_confirming_overwrite = false
+	_refresh_all()
+
 func _can_resume_endless() -> bool:
 	return not _saved_info.is_empty() and int(_saved_info.map_id) == map_id and _saved_info.resume_kind == "endless"
 
@@ -482,8 +498,8 @@ func _refresh_all() -> void:
 		var btn: Button = _diff_btns[mode]
 		var s := Data.starting_summary(map_id, mode, cfg)
 		var earned := bool(medals.get(mode, false))
-		var status: String = "✓ " + str(Data.DIFFICULTY_RANK[mode]) if earned else ("Best W%d" % int(best_by_mode.get(mode, 0)) if int(best_by_mode.get(mode, 0)) > 0 else "Unplayed")
-		btn.text = "%s  ·  %dW\n%d HP · %s" % [Data.DIFFICULTY_LABEL[mode], s.waves, s.lives, status]
+		var status: String = str(Data.DIFFICULTY_RANK[mode]) + " Won" if earned else ("Best W%d" % int(best_by_mode.get(mode, 0)) if int(best_by_mode.get(mode, 0)) > 0 else "Unplayed")
+		btn.text = "%s  ·  %dW\n%d INT · %s" % [Data.DIFFICULTY_LABEL[mode], s.waves, s.lives, status]
 		btn.tooltip_text = "%s: %s" % [Data.DIFFICULTY_LABEL[mode], Data.DIFFICULTY_DESC[mode]]
 		btn.accessibility_name = "%s difficulty, %d waves, %d integrity, %s" % [Data.DIFFICULTY_LABEL[mode], s.waves, s.lives, status]
 		var accent: Color = DIFFICULTY_TONE.get(mode, UI.CYAN)
@@ -498,6 +514,9 @@ func _refresh_all() -> void:
 
 	# Progressive disclosure detail for selected difficulty
 	var sel := Data.starting_summary(map_id, selected_mode, cfg)
+	var final_boss_id := str(Director.BOSSES.get(int(sel.waves), ""))
+	var final_boss_name := str(Director.ROSTER.get(final_boss_id, [final_boss_id])[0]) if final_boss_id != "" else ""
+	var int_note := " (override)" if sel.lives_override else ((" (-%d mod)" % sel.lives_penalty) if sel.lives_penalty > 0 else "")
 	var detail_lines := PackedStringArray([
 		"%s (%s medal) — %s" % [Data.DIFFICULTY_LABEL[selected_mode], Data.DIFFICULTY_RANK[selected_mode], Data.DIFFICULTY_DESC[selected_mode]],
 		"Start: %dc Credits (%dc base%s%s)  ·  %d Integrity%s  ·  %d waves  ·  %.1fx Shards" % [
@@ -505,29 +524,44 @@ func _refresh_all() -> void:
 			(" +%dc map" % sel.deployment_bonus) if sel.deployment_bonus > 0 else "",
 			(" %+dc perks/mods" % sel.extra_gold) if sel.extra_gold != 0 else "",
 			sel.lives,
-			" (override)" if sel.lives_override else "",
+			int_note,
 			sel.waves, sel.rp_mult,
 		],
 	])
+	if final_boss_name != "":
+		detail_lines.append("Final boss (Wave %d): %s" % [int(sel.waves), final_boss_name])
+	var dist_mech := preload("res://simulation/core/DistrictMechanics.gd").mechanic_summary(map_id)
+	if dist_mech != "":
+		detail_lines.append("District: " + dist_mech)
 	if sel.sell_disabled:
 		detail_lines.append("Modifier rule: selling disabled.")
 	if not (sel.disabled_towers as Array).is_empty():
-		detail_lines.append("Disabled towers: " + ", ".join(sel.disabled_towers).capitalize())
+		var dis_names := PackedStringArray()
+		for dt in sel.disabled_towers:
+			dis_names.append(str(Data.Towers.TOWER_TYPES.get(dt, {}).get("name", str(dt).capitalize())))
+		detail_lines.append("Disabled defenders: " + ", ".join(dis_names))
 	if sel.starting_tower != "":
-		detail_lines.append("Starting perk: free %s" % sel.starting_tower.capitalize())
+		var st_name := str(Data.Towers.TOWER_TYPES.get(sel.starting_tower, {}).get("name", sel.starting_tower.capitalize()))
+		detail_lines.append("Starting perk: free %s" % st_name)
 	_detail_lbl.text = "\n".join(detail_lines)
 
 	# Endless mode state (reflects actual simulation unlock rules)
 	var endless_ready := _can_resume_endless()
 	_endless_btn.disabled = not endless_ready
 	if endless_ready:
-		_endless_btn.text = "Enter Endless (Saved W%d)" % int(_saved_info.wave)
+		_endless_btn.text = "Endless W%d" % int(_saved_info.wave)
 		UI.style(_endless_btn, "gold", 12)
 		_mode_hint.text = "Your saved Wave 60 victory on this map can enter Endless (6 Shards per 5 clears)."
 	else:
-		_endless_btn.text = "Endless (Locked)"
+		_endless_btn.text = "Endless"
 		UI.style(_endless_btn, "quiet", 12)
 		_mode_hint.text = "Clear a campaign victory checkpoint (Wave 60) to enter Endless mode."
+	var net_on := bool(Progression.get_settings().get("mana_network_enabled", false))
+	if _network_btn:
+		_network_btn.text = "Net: ON" if net_on else "Net: OFF"
+		UI.style(_network_btn, "selected" if net_on else "quiet", 12)
+		if net_on:
+			_mode_hint.text += " Mana Network active (Cryo+Tesla, Cryo+Nova, Tesla+Plasma, Flux+Nova)."
 
 	# Modifiers
 	var active: Array = Progression.get_active_modifier_ids()

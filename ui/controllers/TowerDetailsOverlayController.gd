@@ -77,7 +77,7 @@ func open(tower: Tower, game_state: GameState) -> void:
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation", 8)
 	body.add_child(header)
-	var portrait := Deck.stencil(Deck.HEADS[tower.ttype])
+	var portrait := Deck.tower_icon(tower.ttype)
 	portrait.custom_minimum_size = Vector2(44,44)
 	header.add_child(portrait)
 	var labels := VBoxContainer.new()
@@ -102,9 +102,11 @@ func open(tower: Tower, game_state: GameState) -> void:
 		var level: int = tower.tracker.path_levels[path]
 		var emblem := preload("res://ui/widgets/TierBadge.gd").new()
 		emblem.set_tier(tower.ttype,path,mini(5,level+1))
-		var tier := "%d to %d" % [level, level + 1] if level < 5 else "5 / 5"
-		var summary := "%s   ·   %s\n%s   %s" % [data.name, Guide.title(tower, path, mini(5,level+1)), tier, _UP.change(tower, path).replace("→", "to")]
-		var expand := UI.button(summary, _expand.bind(tower, path), "nav", 14)
+		var tier := "%d→%d" % [level, level + 1] if level < 5 else "MAX"
+		var is_locked := not tower.tracker.can_attempt_upgrade(path) and level < 5
+		var state_tag := "LOCKED" if is_locked else tier
+		var summary := "%s  [%s]  ·  %s\n%s" % [data.name, state_tag, Guide.title(tower, path, mini(5, level + 1)), _UP.change(tower, path).replace("→", "to")]
+		var expand := UI.button(summary, _expand.bind(tower, path), "quiet" if is_locked else "nav", 13)
 		expand.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		expand.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		expand.clip_text = true

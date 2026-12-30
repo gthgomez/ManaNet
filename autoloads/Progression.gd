@@ -16,27 +16,27 @@ extends Node
 
 const STARTING_TOWER_CHAIN: Array = [
 	# [id, cost, tower_type, label]
-	["start_archer",    40,  "archer",    "Start: Free Archer"],
-	["start_frost",     70,  "frost",     "Start: Free Frost"],
-	["start_mage",     100,  "mage",      "Start: Free Mage"],
-	["start_lightning",130,  "lightning", "Start: Free Lightning"],
-	["start_sniper",   160,  "sniper",    "Start: Free Sniper"],
-	["start_cannon",   200,  "cannon",    "Start: Free Cannon"],
-	["start_choice",   280,  "choice",    "Start: Choose Any Tower"],
+	["start_archer",    40,  "archer",    "Start: Free Plasma Repeater"],
+	["start_frost",     70,  "frost",     "Start: Free Cryo Obelisk"],
+	["start_mage",     100,  "mage",      "Start: Free Flux Crucible"],
+	["start_lightning",130,  "lightning", "Start: Free Tesla Spire"],
+	["start_sniper",   160,  "sniper",    "Start: Free Rail Ballista"],
+	["start_cannon",   200,  "cannon",    "Start: Free Nova Bombard"],
+	["start_choice",   280,  "choice",    "Start: Choose Any Defender"],
 ]
 
 const MAP_MODIFIERS: Array = [
 	# [id, cost, label, desc]
 	["mod_iron_economy",  60, "Iron Economy",
-	 "Start with -50 Credits, cannot sell towers, but earn +15% per kill"],
+	 "Start with -50 Credits, cannot sell defenders, but earn +15% per kill"],
 	["mod_glass_cannon",  80, "Glass Cannon",
-	 "Start with 5 Integrity; Archer and Sniper gain +18% damage; waves give +30% Credit bonus"],
+	 "-2 starting Integrity (min 1); Plasma Repeater and Rail Ballista gain +18% damage; waves give +30% Credit bonus"],
 	["mod_blitz",        100, "Blitz Mode",
-	 "Frost towers disabled; Lightning damage +35%; enemies move 25% faster; kill rewards +20%"],
+	 "Cryo Obelisk disabled; Tesla Spire damage +35%; enemies move 25% faster; kill rewards +20%"],
 	["mod_hardened",     120, "Hardened",
-	 "Archer towers disabled; Cannon splash +25%; Mage splash +20%; all enemies have +40% HP; wave bonuses doubled"],
+	 "Plasma Repeater disabled; Nova Bombard splash +25%; Flux Crucible splash +20%; all enemies have +40% HP; wave bonuses doubled"],
 	["mod_sudden_death", 150, "Sudden Death",
-	 "Only 1 life; tower selling disabled; earn 3x RP on clear"],
+	 "Only 1 Integrity; defender selling disabled; earn 3x Shards on clear"],
 ]
 
 const MODIFIER_RP_MULT: Dictionary = {
@@ -59,8 +59,8 @@ const CONVENIENCE_UPGRADES: Array = [
 	# [id, cost, label, desc]
 	["bonus_gold_10",  30, "+10 Starting Credits",  "Each run begins with 10 extra Credits"],
 	["bonus_gold_25",  80, "+25 Starting Credits",  "Each run begins with 25 extra Credits (replaces +10)"],
-	["bonus_life_1",   50, "+1 Starting Integrity",   "Each run begins with 11 Integrity"],
-	["bonus_life_2",  110, "+2 Starting Integrity",  "Each run begins with 12 Integrity (replaces +1)"],
+	["bonus_life_1",   50, "+1 Starting Integrity",   "+1 Integrity on every difficulty (11 / 9 / 7 / 5 before modifiers)"],
+	["bonus_life_2",  110, "+2 Starting Integrity",  "+2 Integrity on every difficulty (12 / 10 / 8 / 6 before modifiers; replaces +1)"],
 	["unlock_geomancer", 250, "Terrestrial Resonance", "Unlock the 4th Element: Earth. Grants access to the Geomancer variant."],
 ]
 
@@ -276,12 +276,15 @@ var pending_map_id: int = 0
 var focus_sector := -1
 var pending_mode := "beginner"
 var pending_resume := ""
+var pending_story_mission_id := ""
 const Snapshot := preload("res://simulation/core/RunSnapshot.gd")
 
 func fresh_config() -> Dictionary:
 	var cfg := get_run_config()
 	cfg.mode = pending_mode
 	cfg.run_id = "%d-%d-%d" % [int(Time.get_unix_time_from_system()), Time.get_ticks_usec(), randi()]
+	if not pending_story_mission_id.is_empty():
+		cfg.story_mission_id = pending_story_mission_id
 	return cfg
 
 func checkpoint() -> Dictionary:
@@ -435,12 +438,13 @@ func _default_settings() -> Dictionary:
 		"sfx_volume_db":             0.0,
 		"haptics_enabled":           true,
 		"reduce_motion":             false,
+		"mana_network_enabled":      false,
 	}
 	defaults.merge(COMMAND_SETTINGS)
 	return defaults
 
 func _default_profile() -> Dictionary:
-	var ttypes: Array = ["archer", "mage", "cannon", "sniper", "frost", "lightning"]
+	var ttypes: Array = preload("res://data/tower_types.gd").TOWER_TYPES_LIST
 	var use_counts: Dictionary = {}
 	var kill_counts: Dictionary = {}
 	var active_variants: Dictionary = {}
@@ -627,6 +631,17 @@ func _normalize_profile(profile: Dictionary) -> void:
 	for section in ["records", "reward_ledger", "checkpoint"]:
 		if not profile.get(section) is Dictionary:
 			profile[section] = {}
+	for skey in ["story_completed_missions", "story_rewarded_missions"]:
+		if not profile.get(skey) is Array:
+			profile[skey] = []
+		else:
+			var sclean: Array = []
+			for entry in profile[skey]:
+				if entry is String and entry != "" and entry not in sclean:
+					sclean.append(entry)
+			profile[skey] = sclean
+	profile["tutorial_completed"] = bool(profile.get("tutorial_completed", false))
+	profile["tutorial_reward_claimed"] = bool(profile.get("tutorial_reward_claimed", false))
 	for key in ["active_starting_tower", "active_modifier", "active_modifier_2"]:
 		var v = profile.get(key)
 		profile[key] = "" if v == null else str(v)
@@ -1417,6 +1432,7 @@ func _base_config() -> Dictionary:
 		"starting_tower_type":     "",
 		"extra_gold":              0,
 		"extra_lives":             0,
+		"lives_penalty":           0,
 		"modifier_id":             "",
 		"speed_mult_enemies":      1.0,
 		"hp_mult_enemies":         1.0,
@@ -1448,6 +1464,7 @@ func get_run_config() -> Dictionary:
 	var cfg := _base_config()
 	cfg.default_speed = float(get_settings().get("default_speed", 1.0))
 	cfg.default_target_mode = str(get_settings().get("default_target_mode", "first"))
+	cfg.mana_network_enabled = bool(get_settings().get("mana_network_enabled", false))
 
 	# Starting tower
 	var st: String = _profile.get("active_starting_tower", "")
@@ -1501,8 +1518,7 @@ func _apply_modifier_to_config(mod: String, cfg: Dictionary) -> void:
 		cfg["kill_reward_mult"] = maxf(cfg["kill_reward_mult"], 1.15)
 		cfg["sell_disabled"]    = true
 	elif mod == "mod_glass_cannon":
-		if cfg["starting_lives_override"] < 0 or cfg["starting_lives_override"] > 5:
-			cfg["starting_lives_override"] = 5
+		cfg["lives_penalty"]   = maxi(int(cfg.get("lives_penalty", 0)), 2)
 		cfg["wave_bonus_mult"] = maxf(cfg["wave_bonus_mult"], 1.30)
 		var dmg_mults: Dictionary = cfg.get("tower_damage_mults", {})
 		dmg_mults["archer"]  = maxf(dmg_mults.get("archer", 1.0), 1.18)
@@ -1566,3 +1582,57 @@ func just_won() -> bool:
 	if history.is_empty():
 		return false
 	return history[-1].get("won", false)
+
+# ---------------------------------------------------------------------------
+# Story Campaign & Interactive Onboarding persistence (atomic, non-duplicable)
+# ---------------------------------------------------------------------------
+
+func is_story_mission_completed(mission_id: String) -> bool:
+	var list = _profile.get("story_completed_missions", [])
+	return list is Array and mission_id in list
+
+func record_story_clear(mission_id: String, reward_shards: int) -> Dictionary:
+	initialize()
+	if writes_blocked() or mission_id.is_empty():
+		return {"ok": false, "first_clear": false, "bonus_shards": 0}
+	var prev := _profile.duplicate(true)
+	var done: Array = _profile.get("story_completed_missions", []).duplicate()
+	var rewarded: Array = _profile.get("story_rewarded_missions", []).duplicate()
+	var first_clear := mission_id not in done
+	if first_clear:
+		done.append(mission_id)
+	var bonus := 0
+	if mission_id not in rewarded and reward_shards > 0:
+		rewarded.append(mission_id)
+		bonus = reward_shards
+		_profile["total_rp"] = int(_profile.get("total_rp", 0)) + bonus
+		_profile["banked_rp"] = int(_profile.get("banked_rp", 0)) + bonus
+	_profile["story_completed_missions"] = done
+	_profile["story_rewarded_missions"] = rewarded
+	if not save_profile():
+		_profile = prev
+		return {"ok": false, "first_clear": false, "bonus_shards": 0}
+	return {"ok": true, "first_clear": first_clear, "bonus_shards": bonus}
+
+func is_tutorial_completed() -> bool:
+	return bool(_profile.get("tutorial_completed", false))
+
+func is_tutorial_reward_claimed() -> bool:
+	return bool(_profile.get("tutorial_reward_claimed", false))
+
+func mark_tutorial_completed(shards: int = 15) -> Dictionary:
+	initialize()
+	if writes_blocked():
+		return {"ok": false, "bonus_shards": 0}
+	var prev := _profile.duplicate(true)
+	_profile["tutorial_completed"] = true
+	var bonus := 0
+	if not bool(_profile.get("tutorial_reward_claimed", false)) and shards > 0:
+		_profile["tutorial_reward_claimed"] = true
+		bonus = shards
+		_profile["total_rp"] = int(_profile.get("total_rp", 0)) + bonus
+		_profile["banked_rp"] = int(_profile.get("banked_rp", 0)) + bonus
+	if not save_profile():
+		_profile = prev
+		return {"ok": false, "bonus_shards": 0}
+	return {"ok": true, "bonus_shards": bonus}

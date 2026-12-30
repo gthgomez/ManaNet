@@ -145,7 +145,7 @@ func _rebuild() -> void:
 			allowed.append(key)
 	actions = allowed
 	var profile := Progression.get_profile()
-	title.text = "Tower Codex   /   %s   %d/6" % [sample.tower_name,choice+1]
+	title.text = "Tower Codex   /   %s   %d/%d" % [sample.tower_name,choice+1,Types.TOWER_TYPES_LIST.size()]
 	stats.text = "Practice   ·   %dc total   ·   %s" % [sample.spent_gold, Guide.stats(sample)]
 	notes.text = "%s\n%d deployments   ·   %d kills" % [Guide.NOTES[kind],profile.tower_use_counts.get(kind,0),profile.tower_kill_counts.get(kind,0)]
 	recall.disabled = not (favorites.get(kind) is Array)

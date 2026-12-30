@@ -217,7 +217,7 @@ def swipe_to_plaza():
         page.wait_for_timeout(32)
     session.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
     session.detach()
-    wait("h.nextMaps.disabled && h.map3.x < h.width && h.map0.x < 0")
+    wait("h.map3.x > 0 && h.map3.x < h.width && h.map0.x < 0")
     capture("swipe-plaza")
     open_detail_and_start("map3", "Arcana Plaza", "beginner", action=tap, capture_name="touch-plaza-detail")
     capture("touch-plaza")
@@ -427,13 +427,15 @@ def browse_menus():
     wait("h.map0.x < 0")
     click("prevMaps")
     wait("h.map0.x > 0 && h.prevMaps.disabled")
-    for _ in range(3):
+    for _ in range(12):
+        if hud()["map3"]["x"] > 0 and hud()["map3"]["x"] < hud()["width"]:
+            break
         if hud()["nextMaps"]["disabled"]:
             break
         previous = hud()["mapRange"]["text"]
         click("nextMaps")
         wait(f"h.mapRange.text !== {json.dumps(previous)}")
-    wait("h.map3.x < h.width && h.nextMaps.disabled")
+    wait("h.map3.x > 0 && h.map3.x < h.width")
     capture("plaza-card")
     open_detail_and_start("map3", "Arcana Plaza", "beginner", action=click, capture_name="plaza-detail")
     capture("plaza-open")

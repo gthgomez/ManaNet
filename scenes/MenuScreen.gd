@@ -24,6 +24,7 @@ var _mute_pill := PanelContainer.new()
 var _retry: Button
 var _archive := UI.button("Threat Archive", _open_archive, "nav", 15)
 var _operations := UI.button("City grid", _open_grid, "on", 15)
+var _story_btn := UI.button("Story", _open_story, "gold", 15)
 var _resume: Button
 var _library: PanelContainer
 var _billboard := 0.
@@ -31,6 +32,9 @@ var _messages: Array[String] = []
 
 func _open_grid() -> void:
 	UI.go(self,"res://scenes/Operations.tscn")
+
+func _open_story() -> void:
+	UI.go(self,"res://scenes/StoryCampaignScreen.tscn")
 
 func _process(delta: float) -> void:
 	_billboard += delta
@@ -92,6 +96,7 @@ func _ready() -> void:
 	_settings_btn.pressed.connect(UI.go.bind(self, "res://scenes/SettingsScreen.tscn"))
 	add_child(_archive)
 	add_child(_operations)
+	add_child(_story_btn)
 	add_child(_rp_pill)
 	_mute_pill.add_theme_stylebox_override("panel", UI.plate(Color("0c192bef"), UI.EDGE))
 	_mute_btn.text = "Sound"
@@ -104,26 +109,37 @@ func _ready() -> void:
 	_mute_pill.add_child(_mute_btn)
 	add_child(_mute_pill)
 	_refresh_history()
-	var order := [_mute_btn,_archive,_operations,_play_btn,_base_btn,_settings_btn]
+	var order := [_mute_btn,_story_btn,_archive,_operations,_play_btn,_base_btn,_settings_btn]
 	var saved := Progression.checkpoint()
 	var online := 0
 	for district in preload("res://ui/widgets/CityNetwork.gd").districts(Progression.get_profile()):
 		online += int(district.saved > 0)
-	_messages.assign([BrandCopy.sentinel_status_line(),"%d / 4 DISTRICTS ONLINE" % online])
+	var next_unlock := preload("res://ui/MapExplorerData.gd").next_unlock_summary(Progression.get_profile())
+	var greeting := "SENTINEL-07 READY — SELECT A DISTRICT" if Progression.get_profile().get("run_history", []).is_empty() else BrandCopy.sentinel_status_line()
+	_messages.assign([greeting, "%d / %d DISTRICTS ONLINE" % [online, Maps.MAPS.size()]])
+	if int(next_unlock.get("cost", 0)) > 0:
+		var unlock_msg := "READY: %s" % next_unlock.label if bool(next_unlock.ready) else "NEXT: %s (%d/%d)" % [next_unlock.label, int(next_unlock.banked), int(next_unlock.cost)]
+		_messages.append(unlock_msg)
+	_sentinel.text = _messages[0]
 	set_process(not Progression.get_settings().reduce_motion)
 	if not saved.is_empty() and not Progression.has_pending_run():
 		var title := "Continue  ·  %s W%d" % [Maps.MAPS[int(saved.map)].name, saved.wave]
 		if str(saved.checkpoint).ends_with("/won"):
 			title = "Continue Victory  ·  W%d" % saved.wave
-		_resume = UI.button(title, _resume_checkpoint,"gold",16)
-		_resume.tooltip_text = "%s  ·  %s  ·  Wave %d" % [Maps.MAPS[int(saved.map)].name,str(saved.mode).capitalize(), int(saved.wave)]
-		_sentinel.text = _resume.tooltip_text
-		_messages.append(_resume.tooltip_text)
+		var saved_gs := Progression.Snapshot.decode(saved)
+		var saved_meta := "%s  ·  %s  ·  Wave %d" % [Maps.MAPS[int(saved.map)].name, str(saved.mode).capitalize(), int(saved.wave)]
+		if saved_gs != null:
+			saved_meta += "  ·  %d INT  ·  %d Credits" % [saved_gs.lives, saved_gs.gold]
+			saved_gs.dispose()
+		_resume = UI.button(title, _resume_checkpoint, "gold", 16)
+		_resume.tooltip_text = saved_meta
+		_sentinel.text = saved_meta
+		_messages.push_front(saved_meta)
 		_actions.add_child(_resume)
-		_actions.move_child(_resume,0)
-		order.insert(3,_resume)
+		_actions.move_child(_resume, 0)
+		order.insert(3, _resume)
 		_play_btn.text = "Map Explorer"
-		UI.style(_play_btn,"nav",20)
+		UI.style(_play_btn, "nav", 20)
 	if Progression.has_pending_run():
 		_retry = UI.button(BrandCopy.SAVE_RETRY, _retry_save, "warn")
 		_retry.name = "RetrySaveBtn"
@@ -158,8 +174,9 @@ func _retry_save() -> void:
 func _refresh_history() -> void:
 	_rp_pill_label.text = str(Progression.get_banked_rp())
 	var history: Array = Progression.get_profile().get("run_history", [])
-	_context.text = "%d maps   ·   %d to %d waves" % [Maps.MAPS.size(), Intel.CHAPTERS.front(), Intel.CHAPTERS.back()]
-	_record.text = ""
+	_context.text = "%d districts   ·   %d to %d waves" % [Maps.MAPS.size(), Intel.CHAPTERS.front(), Intel.CHAPTERS.back()]
+	var next_unlock := preload("res://ui/MapExplorerData.gd").next_unlock_summary(Progression.get_profile())
+	_record.text = ("Next unlock: %s (%d/%d Shards)" % [next_unlock.label, int(next_unlock.banked), int(next_unlock.cost)]) if int(next_unlock.get("cost", 0)) > 0 else "All Cyber-Deck unlocks owned"
 	if history.is_empty():
 		return
 	var best := 0
@@ -221,15 +238,17 @@ func _apply_layout() -> void:
 	UI.compact_balance(_rp_pill,narrow)
 	var pw := 94.0 if narrow else 154.0
 	Layout.apply_rect(_rp_pill,Rect2(w-margin-pw,top,pw,48))
-	var block := minf(370.,available-pw-126.)
-	var aw := floorf((block-5.)*.5)
-	_operations.text = "City grid" if aw >= 110 else "City"
-	for button in [_archive,_operations]:
-		button.add_theme_font_size_override("font_size",12 if aw < 95 else 15)
-	_archive.text = "Intel & Towers" if aw >= 158 else "Intel"
+	var block := minf(420.,available-pw-126.)
+	var aw := floorf((block-10.)/3.)
+	_story_btn.text = "Story"
+	_operations.text = "City grid" if aw >= 104 else "City"
+	for button in [_story_btn,_archive,_operations]:
+		button.add_theme_font_size_override("font_size",12 if aw < 95 else 14)
+	_archive.text = "Intel & Towers" if aw >= 132 else "Intel"
 	var start := margin+118+(available-118-pw-block)*.5
-	Layout.apply_rect(_archive, Rect2(start,top,aw,48))
-	Layout.apply_rect(_operations, Rect2(start+aw+5,top,aw,48))
+	Layout.apply_rect(_story_btn, Rect2(start,top,aw,48))
+	Layout.apply_rect(_archive, Rect2(start+aw+5,top,aw,48))
+	Layout.apply_rect(_operations, Rect2(start+(aw+5)*2,top,aw,48))
 	Layout.apply_rect(_mute_pill,Rect2(margin,top,118,48))
 
 const Intel := preload("res://simulation/core/WaveDirector.gd")
@@ -278,6 +297,7 @@ func _open_archive() -> void:
 	_mute_pill.hide()
 	_archive.hide()
 	_operations.hide()
+	_story_btn.hide()
 	_library = PanelContainer.new()
 	var frame_style := UI.plate(Color("0c192b"), UI.EDGE)
 	frame_style.set_content_margin_all(12)
@@ -289,7 +309,7 @@ func _open_archive() -> void:
 	var header := HBoxContainer.new()
 	body.add_child(header)
 	var known: Dictionary = Progression.get_profile().get("threats", {})
-	_summary = UI.label("Threat Archive  %d / 30" % known.size(), 17, UI.ICE, true)
+	_summary = UI.label("Threat Archive  %d / %d" % [known.size(), Intel.ROSTER.size()], 17, UI.ICE, true)
 	_summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(_summary)
 	_codex_btn = UI.button("Tower Codex", _open_codex, "on", 14)
@@ -361,6 +381,7 @@ func _close_archive() -> void:
 	_mute_pill.show()
 	_archive.show()
 	_operations.show()
+	_story_btn.show()
 	_archive.grab_focus()
 
 func _unhandled_input(event: InputEvent) -> void:

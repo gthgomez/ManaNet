@@ -65,6 +65,38 @@ jobs:
           set -o pipefail
           godot --headless --path . -s res://tests/simulation/regression_checks.gd 2>&1 | tee regression.log
 
+      - name: Next Evolution checks
+        env:
+          MANANET_PROFILE_PATH: ${{ runner.temp }}/ci-profile-next-evo/td_progression.json
+        run: |
+          set -o pipefail
+          mkdir -p "$(dirname "$MANANET_PROFILE_PATH")"
+          godot --headless --path . -s res://tests/simulation/next_evolution_checks.gd 2>&1 | tee next_evolution.log
+
+      - name: Combat Correctness checks (45H)
+        env:
+          MANANET_PROFILE_PATH: ${{ runner.temp }}/ci-profile-combat/td_progression.json
+        run: |
+          set -o pipefail
+          mkdir -p "$(dirname "$MANANET_PROFILE_PATH")"
+          godot --headless --path . -s res://tests/simulation/combat_correctness_checks.gd 2>&1 | tee combat_correctness.log
+
+      - name: Systems Integration checks (45J)
+        env:
+          MANANET_PROFILE_PATH: ${{ runner.temp }}/ci-profile-systems/td_progression.json
+        run: |
+          set -o pipefail
+          mkdir -p "$(dirname "$MANANET_PROFILE_PATH")"
+          godot --headless --path . res://tests/ui/SystemsIntegrationTest.tscn 2>&1 | tee systems_integration.log
+
+      - name: Roster Expansion checks (45K)
+        env:
+          MANANET_PROFILE_PATH: ${{ runner.temp }}/ci-profile-roster/td_progression.json
+        run: |
+          set -o pipefail
+          mkdir -p "$(dirname "$MANANET_PROFILE_PATH")"
+          godot --headless --path . -s res://tests/simulation/roster_expansion_checks.gd 2>&1 | tee roster_expansion.log
+
       - name: Simulation speed parity (1x/2x/3x)
         run: |
           set -o pipefail
@@ -175,7 +207,7 @@ jobs:
           # Deliberate classification: SCRIPT ERROR is always fatal. Resource
           # leaks at exit are fatal for the harnesses that own their state, which
           # is what caught the undisposed SimTest GameState.
-          LOGS="regression.log speed_parity.log save_faults.log full_run.log clock.log rng.log victory.log simtest.log uiregression.log map_explorer.log journey.log input_journey.log geometry.log interaction.log audio.log benchmark.log verify.log"
+          LOGS="regression.log next_evolution.log combat_correctness.log systems_integration.log roster_expansion.log speed_parity.log save_faults.log full_run.log clock.log rng.log victory.log simtest.log uiregression.log map_explorer.log journey.log input_journey.log geometry.log interaction.log audio.log benchmark.log verify.log"
           if grep -n "SCRIPT ERROR" $LOGS 2>/dev/null; then
             echo "::error::A headless run reported SCRIPT ERROR; see logs."
             exit 1

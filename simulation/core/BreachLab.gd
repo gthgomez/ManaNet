@@ -9,6 +9,7 @@ var frames: Array = []
 var boundary := {}
 var pending := ""
 var origin := {}
+var original_outcome := {}
 var last_sample := -1
 var outcome := {}
 var started_wave := 0
@@ -71,6 +72,8 @@ func queue(record: Dictionary, kind: String) -> bool:
 	if not ready:
 		return false
 	origin = record.duplicate(true)
+	if kind == "Practice" and not outcome.is_empty():
+		original_outcome = outcome.duplicate(true)
 	pending = kind
 	return true
 
@@ -101,3 +104,24 @@ static func daily(date: String) -> Dictionary:
 	var record := Snapshot.encode(gs)
 	gs.dispose()
 	return record
+
+## Evidence-based comparison between an original wave outcome and a Breach Lab
+## experimental replay. Pure calculation — never mutates profile or checkpoints.
+static func compare_outcomes(original: Dictionary, experimental: Dictionary) -> Dictionary:
+	var orig_leaks := (original.get("leaks", []) as Array).size()
+	var exp_leaks := (experimental.get("leaks", []) as Array).size()
+	var orig_kills := int(original.get("kills", 0))
+	var exp_kills := int(experimental.get("kills", 0))
+	var orig_credits := int(original.get("credits", 0))
+	var exp_credits := int(experimental.get("credits", 0))
+	var orig_cleared := bool(original.get("cleared", false))
+	var exp_cleared := bool(experimental.get("cleared", false))
+	return {
+		"wave": int(original.get("wave", 0)),
+		"leak_delta": exp_leaks - orig_leaks,
+		"kill_delta": exp_kills - orig_kills,
+		"credit_delta": exp_credits - orig_credits,
+		"orig_cleared": orig_cleared,
+		"exp_cleared": exp_cleared,
+		"improved": (exp_cleared and not orig_cleared) or (exp_leaks < orig_leaks),
+	}

@@ -207,7 +207,7 @@ func _test_map_select_live_cards() -> void:
 	var shards_label := screen.get("_shards_lbl") as Label
 	_check(shards.is_visible_in_tree() and shards_label.text == "120",
 		"map select shows the live Shards balance")
-	_check(screen._play_btns.size() == 4, "all four maps have a play control")
+	_check(screen._play_btns.size() == preload("res://data/maps.gd").MAPS.size(), "all maps have a play control")
 	for i in screen._play_btns.size():
 		var card: Control = screen._card_container.get_child(i)
 		var button: Button = screen._play_btns[i]

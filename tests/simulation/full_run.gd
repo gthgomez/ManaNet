@@ -235,7 +235,7 @@ func _apply_modifier_config(cfg: Dictionary, mods: Array) -> void:
 	for mod in mods:
 		match mod:
 			"mod_glass_cannon":
-				cfg["starting_lives_override"] = 5
+				cfg["lives_penalty"] = 2
 				cfg["wave_bonus_mult"] = 1.30
 				cfg["tower_damage_mults"] = {"archer": 1.18, "sniper": 1.18}
 			"mod_blitz":

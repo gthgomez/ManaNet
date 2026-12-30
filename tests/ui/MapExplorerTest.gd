@@ -33,6 +33,10 @@ func _ready() -> void:
 	_run.call_deferred()
 
 func _run() -> void:
+	# Detach self from current_scene slot so production change_scene_to_file()
+	# transitions can run freely without freeing the test runner.
+	if get_tree().current_scene == self:
+		get_tree().current_scene = null
 	_test_data_models_and_prefs()
 	_test_shared_starting_conditions()
 	_test_all_16_data_comparisons()
@@ -40,6 +44,10 @@ func _run() -> void:
 	await _test_gallery_and_filters()
 	await _test_detail_and_save_protection()
 	await _test_viewports()
+	if is_instance_valid(get_tree().current_scene):
+		get_tree().current_scene.queue_free()
+		get_tree().current_scene = null
+		await get_tree().process_frame
 	print("MAP_EXPLORER_TEST passed=%d failed=%d" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -139,14 +147,34 @@ func _test_all_16_data_comparisons() -> void:
 			checked += 1
 	print("MATRIX_DATA_COMPARISONS count=%d" % checked)
 
+func _wait_for_scene(expected_name: String, max_frames := 90) -> Node:
+	for _i in range(max_frames):
+		await get_tree().process_frame
+		var cur := get_tree().current_scene
+		if is_instance_valid(cur) and str(cur.name) == expected_name:
+			await get_tree().process_frame
+			return cur
+	return null
+
+func _open_explorer_scene() -> Node:
+	Progression.pending_map_id = -1
+	Progression.pending_mode = ""
+	Progression.pending_resume = ""
+	get_tree().change_scene_to_file("res://scenes/MapSelectScreen.tscn")
+	var screen := await _wait_for_scene("MapSelectScreen")
+	_check(is_instance_valid(screen), "transitioned to real MapSelectScreen")
+	return screen
+
 func _test_all_16_ui_launches() -> void:
-	# Ensure no checkpoint blocks direct launch during the 16-config matrix.
+	# Ensure no checkpoint blocks direct launch during the full map x difficulty matrix.
 	Progression.get_profile()["checkpoint"] = {}
 	Progression.save_profile()
 	var launches := 0
 	for map_id in Maps.MAPS.size():
 		for mode in Data.DIFFICULTY_ORDER:
-			var screen: Node = await _mount()
+			var screen: Node = await _open_explorer_scene()
+			if not is_instance_valid(screen):
+				continue
 			var card_idx: int = screen.ORDER.find(map_id)
 			_check(card_idx >= 0, "matrix card index valid for map %d" % map_id)
 			screen._reveal_map(map_id)
@@ -155,31 +183,31 @@ func _test_all_16_ui_launches() -> void:
 			await get_tree().process_frame
 			var d = screen._detail
 			_check(is_instance_valid(d) and d.map_id == map_id, "matrix UI opened detail for map %d (%s)" % [map_id, mode])
-			if is_instance_valid(d):
-				d._select_mode(mode)
-				_check(d.selected_mode == mode, "matrix UI selected mode %s on map %d" % [mode, map_id])
-				var s := Data.starting_summary(map_id, mode, Progression.get_run_config())
-				_check(str(Maps.MAPS[map_id].name) in d._summary_lbl.text, "matrix summary includes map name for %d/%s" % [map_id, mode])
-				_check(str(s.gold) + "c" in d._summary_lbl.text, "matrix summary includes gold %dc for %d/%s" % [s.gold, map_id, mode])
-				_check(str(s.lives) + " HP" in d._summary_lbl.text, "matrix summary includes lives %d for %d/%s" % [s.lives, map_id, mode])
-			await _unmount(screen)
-			# Launch the real GameScreen scene with the selected configuration.
-			Progression.pending_map_id = map_id
-			Progression.pending_mode = mode
-			Progression.pending_resume = ""
-			var game: Node = load("res://scenes/GameScreen.tscn").instantiate()
-			get_tree().root.add_child(game)
-			await get_tree().process_frame
-			await get_tree().process_frame
+			_check(get_tree().current_scene == screen, "gameplay did not start prematurely before Start press for %d/%s" % [map_id, mode])
+			if not is_instance_valid(d):
+				continue
+			# Press the real difficulty control button (not internal _select_mode).
+			var diff_btn: Button = d._diff_btns.get(mode)
+			_check(is_instance_valid(diff_btn), "real difficulty button exists for %s" % mode)
+			if is_instance_valid(diff_btn):
+				diff_btn.emit_signal("pressed")
+				await get_tree().process_frame
+			_check(d.selected_mode == mode, "matrix UI selected mode %s on map %d" % [mode, map_id])
 			var expected := Data.starting_summary(map_id, mode, Progression.get_run_config())
-			var gs = game.game_state
-			_check(gs != null and gs.map_id == map_id and gs.mode == mode, "matrix GameScreen launched %d/%s" % [map_id, mode])
-			if gs != null:
-				_check(gs.gold == expected.gold and gs.lives == expected.lives and gs.goal == expected.waves,
-					"matrix GameScreen resources match preview for %d/%s (gold=%d/%d lives=%d/%d goal=%d/%d)" % [
-						map_id, mode, gs.gold, expected.gold, gs.lives, expected.lives, gs.goal, expected.waves])
-			game.queue_free()
-			await get_tree().process_frame
+			_check(str(Maps.MAPS[map_id].name) in d._summary_lbl.text, "matrix summary includes map name for %d/%s" % [map_id, mode])
+			_check(str(expected.gold) + "c" in d._summary_lbl.text, "matrix summary includes gold %dc for %d/%s" % [expected.gold, map_id, mode])
+			_check(str(expected.lives) + " HP" in d._summary_lbl.text, "matrix summary includes lives %d for %d/%s" % [expected.lives, map_id, mode])
+			# Press the real Start button and wait for the production scene transition.
+			d._start_btn.emit_signal("pressed")
+			var game := await _wait_for_scene("GameScreen")
+			_check(is_instance_valid(game), "production Start transitioned to GameScreen for %d/%s" % [map_id, mode])
+			if is_instance_valid(game):
+				var gs = game.game_state
+				_check(gs != null and gs.map_id == map_id and gs.mode == mode, "matrix GameScreen launched %d/%s via Start" % [map_id, mode])
+				if gs != null:
+					_check(gs.gold == expected.gold and gs.lives == expected.lives and gs.goal == expected.waves,
+						"matrix GameScreen resources match preview for %d/%s (gold=%d/%d lives=%d/%d goal=%d/%d)" % [
+							map_id, mode, gs.gold, expected.gold, gs.lives, expected.lives, gs.goal, expected.waves])
 			launches += 1
 	print("MATRIX_UI_GAMEPLAY_LAUNCHES count=%d" % launches)
 
@@ -196,7 +224,7 @@ func _unmount(screen: Node) -> void:
 
 func _test_gallery_and_filters() -> void:
 	var screen: Node = await _mount()
-	_check(screen._cards.size() == 4, "all 4 playable maps rendered")
+	_check(screen._cards.size() == Maps.MAPS.size(), "all %d playable maps rendered" % Maps.MAPS.size())
 	_check(screen._title.text == "MAP EXPLORER", "Map Explorer header title shown")
 	_check(screen._filter_btns.size() == 4, "4 lightweight filter buttons shown")
 
@@ -206,7 +234,7 @@ func _test_gallery_and_filters() -> void:
 	_check(screen._empty_lbl.visible and screen._show_all_btn.visible, "empty favorites filter shows recovery state")
 	screen._set_filter("all")
 	await get_tree().process_frame
-	_check(screen._scroll.visible and screen._visible_order.size() == 4, "Show All restores all 4 maps")
+	_check(screen._scroll.visible and screen._visible_order.size() == Maps.MAPS.size(), "Show All restores all %d maps" % Maps.MAPS.size())
 
 	# Toggle favorite on S-Curve (map_id 0) and filter
 	Data.toggle_favorite(0)
@@ -219,17 +247,53 @@ func _test_gallery_and_filters() -> void:
 	screen._set_filter("all")
 	await _unmount(screen)
 
-func _test_detail_and_save_protection() -> void:
-	# Seed a real checkpoint on Spiral (map_id 2)
-	var gs := GameState.new(Maps.MAPS[2].path, {"mode": "standard", "run_id": "test-save-01"}, 2)
-	gs.wave = 7
-	gs.stat_waves_survived = 6
-	var saved_ok := Progression.store_checkpoint(gs)
-	gs.dispose()
-	_check(saved_ok, "seeded valid checkpoint on Spiral")
-	var before_snap := Progression.checkpoint().duplicate(true)
+func _find_legal_spot(gs: GameState, ttype: String = "archer") -> Vector2:
+	for y in range(100, 500, 30):
+		for x in range(100, 800, 30):
+			var p := Vector2(x, y)
+			if gs.can_place_tower(p, ttype)[0]:
+				return p
+	return Vector2(-1, -1)
 
-	var screen: Node = await _mount()
+func _test_detail_and_save_protection() -> void:
+	# 1. Start a real campaign on Spiral (map_id 2, standard) through production UI.
+	Progression.get_profile()["checkpoint"] = {}
+	Progression.save_profile()
+	var start_screen: Node = await _open_explorer_scene()
+	var spiral_idx: int = start_screen.ORDER.find(2)
+	start_screen._reveal_map(2)
+	await get_tree().process_frame
+	start_screen._play_btns[spiral_idx].emit_signal("pressed")
+	await get_tree().process_frame
+	_check(is_instance_valid(start_screen._detail) and start_screen._detail.map_id == 2, "opened Spiral detail for real campaign start")
+	start_screen._detail._diff_btns["standard"].emit_signal("pressed")
+	await get_tree().process_frame
+	start_screen._detail._start_btn.emit_signal("pressed")
+	var spiral_game := await _wait_for_scene("GameScreen")
+	_check(is_instance_valid(spiral_game) and spiral_game.game_state != null and spiral_game.game_state.map_id == 2, "real Start launched Spiral GameScreen")
+	if not is_instance_valid(spiral_game) or spiral_game.game_state == null:
+		return
+	var s_gs: GameState = spiral_game.game_state
+	var s_spot := _find_legal_spot(s_gs, "archer")
+	var s_place := s_gs.apply_action({"type": "place_tower", "tower_type": "archer", "pos": s_spot}, 0)
+	_check(bool(s_place.get("success", false)), "placed real archer on Spiral before checkpoint save")
+	# Save via the production Save & Exit button inside pause modal.
+	spiral_game._pause_btn.emit_signal("pressed")
+	await get_tree().process_frame
+	spiral_game._save_btn.emit_signal("pressed")
+	var after_save_scene := await _wait_for_scene("MapSelectScreen", 120)
+	if not is_instance_valid(after_save_scene):
+		# Some builds return to MenuScreen on save & exit; navigate to MapSelectScreen.
+		await _open_explorer_scene()
+	Progression.load_profile()
+	var before_snap := Progression.checkpoint().duplicate(true)
+	_check(not before_snap.is_empty() and int(before_snap.get("map", -1)) == 2 and str(before_snap.get("mode", "")) == "standard",
+		"production Save & Exit persisted real Spiral/standard checkpoint")
+
+	# 2. Browse S-Curve, test Cancel button and Escape/Back keep original checkpoint intact.
+	var screen: Node = get_tree().current_scene
+	if not is_instance_valid(screen) or str(screen.name) != "MapSelectScreen":
+		screen = await _open_explorer_scene()
 	# Quick Play with an active save must route to detail view (never silently overwrite).
 	Data.remember_selection(0, "hard")
 	screen._prefs = Data.load_prefs()
@@ -242,6 +306,8 @@ func _test_detail_and_save_protection() -> void:
 			await get_tree().process_frame
 
 	var s_curve_idx: int = screen.ORDER.find(0)
+	screen._reveal_map(0)
+	await get_tree().process_frame
 	screen._play_btns[s_curve_idx].emit_signal("pressed")
 	await get_tree().process_frame
 	_check(is_instance_valid(screen._detail), "selecting map opens MapDetailView")
@@ -249,15 +315,19 @@ func _test_detail_and_save_protection() -> void:
 		var d = screen._detail
 		_check(d.map_id == 0, "MapDetailView opened for S-Curve")
 		_check(d._diff_btns.size() == 4, "MapDetailView shows all 4 difficulty cards")
-		d._select_mode("hard")
+		d._diff_btns["hard"].emit_signal("pressed")
+		await get_tree().process_frame
 		_check(d.selected_mode == "hard", "changing difficulty updates selection")
-		# Cancel branch via Cancel button
-		d._handle_start_pressed()
+		# Cancel branch via real Cancel button
+		d._start_btn.emit_signal("pressed")
+		await get_tree().process_frame
 		_check(d._confirming_overwrite and d._confirm_row.visible, "overwrite confirmation shown when checkpoint exists")
-		d._cancel_overwrite()
+		d._confirm_cancel_btn.emit_signal("pressed")
+		await get_tree().process_frame
 		_check(not d._confirming_overwrite and not Progression.checkpoint().is_empty(), "canceling overwrite preserves checkpoint")
 		# Cancel branch via Escape / handle_cancel keeps detail open and save intact
-		d._handle_start_pressed()
+		d._start_btn.emit_signal("pressed")
+		await get_tree().process_frame
 		_check(d._confirming_overwrite, "overwrite confirmation re-opened for Escape test")
 		var handled: bool = d.handle_cancel()
 		_check(handled and not d._confirming_overwrite and is_instance_valid(screen._detail), "Escape cancels confirmation without closing detail view")
@@ -278,45 +348,64 @@ func _test_detail_and_save_protection() -> void:
 		screen._close_codex()
 		await get_tree().process_frame
 		_check(not is_instance_valid(screen._codex) and is_instance_valid(screen._detail), "Tower Codex closes back to MapDetailView")
-		# Confirm replacement branch: verify callback receives intended new map/mode
-		var replaced := {}
-		d._on_start = func(mid: int, m: String):
-			replaced["map_id"] = mid
-			replaced["mode"] = m
-		d._handle_start_pressed()
-		_check(d._confirming_overwrite, "overwrite confirmation shown before confirm branch")
-		d._confirm_overwrite()
-		_check(int(replaced.get("map_id", -1)) == 0 and str(replaced.get("mode", "")) == "hard",
-			"confirming replacement dispatches new map/mode (S-Curve / hard)")
 		# Back returns to gallery and preserves focus
-		d._handle_back()
+		d._back_btn.emit_signal("pressed")
 		await get_tree().process_frame
 		_check(not is_instance_valid(screen._detail) and screen._scroll.visible, "back returns to Map Explorer gallery")
 		_check(screen._play_btns[s_curve_idx].has_focus(), "focus restored to previously selected map")
-	await _unmount(screen)
-	# Persist the replacement run and verify reload returns the NEW checkpoint.
-	var new_gs := GameState.new(Maps.MAPS[0].path, {"mode": "hard", "run_id": "test-save-02"}, 0)
-	new_gs.wave = 3
-	new_gs.stat_waves_survived = 2
-	var replaced_ok := Progression.store_checkpoint(new_gs)
-	new_gs.dispose()
-	_check(replaced_ok, "stored replacement checkpoint on S-Curve")
-	Progression.load_profile()
-	var after_replace := Progression.checkpoint()
-	_check(int(after_replace.get("map", -1)) == 0 and str(after_replace.get("mode", "")) == "hard"
-		and int(after_replace.get("wave", -1)) == 3 and str(after_replace.get("id", "")) == "test-save-02",
-		"reloaded profile returns replacement checkpoint (S-Curve / hard / wave 3)")
-	# Verify Resume from MapDetailView on matching map sets resume intent without clearing save.
-	var screen2: Node = await _mount()
-	screen2._open_detail(0, "hard")
-	await get_tree().process_frame
-	if is_instance_valid(screen2._detail):
-		var resume_state := {"called": false}
-		screen2._detail._on_resume = func(): resume_state["called"] = true
-		_check(screen2._detail._resume_btn.visible, "Resume button visible on map matching active checkpoint")
-		screen2._detail._handle_resume()
-		_check(bool(resume_state["called"]) and not Progression.checkpoint().is_empty(), "Resume triggers continuation and preserves checkpoint")
-	await _unmount(screen2)
+
+		# 3. Confirm replacement through REAL production buttons (no fake callbacks!).
+		screen._play_btns[s_curve_idx].emit_signal("pressed")
+		await get_tree().process_frame
+		var d2 = screen._detail
+		d2._diff_btns["hard"].emit_signal("pressed")
+		await get_tree().process_frame
+		d2._start_btn.emit_signal("pressed")
+		await get_tree().process_frame
+		_check(d2._confirming_overwrite, "overwrite confirmation shown before real Replace Save")
+		d2._confirm_go_btn.emit_signal("pressed")
+		var new_game := await _wait_for_scene("GameScreen")
+		_check(is_instance_valid(new_game) and new_game.game_state != null
+			and new_game.game_state.map_id == 0 and new_game.game_state.mode == "hard",
+			"real Replace Save launched S-Curve/hard GameScreen")
+		if is_instance_valid(new_game) and new_game.game_state != null:
+			var n_gs: GameState = new_game.game_state
+			var n_spot := _find_legal_spot(n_gs, "archer")
+			var n_place := n_gs.apply_action({"type": "place_tower", "tower_type": "archer", "pos": n_spot}, 0)
+			_check(bool(n_place.get("success", false)), "placed real archer on replacement S-Curve/hard run")
+			var expected_gold := n_gs.gold
+			var expected_towers := n_gs.towers.size()
+			new_game._pause_btn.emit_signal("pressed")
+			await get_tree().process_frame
+			new_game._save_btn.emit_signal("pressed")
+			await _wait_for_scene("MapSelectScreen", 90)
+			Progression.load_profile()
+			var after_replace := Progression.checkpoint()
+			_check(int(after_replace.get("map", -1)) == 0 and str(after_replace.get("mode", "")) == "hard"
+				and str(after_replace.get("id", "")) != str(before_snap.get("id", "")),
+				"reloaded profile returns real replacement checkpoint (S-Curve / hard, new run id)")
+			# 4. Resume through REAL Resume button on MapDetailView and verify board + action.
+			var screen2: Node = await _open_explorer_scene()
+			var idx2: int = screen2.ORDER.find(0)
+			screen2._reveal_map(0)
+			await get_tree().process_frame
+			screen2._play_btns[idx2].emit_signal("pressed")
+			await get_tree().process_frame
+			_check(is_instance_valid(screen2._detail) and screen2._detail._resume_btn.visible,
+				"Resume button visible on map matching active replacement checkpoint")
+			screen2._detail._resume_btn.emit_signal("pressed")
+			var resumed := await _wait_for_scene("GameScreen")
+			_check(is_instance_valid(resumed) and resumed.game_state != null, "real Resume transitioned back into GameScreen")
+			if is_instance_valid(resumed) and resumed.game_state != null:
+				var r_gs: GameState = resumed.game_state
+				_check(r_gs.map_id == 0 and r_gs.mode == "hard" and r_gs.towers.size() == expected_towers and r_gs.gold == expected_gold,
+					"resumed run matches replacement board (map=%d mode=%s towers=%d/%d gold=%d/%d)" % [
+						r_gs.map_id, r_gs.mode, r_gs.towers.size(), expected_towers, r_gs.gold, expected_gold])
+				var second_spot := _find_legal_spot(r_gs, "archer")
+				var second_place := r_gs.apply_action({"type": "place_tower", "tower_type": "archer", "pos": second_spot}, 0)
+				_check(bool(second_place.get("success", false)) and r_gs.gold < expected_gold,
+					"resumed run allows follow-up purchase and deducts Credits")
+
 	# Clear seeded checkpoint so subsequent tests start clean
 	Progression.get_profile()["checkpoint"] = {}
 	Progression.save_profile()
