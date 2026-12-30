@@ -3,11 +3,14 @@ extends RefCounted
 ## Accessible quick-reference sheet of keyboard shortcuts for desktop & keyboard players.
 
 const ENTRIES: Array = [
-	{"key": "1 – 6", "action": "Select defender to place"},
+	{"key": "1 – 6", "action": "Select defender in current tab"},
+	{"key": "Tab", "action": "Switch Core / Tech defenders"},
 	{"key": "Space", "action": "Start next wave"},
 	{"key": "P", "action": "Pause / Resume"},
-	{"key": "Esc", "action": "Cancel placement / Back"},
-	{"key": "T", "action": "Cycle targeting mode on selected defender"},
+	{"key": "B", "action": "Toggle Planning Mode"},
+	{"key": "T", "action": "Cycle targeting on selected defender"},
+	{"key": "Ctrl+Z", "action": "Undo last fresh placement"},
+	{"key": "Esc", "action": "Cancel / Close / Back"},
 ]
 
 static func format_lines() -> Array[String]:

@@ -39,10 +39,24 @@ func _init() -> void:
 	_check("NET 0 LINKS" in badges, "BattlefieldIntel shows Mana Network link count")
 	_check("BOSS: GATEKEEPER" in badges, "BattlefieldIntel flags boss wave")
 	gs.dispose()
+	# Verify Fractured Core badge formats cleanly without literal %c bug
+	var fc_gs := GameState.new(Maps.MAPS[10].path, {"mode": "beginner", "rng_seed": 13}, 10)
+	var fc_badges := Intel.status_badges(fc_gs, 0)
+	_check("CORE +15% BONUS" in fc_badges, "BattlefieldIntel formats Fractured Core bonus cleanly")
+	fc_gs.dispose()
+	# Verify Mana Storm badge switches during storm disturbance window and surfaces before static district badges
+	var ms_gs := GameState.new(Maps.MAPS[11].path, {"mode": "expert", "rng_seed": 14, "mana_network_enabled": true}, 11)
+	ms_gs.endless = true
+	ms_gs.entry_goal = 60
+	ms_gs.wave = 61
+	var ms_badges := Intel.status_badges(ms_gs, 11000)
+	_check("STORM: LINKS DOWN" in ms_badges.slice(0, 2), "P2-8: Mana Storm appears in top 2 badges on Singularity Gate")
+	_check("MANA STORM" in ms_badges.slice(0, 2), "P2-8: Endless instability appears in top 2 badges on Singularity Gate")
+	ms_gs.dispose()
 
-	# 3. ShortcutGuide returns well-formed accessible lines
+	# 3. ShortcutGuide returns well-formed accessible lines matching real shortcuts
 	var lines := Shortcuts.format_lines()
-	_check(lines.size() == 5 and lines[0].contains("1 – 6"), "ShortcutGuide formats 5 keyboard shortcuts")
+	_check(lines.size() == 8 and lines[0].contains("1 – 6") and lines[2].contains("Space"), "ShortcutGuide formats all 8 real keyboard shortcuts")
 
 	# 4. RunInsights gives evidence-backed post-run recommendations
 	var lost_gs := GameState.new(Maps.MAPS[0].path, {"mode": "beginner", "rng_seed": 3, "mana_network_enabled": true}, 0)

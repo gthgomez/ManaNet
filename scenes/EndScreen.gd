@@ -202,6 +202,14 @@ func _ready() -> void:
 		_add_stat("%s Pool" % _BRAND.CURRENCY_RUN, str(gold), Color(1.0, 0.82, 0.2))
 	if stats.has("credits_left"):
 		_add_stat("Unspent Credits", str(stats["credits_left"]), UI.SUN)
+	var insights = stats.get("run_insights", {})
+	if insights is Dictionary and not insights.is_empty():
+		var top_def := str(insights.get("top_defender", ""))
+		if top_def != "" and top_def != "None":
+			_add_stat("Top Defender", "%s (%d kills)" % [top_def, int(insights.get("top_kills", 0))], UI.MINT)
+		var recs: Array = insights.get("recommendations", [])
+		for r in recs.slice(0, 2):
+			_stats_box.add_child(UI.label("TIP · " + str(r), 12, UI.ICE, false, true))
 	_add_stat("%s Remaining" % _BRAND.CORE_RESOURCE, str(lives),        Color.WHITE)
 	if _exercise.is_empty():
 		_add_stat("Perfect Waves", "%d / %d" % [perfect_waves, waves], Color(0.2, 0.8, 1.0))
