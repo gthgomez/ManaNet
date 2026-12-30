@@ -29,6 +29,9 @@ const _ONBOARD_CTRL := preload("res://ui/controllers/OnboardingOverlay.gd")
 const _PROTO_CTRL := preload("res://ui/controllers/ProtocolModalController.gd")
 const _STORY := preload("res://simulation/core/StoryCampaign.gd")
 const _MANA_NET := preload("res://simulation/core/ManaNetwork.gd")
+const _INTEL := preload("res://ui/controllers/BattlefieldIntel.gd")
+const _SHORTCUTS := preload("res://ui/controllers/ShortcutGuide.gd")
+const _INSIGHTS := preload("res://ui/controllers/RunInsights.gd")
 const _TOWER_SPRITE_PATHS: Dictionary = {
 	"archer": "res://assets/sprites/production/towers/plasma_repeater.svg",
 	"mage": "res://assets/sprites/production/towers/flux_crucible.svg",
@@ -896,6 +899,9 @@ func _build_pause_modal() -> void:
 	_restart_confirm_bar.add_theme_stylebox_override("background", UI.plate(UI.INK, UI.INK, 0))
 	_restart_confirm_bar.add_theme_stylebox_override("fill", UI.plate(UI.ROSE, UI.ROSE, 0))
 	_pause_body.add_child(_restart_confirm_bar)
+	var keys_lbl := UI.label("Keys: " + "  ·  ".join(PackedStringArray(_SHORTCUTS.format_lines().slice(0, 4))) + "\n" + "  ·  ".join(PackedStringArray(_SHORTCUTS.format_lines().slice(4))), 10, UI.DIM, false, true)
+	keys_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_pause_body.add_child(keys_lbl)
 
 func _undo_last() -> void:
 	_dispatch({"type":"undo_placement"}, Time.get_ticks_msec())
@@ -1792,6 +1798,9 @@ func _update_hud(now_ms: int) -> void:
 
 	# Toast / message. Warning toasts read as warnings, not routine status.
 	var status: String = game_state.boss_name() if in_wave else "Build phase"
+	var badges := _INTEL.status_badges(game_state, game_state.sim_now())
+	if not badges.is_empty():
+		status = " · ".join(PackedStringArray(badges.slice(0, 2)))
 	_msg_label.text = toast if toast != "" else (status if status != "" else "Network defense")
 	var warning_toast: bool = toast.begins_with("Integrity") or toast.contains("Need ") \
 		or toast.contains("Cannot") or toast.contains("INVALID") or toast.contains("failed")
@@ -2233,6 +2242,38 @@ func _input(event: InputEvent) -> void:
 			_undo_last()
 			get_viewport().set_input_as_handled()
 		return
+	if event is InputEventKey and event.pressed and not event.echo and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
+		var kc: int = event.keycode
+		var proto_open: bool = _protocol_modal != null and _protocol_modal.is_open()
+		if game_state.game_state != "playing" or view_state.promotion_pending or proto_open:
+			pass
+		elif kc >= KEY_1 and kc <= KEY_6:
+			var active_types: Array = _TT.CORE_TYPES_LIST if _shop_category == "core" else _TT.TECH_TYPES_LIST
+			var idx := kc - KEY_1
+			if idx < active_types.size() and not game_state.paused and not game_state.wave_shop_pending and not _details.is_open():
+				_on_shop_pressed(str(active_types[idx]))
+				get_viewport().set_input_as_handled()
+				return
+		elif kc == KEY_TAB and not game_state.paused and not game_state.wave_shop_pending and not _details.is_open():
+			_toggle_shop_category()
+			get_viewport().set_input_as_handled()
+			return
+		elif kc == KEY_SPACE and game_state.wave_ready and not game_state.paused and not game_state.wave_shop_pending and not _details.is_open():
+			_on_wave_btn_pressed()
+			get_viewport().set_input_as_handled()
+			return
+		elif kc == KEY_P and not game_state.wave_shop_pending and not _details.is_open():
+			_on_pause_pressed()
+			get_viewport().set_input_as_handled()
+			return
+		elif kc == KEY_B and game_state.wave_ready and not game_state.paused and not game_state.wave_shop_pending and _plan_ctrl != null:
+			_plan_ctrl._on_toggle_pressed()
+			get_viewport().set_input_as_handled()
+			return
+		elif kc == KEY_T and view_state.selected_tower_id >= 0 and not game_state.paused and not _details.is_open():
+			_on_target_pressed()
+			get_viewport().set_input_as_handled()
+			return
 	var now_ms: int = Time.get_ticks_msec()
 	var pos: Vector2 = Vector2.ZERO
 	var handled: bool = false
@@ -2781,6 +2822,7 @@ func _on_run_ended() -> void:
 				break
 	Progression.pending_end_stats = {
 		"rp_earned":               rp + story_bonus,
+		"run_insights":            _INSIGHTS.analyze(game_state),
 		"story_mission_id":        story_id,
 		"story_complete":          story_ok,
 		"story_bonus_shards":      story_bonus,
