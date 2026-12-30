@@ -464,7 +464,20 @@ func _update_projectile_meshes() -> void:
 			mmi.multimesh.set_instance_color(j, col.lightened(0.2))
 
 func _draw_mana_network(now_ms: int, shake: Vector2, motion: bool) -> void:
-	if game_state == null or not game_state.mana_network_enabled:
+	if game_state == null:
+		return
+	var dist_mech := preload("res://simulation/core/DistrictMechanics.gd")
+	var amp_nodes: Array = dist_mech.AMP_NODES.get(game_state.map_id, [])
+	if not amp_nodes.is_empty():
+		var npulse := (0.65 + 0.35 * sin(float(now_ms) * 0.003)) if motion else 0.85
+		for n in amp_nodes:
+			var np := (n as Vector2) + shake
+			draw_circle(np, 95.0, Color(0.95, 0.78, 0.28, 0.06 * npulse))
+			draw_arc(np, 95.0, 0.0, TAU, 36, Color(0.95, 0.78, 0.28, 0.35 * npulse), 1.5, true)
+			draw_circle(np, 8.0, Color(1.0, 0.86, 0.36, 0.85))
+	if dist_mech.is_surge_active(game_state.map_id, now_ms):
+		draw_rect(Rect2(shake, Vector2(900, 600)), Color(0.32, 0.90, 1.0, 0.04))
+	if not game_state.mana_network_enabled:
 		return
 	var mana_net := preload("res://simulation/core/ManaNetwork.gd")
 	var pulse := (0.65 + 0.35 * sin(float(now_ms) * 0.005)) if motion else 0.85

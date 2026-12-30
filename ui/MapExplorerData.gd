@@ -53,6 +53,10 @@ const MAP_ROLES := {
 	5: ["mage", "lightning", "cannon"],
 	6: ["sniper", "frost", "lightning"],
 	7: ["archer", "sniper", "lightning"],
+	8: ["cannon", "frost", "mage"],
+	9: ["archer", "sniper", "mage"],
+	10: ["lightning", "cannon", "frost"],
+	11: ["sniper", "cannon", "lightning"],
 }
 const MAP_TAGS := {
 	0: "Tactical · Tight bends",
@@ -62,17 +66,25 @@ const MAP_TAGS := {
 	4: "Tactical · Harbor piers",
 	5: "Tactical · Foundry surges",
 	6: "Demanding · Blackout grid",
-	7: "Demanding · Dual approach",
+	7: "Demanding · Elevated deck",
+	8: "Tactical · Undergrid tunnel",
+	9: "Tactical · Amp nodes",
+	10: "Demanding · Fractured core",
+	11: "Apex · Singularity gate",
 }
 const MAP_RECOMMEND_REASON := {
 	0: "Balanced bends reward long sightlines and cross-lane fire.",
 	1: "Double switchbacks let one defender hit the same wave twice.",
 	2: "Best first district: long overlapping loops give time to react.",
 	3: "Short run with bonus starting Credits — build your core early.",
-	4: "Waterfront corridors reward area coverage at every dock bend.",
-	5: "Refinery loops favor concentrated fire around the central core.",
-	6: "Narrow conduits punish blind spots — bring stealth detection.",
-	7: "Elevated twin lanes demand fast interception and wide coverage.",
+	4: "Waterfront piers boost central dock defender range by +15%.",
+	5: "Periodic Energy Surges boost all defender damage by +20%.",
+	6: "Blackout grid limits non-detector range — overlap detection early.",
+	7: "Elevated deck grants +150c bonus against faster incoming packs.",
+	8: "Subterranean tunnels reward tightly clustered ambush bends.",
+	9: "Sacred amplification nodes grant +20% damage to nearby defenders.",
+	10: "Unstable reactor awards +15% extra wave-clear Credits.",
+	11: "Apex arena combines Energy Surges with a central Amp Node.",
 }
 const MAP_ORDER := [2, 1, 0, 3]
 

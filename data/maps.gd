@@ -57,6 +57,7 @@ const MAPS: Array = [
 	{
 		"id": 4,
 		"name": "Neon Harbor",
+		"mechanic": "harbor_piers",
 		"subtitle": "WATERFRONT PIERS",
 		"desc": "Rain-slick piers form wide turns. Anchor area defenders at the central dock.",
 		"difficulty": 2,
@@ -68,6 +69,7 @@ const MAPS: Array = [
 	{
 		"id": 5,
 		"name": "Crystal Foundry",
+		"mechanic": "foundry_surge",
 		"subtitle": "ARCANA REFINERY",
 		"desc": "Conduits loop back past the smelter core. Focus firepower inside the inner ring.",
 		"difficulty": 2,
@@ -80,6 +82,7 @@ const MAPS: Array = [
 	{
 		"id": 6,
 		"name": "Blackout District",
+		"mechanic": "blackout_grid",
 		"subtitle": "DAMAGED SUBGRID",
 		"desc": "Narrow service bends hide incoming threats. Overlap stealth detection early.",
 		"difficulty": 3,
@@ -92,6 +95,7 @@ const MAPS: Array = [
 	{
 		"id": 7,
 		"name": "Skybridge",
+		"mechanic": "skybridge_deck",
 		"deployment_bonus": 150,
 		"subtitle": "ELEVATED TRANSIT",
 		"desc": "High-altitude bridge spans demand fast interception along the central deck.",
@@ -99,6 +103,55 @@ const MAPS: Array = [
 		"path": [
 			Vector2(-40, 130), Vector2(300, 130), Vector2(450, 280), Vector2(300, 430),
 			Vector2(600, 430), Vector2(760, 280), Vector2(940, 280),
+		],
+	},
+	{
+		"id": 8,
+		"name": "The Undergrid",
+		"mechanic": "undergrid_tunnel",
+		"subtitle": "SUBTERRANEAN CONDUIT",
+		"desc": "Subterranean tunnels funnel packs into sharp ambush pockets.",
+		"difficulty": 2,
+		"path": [
+			Vector2(-40, 380), Vector2(220, 380), Vector2(220, 180), Vector2(460, 180),
+			Vector2(460, 420), Vector2(690, 420), Vector2(690, 140), Vector2(940, 140),
+		],
+	},
+	{
+		"id": 9,
+		"name": "Data Cathedral",
+		"mechanic": "amp_nodes",
+		"subtitle": "SACRED RELAY HALL",
+		"desc": "Twin amplification nodes boost defenders anchored inside the nave.",
+		"difficulty": 2,
+		"path": [
+			Vector2(-40, 140), Vector2(240, 140), Vector2(240, 450), Vector2(450, 450),
+			Vector2(450, 160), Vector2(680, 160), Vector2(680, 460), Vector2(940, 460),
+		],
+	},
+	{
+		"id": 10,
+		"name": "Fractured Core",
+		"mechanic": "fractured_core",
+		"subtitle": "UNSTABLE REACTOR",
+		"desc": "Shattered core corridors pay +15% bonus Credits per wave clear.",
+		"difficulty": 3,
+		"path": [
+			Vector2(-40, 480), Vector2(180, 480), Vector2(310, 280), Vector2(180, 120),
+			Vector2(560, 120), Vector2(430, 320), Vector2(680, 480), Vector2(940, 280),
+		],
+	},
+	{
+		"id": 11,
+		"name": "Singularity Gate",
+		"mechanic": "singularity_gate",
+		"deployment_bonus": 200,
+		"subtitle": "APEX BREACH",
+		"desc": "Final frontier combining Energy Surges and a central Amplification Node.",
+		"difficulty": 3,
+		"path": [
+			Vector2(-40, 280), Vector2(200, 120), Vector2(450, 120), Vector2(700, 280),
+			Vector2(450, 480), Vector2(200, 480), Vector2(450, 300), Vector2(940, 300),
 		],
 	},
 ]

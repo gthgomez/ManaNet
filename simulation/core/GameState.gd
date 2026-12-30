@@ -10,6 +10,7 @@ const _UP   := preload("res://data/upgrade_paths.gd")
 const Director := preload("res://simulation/core/WaveDirector.gd")
 const ManaNet := preload("res://simulation/core/ManaNetwork.gd")
 const Protocols := preload("res://simulation/core/LegendaryProtocols.gd")
+const DistrictMech := preload("res://simulation/core/DistrictMechanics.gd")
 const BASE_STARTING_GOLD: int = 300
 
 ## Single authoritative resolver for starting resources, campaign length, and
@@ -1368,6 +1369,9 @@ func apply_hit(tower: Tower, target: Enemy, damage: int, now_ms: int) -> void:
 				_arc_residue_saved_armor = target.armor
 				target.armor = maxf(0.0, target.armor - arm_bonus * syn_scale)
 				network_trigger_count += 1
+	var dist_dmg_mult := DistrictMech.damage_multiplier(map_id, tower.pos, now_ms)
+	if not is_equal_approx(dist_dmg_mult, 1.0):
+		damage = maxi(1, int(round(float(damage) * dist_dmg_mult)))
 	if target.type_name == "PrismGuardian":
 		if target.resist_type == tower.ttype and now_ms < target.resist_until and now_ms >= target.disrupt_until:
 			damage = maxi(1, roundi(damage * .57))
@@ -1801,7 +1805,8 @@ func _advance_combat(now_ms: int, sim_dt_ms: float) -> void:
 	if not wave_shop_pending and enemies_spawned >= get_wave_spawn_total() and enemies.is_empty() and game_state == "playing":
 		var base_clear := 50 + wave * 15 if wave <= 15 else 110
 		var inst_bonus_mult := float(active_instability().get("bonus_mult", 1.0))
-		var wave_bonus: int = int(round(float(base_clear) * _wave_bonus_mult * inst_bonus_mult))
+		var dist_bonus_mult := DistrictMech.wave_bonus_multiplier(map_id)
+		var wave_bonus: int = int(round(float(base_clear) * _wave_bonus_mult * inst_bonus_mult * dist_bonus_mult))
 		gold += wave_bonus
 		stat_wave_bonus_gold += wave_bonus
 		stat_gold_earned += wave_bonus

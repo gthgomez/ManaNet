@@ -530,6 +530,9 @@ func _refresh_all() -> void:
 	])
 	if final_boss_name != "":
 		detail_lines.append("Final boss (Wave %d): %s" % [int(sel.waves), final_boss_name])
+	var dist_mech := preload("res://simulation/core/DistrictMechanics.gd").mechanic_summary(map_id)
+	if dist_mech != "":
+		detail_lines.append("District: " + dist_mech)
 	if sel.sell_disabled:
 		detail_lines.append("Modifier rule: selling disabled.")
 	if not (sel.disabled_towers as Array).is_empty():

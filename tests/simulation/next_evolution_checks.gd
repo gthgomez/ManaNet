@@ -35,6 +35,7 @@ func _init() -> void:
 	_test_boss_briefings()
 	_test_placement_advisor_and_plan()
 	_test_onboarding_tracker()
+	_test_story_and_breach_compare()
 	_test_next_unlock()
 	_test_snapshot_compat()
 	print("next_evolution_checks: %d passed, %d failed" % [_passed, _failed])
@@ -143,7 +144,8 @@ func _test_mana_network() -> void:
 	net.dispose()
 
 func _test_map_expansion() -> void:
-	_check(Maps.MAPS.size() == 8, "MAPS roster expanded to 8 districts (got %d)" % Maps.MAPS.size())
+	const DistrictMech := preload("res://simulation/core/DistrictMechanics.gd")
+	_check(Maps.MAPS.size() == 12, "MAPS roster expanded to 12 districts (got %d)" % Maps.MAPS.size())
 	var ordered := ExplorerData.ordered_map_ids()
 	_check(ordered.size() == Maps.MAPS.size(), "ordered_map_ids includes all %d maps" % Maps.MAPS.size())
 	for id in Maps.MAPS.size():
@@ -152,6 +154,7 @@ func _test_map_expansion() -> void:
 		_check((m.path as Array).size() >= 2, "map %d has valid path" % id)
 		_check(ExplorerData.MAP_TAGS.has(id), "map %d has strategic MAP_TAGS" % id)
 		_check(ExplorerData.MAP_RECOMMEND_REASON.has(id), "map %d has MAP_RECOMMEND_REASON" % id)
+		_check(ExplorerData.MAP_ROLES.has(id), "map %d has MAP_ROLES" % id)
 		var gs := GameState.new(m.path, {"mode": "beginner", "rng_seed": 11}, id)
 		var legal := false
 		for y in range(80, 520, 40):
@@ -163,6 +166,14 @@ func _test_map_expansion() -> void:
 				break
 		_check(legal, "map %d (%s) has at least one legal placement" % [id, m.name])
 		gs.dispose()
+	# Verify real simulation consequences of DistrictMechanics
+	_check(is_equal_approx(DistrictMech.damage_multiplier(5, Vector2(100, 100), 1000), 1.20), "Crystal Foundry surge boosts dmg +20%")
+	_check(is_equal_approx(DistrictMech.damage_multiplier(5, Vector2(100, 100), 5000), 1.0), "Crystal Foundry inactive outside surge window")
+	_check(is_equal_approx(DistrictMech.damage_multiplier(9, Vector2(330, 260), 5000), 1.20), "Data Cathedral Amp Node boosts nearby dmg +20%")
+	_check(is_equal_approx(DistrictMech.damage_multiplier(9, Vector2(50, 50), 5000), 1.0), "Data Cathedral far position stays 1.0x")
+	_check(is_equal_approx(DistrictMech.wave_bonus_multiplier(10), 1.15), "Fractured Core grants +15% wave bonus")
+	_check(is_equal_approx(DistrictMech.enemy_speed_multiplier(7), 1.08), "Skybridge elevates enemy speed +8%")
+	_check(DistrictMech.mechanic_summary(11).contains("Singularity Gate"), "Singularity Gate reports combined mechanic")
 
 func _test_endless_instabilities() -> void:
 	_check(Director.instability_for_wave(1).is_empty(), "wave 1 has no instability")
@@ -274,6 +285,23 @@ func _test_onboarding_tracker() -> void:
 	_check(ob.can_claim_reward(), "tutorial reward claimable once")
 	_check(ob.mark_reward_claimed(), "first reward claim succeeds")
 	_check(not ob.mark_reward_claimed(), "duplicate tutorial reward prevented")
+
+func _test_story_and_breach_compare() -> void:
+	const Story := preload("res://simulation/core/StoryCampaign.gd")
+	const Lab := preload("res://simulation/core/BreachLab.gd")
+	_check(Story.CHAPTERS.size() == 5, "StoryCampaign has 5 authored chapters")
+	var missions := Story.all_missions()
+	_check(missions.size() == 11, "StoryCampaign has 11 playable missions (got %d)" % missions.size())
+	for m in missions:
+		_check(int(m.map_id) >= 0 and int(m.map_id) < Maps.MAPS.size(), "mission %s references valid district %d" % [m.id, int(m.map_id)])
+	_check(Story.mission_complete(missions[1], 15, 3, true), "mission 1-2 completes with 3+ Integrity")
+	_check(not Story.mission_complete(missions[1], 15, 2, true), "mission 1-2 rejects <3 Integrity")
+	var cmp := Lab.compare_outcomes(
+		{"wave": 10, "leaks": [{}, {}], "kills": 8, "credits": 100, "cleared": false},
+		{"wave": 10, "leaks": [], "kills": 10, "credits": 140, "cleared": true}
+	)
+	_check(bool(cmp.improved) and int(cmp.leak_delta) == -2 and int(cmp.kill_delta) == 2 and int(cmp.credit_delta) == 40,
+		"BreachLab.compare_outcomes accurately computes delta improvements")
 
 func _test_boss_briefings() -> void:
 	for w in Director.BOSSES.keys():
