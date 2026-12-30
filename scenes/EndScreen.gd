@@ -144,6 +144,25 @@ func _ready() -> void:
 		_sub_lbl.text = "%s  ·  %s  ·  Wave %d" % [_exercise,map_name,goal]
 		_retry_btn.text = "Retry wave"
 		deck_btn.hide()
+		var cmp = stats.get("breach_compare", {})
+		if cmp is Dictionary and not cmp.is_empty():
+			var improved := bool(cmp.get("improved", false))
+			_stats_box.add_child(UI.label(
+				"BREACH LAB COMPARE  ·  %s" % ("IMPROVED" if improved else "NO IMPROVEMENT"),
+				14, UI.MINT if improved else UI.SUN, true, true))
+			_add_stat("Leaks Delta", "%+d" % int(cmp.get("leak_delta", 0)), UI.MINT if int(cmp.get("leak_delta", 0)) < 0 else UI.ROSE)
+			_add_stat("Kills Delta", "%+d" % int(cmp.get("kill_delta", 0)), UI.MINT if int(cmp.get("kill_delta", 0)) > 0 else UI.BODY)
+			_add_stat("Credits Delta", "%+d" % int(cmp.get("credit_delta", 0)), UI.SUN)
+	elif not str(stats.get("story_mission_id", "")).is_empty():
+		var sid := str(stats.get("story_mission_id", ""))
+		var sok := bool(stats.get("story_complete", false))
+		var sbonus := int(stats.get("story_bonus_shards", 0))
+		_title_lbl.text = "MISSION CLEARED" if sok else "OBJECTIVE FAILED"
+		_title_lbl.add_theme_color_override("font_color", UI.MINT if sok else UI.ROSE)
+		_sub_lbl.text = "Story %s  ·  %s" % [sid, str(stats.get("story_objective", ""))]
+		if sbonus > 0:
+			_add_stat("First-Clear Bonus", "+%d Shards" % sbonus, UI.SUN)
+		_map_btn.text = "Story Campaign"
 	elif won and stats.has("run_id") and not save_failed:
 		_sub_lbl.text = "%s  ·  Chapter %d secured" % [map_name,goal]
 		_routes(goal)
@@ -344,6 +363,9 @@ func _on_retry() -> void:
 	_fade_to("res://scenes/GameScreen.tscn")
 
 func _on_change_map() -> void:
+	if not str(Progression.pending_end_stats.get("story_mission_id", "")).is_empty():
+		_fade_to("res://scenes/StoryCampaignScreen.tscn")
+		return
 	_fade_to("res://scenes/MapSelectScreen.tscn")
 
 func _on_menu() -> void:

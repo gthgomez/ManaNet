@@ -9,6 +9,7 @@ var frames: Array = []
 var boundary := {}
 var pending := ""
 var origin := {}
+var original_outcome := {}
 var last_sample := -1
 var outcome := {}
 var started_wave := 0
@@ -71,6 +72,8 @@ func queue(record: Dictionary, kind: String) -> bool:
 	if not ready:
 		return false
 	origin = record.duplicate(true)
+	if kind == "Practice" and not outcome.is_empty():
+		original_outcome = outcome.duplicate(true)
 	pending = kind
 	return true
 

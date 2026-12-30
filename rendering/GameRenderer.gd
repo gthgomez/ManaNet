@@ -71,6 +71,7 @@ func placement_tower(kind: String) -> Tower:
 var arcana := false
 var game_state: GameState = null
 var view_state: Object = null
+var plan_entries: Array = []
 var _overlay_node: Node2D = null
 
 # --- Path bake ---
@@ -596,6 +597,8 @@ func _draw() -> void:
 			view_state.pending_placement_valid,
 			now_ms
 		)
+	if not plan_entries.is_empty():
+		_draw_planned_ghosts(now_ms, shake)
 
 	# Health bars and badges moved to _on_overlay_draw to stay on top of sprites
 	_overlay_node.queue_redraw()
@@ -1207,6 +1210,34 @@ func draw_placement_ghost(pos: Vector2, tower_type: String, valid: bool, now_ms:
 		var x_sz := 8.0
 		draw_line(pos + Vector2(-x_sz, -x_sz), pos + Vector2(x_sz, x_sz), _THEME.RED, 2.5)
 		draw_line(pos + Vector2(x_sz, -x_sz), pos + Vector2(-x_sz, x_sz), _THEME.RED, 2.5)
+
+func _draw_planned_ghosts(now_ms: int, shake: Vector2) -> void:
+	if game_state == null:
+		return
+	var mana_net := preload("res://simulation/core/ManaNetwork.gd")
+	var pulse := 0.72 + 0.28 * sin(float(now_ms) * 0.006)
+	var combined: Array = []
+	for t in game_state.towers:
+		combined.append({"id": int(t.id), "ttype": str(t.ttype), "pos": t.pos})
+	var next_id := 100000
+	for i in plan_entries.size():
+		var e: Dictionary = plan_entries[i]
+		var gpos: Vector2 = (e.pos as Vector2) + shake
+		var gtype: String = str(e.tower_type)
+		var ok: bool = bool(game_state.can_place_tower(e.pos, gtype)[0])
+		var col := Color(0.32, 0.94, 0.86, 0.75 * pulse) if ok else Color(1.0, 0.35, 0.38, 0.80)
+		var preview := placement_tower(gtype)
+		var reach := preview.effective_range_at(e.pos)
+		draw_circle(gpos, reach, Color(col.r, col.g, col.b, 0.05))
+		draw_arc(gpos, reach, 0.0, TAU, 40, Color(col.r, col.g, col.b, 0.35), 1.2, true)
+		draw_arc(gpos, float(_MAPS.TOWER_RADIUS), 0.0, TAU, 24, col, 2.2, true)
+		_draw_text_centered("P%d" % (i + 1), gpos, Color.WHITE, 11, self)
+		combined.append({"id": next_id, "ttype": gtype, "pos": e.pos})
+		next_id += 1
+	if game_state.mana_network_enabled:
+		for link in mana_net.compute_links(combined):
+			if int(link.a) >= 100000 or int(link.b) >= 100000:
+				draw_dashed_line((link.pos_a as Vector2) + shake, (link.pos_b as Vector2) + shake, Color(0.45, 0.96, 1.0, 0.85), 2.0, 6.0)
 
 # ---------------------------------------------------------------------------
 # Inner class: draws the path terrain into the SubViewport once at startup
