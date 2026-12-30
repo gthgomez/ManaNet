@@ -38,6 +38,8 @@ var _base_upgrade_rect: Rect2 = Rect2(0,0,0,0)
 
 # Drag / placement tracking
 var _touch_start: Vector2 = Vector2.ZERO
+var _adjusting := false
+var _pin_start := Vector2.ZERO
 var _touch_moved: bool = false
 const DRAG_THRESHOLD: float = 8.0
 
@@ -67,6 +69,7 @@ func register_hud(wave_btn: Rect2, pause_btn: Rect2,
 
 func handle_press(pos: Vector2, now_ms: int) -> Dictionary:
 	_touch_start = pos
+	_adjusting = false
 	_touch_moved = false
 
 	if view_state == null or game_state == null:
@@ -90,6 +93,8 @@ func handle_press(pos: Vector2, now_ms: int) -> Dictionary:
 		return {}
 
 	if view_state.has_pending_placement():
+		_adjusting = not game_state.paused and not game_state.wave_shop_pending
+		_pin_start = view_state.pending_placement_pos
 		return {}
 
 	# --- Placement mode ---
@@ -138,6 +143,11 @@ const TOUCH_OFFSET_Y: float = -62.0
 func handle_drag(pos: Vector2, _now_ms: int) -> void:
 	if (pos - _touch_start).length() > DRAG_THRESHOLD:
 		_touch_moved = true
+	if _adjusting and view_state.has_pending_placement() and not game_state.paused and _touch_moved:
+		var next := _pin_start + (pos - _touch_start)*.28
+		var check := game_state.can_place_tower(next,view_state.pending_placement_type)
+		view_state.set_pending_placement(next,view_state.pending_placement_type,check[0])
+		return
 	if view_state != null and view_state.placement_active:
 		# Apply offset so finger doesn't obscure the placement location
 		view_state.placement_ghost_pos = pos + Vector2(0, TOUCH_OFFSET_Y)
@@ -146,6 +156,7 @@ func handle_drag(pos: Vector2, _now_ms: int) -> void:
 			view_state.placement_ghost_valid = check[0]
 
 func handle_release(pos: Vector2, now_ms: int) -> Dictionary:
+	_adjusting = false
 	# In drag placement mode: release finalises the placement
 	if view_state != null and view_state.placement_active and view_state.placement_mode == "drag":
 		if pos.y < _MAPS.HEIGHT - 115.0:

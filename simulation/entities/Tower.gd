@@ -29,6 +29,29 @@ var muzzle_flash_until: int
 var tracker: UpgradePathTracker
 var path_multipliers: Dictionary    # {"Top": 1.0, ...} — not used in damage calc directly
 var spent_gold: int
+
+# Session telemetry only. Never drives combat or enters checkpoint data.
+var damage_done := 0
+var kills := 0
+var wave_damage := 0
+var previous_damage := -1
+var volleys := 0
+var active_ms := 0.0
+var combat_ms := 0.0
+var stops := 0
+var slows := 0
+var interrupts := 0
+var reveals := 0
+
+func record_damage(before: int, enemy: Enemy) -> void:
+	var dealt := maxi(0, before - enemy.durability())
+	if dealt > 0:
+		enemy.last_contact = enemy.pos
+	damage_done += dealt
+	wave_damage += dealt
+	if enemy.health <= 0 and not enemy.death_processed and before > 0:
+		kills += 1
+
 var damage_mult_bonus: float = 1.0
 var range_mult_bonus: float = 1.0
 var cooldown_mult_bonus: float = 1.0
@@ -386,6 +409,7 @@ func shoot(now_ms: int, enemies: Array, projectiles: Array) -> void:
 		else:
 			var proj := Projectile.new(pos, target, self, get_effective_damage(now_ms), now_ms, shot_index)
 			projectiles.append(proj)
+	volleys += 1
 	last_shot_ms = now_ms
 	muzzle_flash_until = now_ms + 100
 

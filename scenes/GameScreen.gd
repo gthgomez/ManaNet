@@ -112,6 +112,9 @@ var _shop_bar: HBoxContainer = null
 var _shop_scroll: ScrollContainer = null
 var _modifier_badge: Label = null
 var _active_modifier_id: String = ""
+const Lens := preload("res://ui/widgets/PlacementLens.gd")
+var _lens := Lens.new()
+var _snap_btn: Button
 var _placement_confirm_bar: HBoxContainer = null
 var _confirm_placement_btn: Button = null
 var _cancel_placement_btn: Button = null
@@ -180,6 +183,9 @@ var _prev_wave_shop_pending: bool = false
 # Lifecycle
 # ---------------------------------------------------------------------------
 
+const Guide := preload("res://ui/TowerGuide.gd")
+var _held_since := {}
+var _swipe_y := 0.0
 const Lane := preload("res://rendering/LaneGuide.gd")
 const Tactical := preload("res://ui/controllers/TacticalView.gd")
 var _tactical: CanvasLayer
@@ -547,7 +553,8 @@ func _build_hud() -> void:
 		pbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		pbtn.clip_text = true
 		UI.style(pbtn, "nav", 12)
-		pbtn.pressed.connect(_on_path_upgrade_pressed.bind(path_name))
+		pbtn.button_down.connect(func(): _held_since[path_name] = Time.get_ticks_msec())
+		pbtn.pressed.connect(_path_card.bind(path_name))
 		path_row.add_child(pbtn)
 		_path_upg_btns.append(pbtn)
 
@@ -666,6 +673,9 @@ func _build_hud() -> void:
 	_placement_confirm_bar.visible = false
 	_placement_confirm_bar.z_index = _Z_PLACEMENT_BAR
 	hud_layer.add_child(_placement_confirm_bar)
+	_lens.hide()
+	_lens.z_index = _Z_PLACEMENT_BAR - 1
+	hud_layer.add_child(_lens)
 
 	_confirm_placement_btn = Button.new()
 	_confirm_placement_btn.text = "Place"
@@ -682,6 +692,9 @@ func _build_hud() -> void:
 	_cancel_placement_btn.pressed.connect(_on_cancel_placement)
 	_cancel_placement_btn.focus_entered.connect(func(): _last_placement_focus = _cancel_placement_btn)
 	_placement_confirm_bar.add_child(_cancel_placement_btn)
+	_snap_btn = UI.button("Snap",_snap_to_space,"nav",14)
+	_snap_btn.custom_minimum_size.x = 82
+	_placement_confirm_bar.add_child(_snap_btn)
 
 	# ---- Active modifier badge ----
 	var badge_mod_ids: Array = game_state._active_modifier_ids
@@ -776,7 +789,7 @@ func _build_promotion_modal() -> void:
 	body.add_theme_constant_override("separation", 12)
 	_promotion_modal.add_child(body)
 	body.add_child(UI.section("PATH PROMOTION", UI.SUN))
-	_promotion_title = UI.label("", 17, UI.ICE, true, true)
+	_promotion_title = UI.label("", 15, UI.ICE, true, true)
 	_promotion_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	body.add_child(_promotion_title)
 	var row := HBoxContainer.new()
@@ -863,11 +876,26 @@ func _close_tactical() -> void:
 	hud_layer.show()
 	_scan_btn.grab_focus()
 
+func _path_card(path: String) -> void:
+	var held := Time.get_ticks_msec() - int(_held_since.get(path, Time.get_ticks_msec()))
+	_held_since.erase(path)
+	if held >= 450 and not view_state.promotion_pending:
+		_on_info_pressed()
+		if _details.is_open():
+			_details._expand(game_state.get_tower_by_id(view_state.selected_tower_id), path)
+		return
+	_on_path_upgrade_pressed(path)
+
 func _move_sheet(event: InputEvent) -> void:
 	if event is InputEventScreenTouch or event is InputEventMouseButton:
 		_sheet_drag = event.pressed
+		if event.pressed:
+			_swipe_y = 0.0
+		elif _compact_tower_panel and _swipe_y < -36.0 and not view_state.promotion_pending:
+			_on_info_pressed()
 	elif _sheet_drag and (event is InputEventScreenDrag or event is InputEventMouseMotion):
 		var vp := _LAYOUT.viewport_size(self)
+		_swipe_y += event.relative.y
 		var target: Vector2 = _tower_panel.position + event.relative
 		var safe := _LAYOUT.compute_safe_insets(self,vp)
 		var low := Vector2(safe.x, _hud_bounds.end.y)
@@ -1028,7 +1056,7 @@ func _wire_hud_dpad() -> void:
 	FocusManager.setup_dpad_neighbors([_placement_confirm_btn, _placement_cancel_btn], false)
 
 	# Placement confirm bar (floating): horizontal pair
-	FocusManager.setup_dpad_neighbors([_confirm_placement_btn, _cancel_placement_btn], false)
+	FocusManager.setup_dpad_neighbors([_confirm_placement_btn, _cancel_placement_btn, _snap_btn], false)
 
 	# Tower panel header: info + close, then down into the upgrade controls.
 	if _close_panel_btn != null:
@@ -1232,7 +1260,7 @@ func _apply_responsive_layout() -> void:
 
 	if _details != null:
 		_details.reflow()
-	_layout_modal(_promotion_modal, Vector2(434, 190))
+	_layout_modal(_promotion_modal, Vector2(500, 222))
 	_layout_modal(_pause_modal, Vector2(470, 396 if viewport.x < 440 else 362))
 	# Placement confirm modal is intentionally not shown (floating bar only).
 	if _placement_confirm_modal != null:
@@ -1364,10 +1392,10 @@ func _layout_tower_panel(selected: Tower) -> void:
 		return
 
 	_configure_tower_panel_density(false)
-	var panel_h: float = 260.0
+	var panel_h: float = 266.0
 	var hard_room: float = shop_y - panel_top - 8.0
 	panel_h = minf(panel_h, maxf(120.0, hard_room))
-	var panel_w := minf(338.*float(_preferences.hud_scale), viewport.x - margin_l - margin_r)
+	var panel_w := minf(484.*maxf(1.,float(_preferences.hud_scale)), viewport.x - margin_l - margin_r)
 	var size: Vector2 = Vector2(panel_w, panel_h)
 	var low_y: float = maxf(panel_top, shop_y - size.y - 10.0)
 	var x: float = margin_l
@@ -1396,9 +1424,9 @@ func _layout_tower_panel(selected: Tower) -> void:
 	_LAYOUT.apply_modal(_tower_panel, Rect2(Vector2(x, y), size))
 	if _tower_panel_margin:
 		_tower_panel_margin.add_theme_constant_override("margin_left", 12)
-		_tower_panel_margin.add_theme_constant_override("margin_top", 10)
+		_tower_panel_margin.add_theme_constant_override("margin_top", 6)
 		_tower_panel_margin.add_theme_constant_override("margin_right", 12)
-		_tower_panel_margin.add_theme_constant_override("margin_bottom", 10)
+		_tower_panel_margin.add_theme_constant_override("margin_bottom", 6)
 	if _tower_panel_box:
 		_tower_panel_box.custom_minimum_size.x = maxf(208.0, size.x - 28.0)
 		_tower_panel_box.add_theme_constant_override("separation", 3)
@@ -1734,13 +1762,13 @@ func _update_hud(now_ms: int) -> void:
 			_panel_wave_visible = _wave_btn.visible
 			_layout_tower_panel(sel)
 			for btn in _path_upg_btns:
-				btn.add_theme_font_size_override("font_size", 12 if _compact_tower_panel or _tower_panel.size.x < 380.0 else 14)
+				btn.add_theme_font_size_override("font_size", 12)
 		var pnames := ["Top","Middle","Bottom"]
 		if _portrait_key != sel.ttype:
 			_portrait_key = sel.ttype
 			(_tower_portrait.texture as AtlasTexture).region = _DECK.HEADS[sel.ttype]
 		_tower_name_label.text = "%s\nLv. %d" % [sel.tower_name, sel.level]
-		_tower_name_label.tooltip_text = sel.tower_name + "  ·  Drag to move"
+		_tower_name_label.tooltip_text = sel.tower_name + "  ·  Drag to move. Swipe up for details. Hold a path to inspect."
 		_tower_stats_label.text = _BRAND.tower_stats(sel.get_effective_damage(game_state.sim_now()),
 			sel.effective_cooldown(), sel.effective_range())
 
@@ -1776,17 +1804,15 @@ func _update_hud(now_ms: int) -> void:
 			var data := _UP.get_path_data(sel.ttype, path)
 			var reason := _UP.restriction(sel, path)
 			var effect := _UP.change(sel, path).replace("→", "to")
-			btn.tooltip_text = "%s · %s\n%s" % [data.name, effect, data.desc.replace("→", "to")]
+			btn.tooltip_text = data.name + "   ·   " + effect + "\n" + Guide.detail(sel, path)
 			var cost: String = _BRAND.credits_amount_suffix(price) if price >= 0 else ""
 			var path_status: String = reason if reason != "" else "%d to %d · %s" % [lvl, lvl + 1, cost]
 			if pending:
 				path_status = "Confirm · " + cost
-			if _compact_tower_panel:
-				var compact_effect := _UP.change(sel, path, true).replace("→", "to")
-				btn.text = "%s\n%s\n%s" % [data.name, compact_effect, path_status]
-			else:
-				btn.text = "%s +%d\n%s" % [path, lvl + 1, cost] if reason == "" else "%s\n%s" % [path, reason]
-
+			var compact_effect := _UP.change(sel, path, true).replace("→", "to")
+			if fast_promotion and sel.tracker.has_pending_promotion() and not pending:
+				path_status = "Primary to 5" if lvl > 0 else "Will lock"
+			btn.text = "%s\n%s\n%s" % [data.name, compact_effect, path_status]
 		_target_btn.text = "Target: %s" % sel.target_mode.capitalize()
 		var sell_val: int = sel.sell_value(game_state.wave)
 		_sell_btn.text = ("Sell +%s" % _BRAND.credits_amount_suffix(sell_val)) if not view_state.confirm_sell else "Confirm Sell?"
@@ -1799,7 +1825,8 @@ func _update_hud(now_ms: int) -> void:
 		_promotion_modal.visible = promo_visible
 		if promo_visible and sel != null:
 			var pending_path: String = sel.tracker.pending_promotion_path
-			_promotion_title.text = "Promote %s as your secondary path?\nThis locks the third path." % pending_path
+			_promotion_title.text = Guide.title(sel, pending_path, 1) + "   ·   " + _UP.change(sel, pending_path) + "\n" + Guide.commitment(sel, pending_path)
+			_promotion_confirm_btn.text = "Confirm · %dc" % sel.path_upgrade_cost(pending_path)
 		if promo_visible and not _dpad_promo_open:
 			_promotion_confirm_btn.grab_focus()
 		elif not promo_visible and _dpad_promo_open:
@@ -1964,11 +1991,29 @@ func _placement_hint_text() -> String:
 		return "VALID PLACEMENT - TAP TO BUILD"
 	return "INVALID - %s" % _PLACEMENT_HINTS.reason_hint(str(check[1]))
 
+func _snap_to_space() -> void:
+	if view_state.has_pending_placement() and not game_state.paused:
+		var at: Vector2 = view_state.pending_placement_pos
+		var next := Lens.snap(game_state,at,view_state.pending_placement_type)
+		if at == next:
+			_snap_btn.text = "No spot"
+		else:
+			view_state.pending_placement_pos = next
+			_update_placement_confirm_bar()
+			_confirm_placement_btn.grab_focus()
+
 func _update_placement_confirm_bar() -> void:
 	if _placement_confirm_bar == null:
 		return
 	if view_state.has_pending_placement():
-		_placement_confirm_bar.visible = true
+		_placement_confirm_bar.visible = not game_state.paused and not game_state.wave_shop_pending
+		_lens.visible = _placement_confirm_bar.visible
+		var center: Vector2 = view_state.pending_placement_pos
+		if _lens.at != center:
+			_snap_btn.text = "Snap"
+		view_state.pending_placement_valid = _lens.refresh(game_state,center,renderer.placement_tower(view_state.pending_placement_type),_world_scale)
+		_snap_btn.visible = not view_state.pending_placement_valid
+		_placement_confirm_bar.reset_size()
 		var pos: Vector2 = _world_to_screen(view_state.pending_placement_pos)
 		var bar_size: Vector2 = _placement_confirm_bar.size
 		if bar_size.x <= 1.0 or bar_size.y <= 1.0:
@@ -1993,9 +2038,21 @@ func _update_placement_confirm_bar() -> void:
 				elif above >= margin_t:
 					next_pos.y = above
 		_placement_confirm_bar.position = next_pos
+		var left := margin_l if pos.x > viewport.x*.5 else viewport.x-margin_r-_lens.size.x
+		var below_bar := viewport.y-margin_b-_lens.size.y
+		var upper := maxf(_hud_bounds.end.y+3,margin_t)
+		if _instruction_banner.visible:
+			upper = maxf(upper,_instruction_banner.get_rect().end.y+3)
+		_lens.position = Vector2(left,below_bar)
+		for y in [below_bar, upper]:
+			var candidate := Rect2(Vector2(left,y),_lens.size)
+			if not candidate.intersects(_placement_confirm_bar.get_rect()) and y <= below_bar:
+				_lens.position = candidate.position
+				break
 		_confirm_placement_btn.disabled = not view_state.pending_placement_valid
 	else:
 		_placement_confirm_bar.visible = false
+		_lens.hide()
 
 func _on_confirm_placement() -> void:
 	if view_state.has_pending_placement() and view_state.pending_placement_valid:
@@ -2163,12 +2220,14 @@ func _handle_action_result(result: Dictionary, action: Dictionary, now_ms: int) 
 	match atype:
 		"place_tower":
 			JuiceManager.play(JuiceManager.SFX.TOWER_PLACE)
-			view_state.show_toast("Placed!", now_ms, 600)
+			view_state.show_toast("Placed · %d Credits left" % game_state.gold, now_ms, 800)
 			# Exit placement mode unless continuous placement is enabled and affordable.
 			var cont_on: bool = Progression.get_settings().get("continuous_placement", true)
 			var can_afford: bool = game_state.gold >= game_state._tower_purchase_cost(action.get("tower_type", ""))
 			if not cont_on or not can_afford:
 				view_state.exit_placement()
+			elif not view_state.placement_active:
+				view_state.enter_placement(action.tower_type)
 		"undo_placement":
 			view_state.deselect_tower()
 			view_state.exit_placement()
@@ -2183,7 +2242,7 @@ func _handle_action_result(result: Dictionary, action: Dictionary, now_ms: int) 
 				view_state.promotion_pending = true
 				view_state.selected_tower_id = int(result.get("tower_id", view_state.selected_tower_id))
 				if Progression.get_settings().get("fast_promotion_enabled", false):
-					view_state.show_toast("Tap %s again to confirm." % action.get("path", ""), now_ms, 1600)
+					view_state.show_toast("Tap again to lock the third path.", now_ms, 1600)
 				else:
 					view_state.show_toast("Confirm promotion?", now_ms, 2000)
 			else:

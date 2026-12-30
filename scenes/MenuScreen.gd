@@ -226,7 +226,7 @@ func _apply_layout() -> void:
 	_operations.text = "City grid" if aw >= 110 else "City"
 	for button in [_archive,_operations]:
 		button.add_theme_font_size_override("font_size",12 if aw < 95 else 15)
-	_archive.text = "Threat Archive" if aw >= 158 else "Intel"
+	_archive.text = "Intel & Towers" if aw >= 158 else "Intel"
 	var start := margin+118+(available-118-pw-block)*.5
 	Layout.apply_rect(_archive, Rect2(start,top,aw,48))
 	Layout.apply_rect(_operations, Rect2(start+aw+5,top,aw,48))
@@ -254,6 +254,23 @@ const NOTES := {
 	"BossArchon":"Calls in healers and shield bearers."
 }
 
+var _codex: PanelContainer
+var _codex_btn: Button
+
+func _open_codex() -> void:
+	if is_instance_valid(_codex):
+		return
+	_library.hide()
+	_codex = preload("res://ui/controllers/TowerCodex.gd").new()
+	add_child(_codex)
+	_codex.open(_close_codex)
+
+func _close_codex() -> void:
+	_codex.queue_free()
+	_codex = null
+	_library.show()
+	_codex_btn.grab_focus()
+
 func _open_archive() -> void:
 	if is_instance_valid(_library):
 		return
@@ -275,6 +292,8 @@ func _open_archive() -> void:
 	_summary = UI.label("Threat Archive  %d / 30" % known.size(), 17, UI.ICE, true)
 	_summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(_summary)
+	_codex_btn = UI.button("Tower Codex", _open_codex, "on", 14)
+	header.add_child(_codex_btn)
 	_close = UI.button("Back", _close_archive)
 	_close.custom_minimum_size = Vector2(88,48)
 	header.add_child(_close)
@@ -347,4 +366,7 @@ func _close_archive() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if is_instance_valid(_library) and event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
-		_close_archive()
+		if _codex != null:
+			_close_codex()
+		else:
+			_close_archive()

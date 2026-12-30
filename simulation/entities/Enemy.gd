@@ -23,6 +23,7 @@ var burn_until: int
 var burn_dps: int
 var last_flame_burst_ms: int = -999999  # timer-based flame VFX gate (250 ms)
 var last_teleport_time: int
+var last_contact := Vector2.INF
 var last_damage_time: int
 var flash_until: int
 var rooted_until: int = 0
@@ -58,6 +59,7 @@ var regen_accum: float = 0.0   # fractional regen carry (boss regenerator)
 # burn), not merely to whatever tower's attack happened to notice the death.
 var last_damage_type: String = ""
 var burn_source_type: String = ""
+var burn_tower_id := -1
 ## Set once when this enemy's death has been processed, so death effects,
 ## rewards, and killed-counts can never double-apply in one run.
 var death_processed: bool = false
@@ -152,6 +154,9 @@ func move(now_ms: int, sim_dt_ms: float) -> bool:
 		if abs(move_vec.x) > 0.1:
 			facing_right = move_vec.x > 0
 	return path_index >= path.size() - 1
+
+func durability() -> int:
+	return maxi(health, 0) + shields + ward_hp
 
 func take_damage(dmg: int) -> bool:
 	if plates > 0 and dmg > 0:

@@ -240,6 +240,26 @@ func _test_city() -> void:
 	var menu := await _mount("res://scenes/MenuScreen.tscn")
 	await _click_control(menu._archive)
 	_check(menu._library != null and menu._summary.text.contains("/ 30"), "archive shows discovery progress")
+	await _click_control(menu._codex_btn)
+	var codex = menu._codex
+	const Guide := preload("res://ui/TowerGuide.gd")
+	var names := {}
+	for kind in Guide.Types.TOWER_TYPES_LIST:
+		var specimen := Tower.new(Vector2.ZERO,kind,0)
+		for path in Guide.PATHS:
+			var detail := Guide.detail(specimen,path)
+			for level in range(1,6):
+				var caption := Guide.title(specimen,path,level)
+				if detail.contains(caption):
+					names[caption] = true
+	_check(names.size() == 90, "all ninety named tiers appear in the guide")
+	_check(codex.visible and not menu._library.visible, "Codex opens from Intel")
+	await _click_control(codex.cards.Top[1])
+	codex._add("Middle")
+	_check(codex.sample.spent_gold == 240 and codex.cards.Bottom[1].disabled, "sandbox locks the third path and totals both purchases")
+	codex._undo()
+	_check(codex.sample.spent_gold == 160 and not codex.cards.Bottom[1].disabled, "sandbox undo releases the path")
+	await _click_control(codex.back)
 	await _click_control(menu._close)
 	_check(menu._operations.is_visible_in_tree(), "archive restores city navigation")
 	await _unmount(menu)
@@ -325,8 +345,8 @@ func _test_game_screen_clicks() -> void:
 	await _click_control(game._base_upg_btn)
 	_check(tower.level > level_before, "clicking the upgrade button raises the tower level")
 	var path_texts: Array = game._path_upg_btns.map(func(b): return (b as Button).text)
-	_check(path_texts.any(func(t): return str(t).contains("Top +")),
-		"path upgrade buttons show the full branch choice, not a 7-char truncation")
+	_check(path_texts[0].contains("Grid-Toxin") and path_texts[0].contains("8%") and path_texts[1].contains("Bolts") and path_texts[2].contains("Detect"),
+		"path cards show branch names, numerical effects and detection")
 	_check(game._tower_stats_label.text.contains("DMG") and not game._tower_stats_label.text.contains("⚔"),
 		"tower stats use readable labels instead of missing emoji glyphs")
 
@@ -362,6 +382,9 @@ func _test_game_screen_clicks() -> void:
 		var reach := roundi(tower.effective_range())
 		_check(schematic.summary.text.contains("%d range" % reach) and game._tower_stats_label.text.ends_with("RANGE %d" % reach),
 			"the HUD and Tactical View report range in the same units")
+		for layer in range(2,7):
+			await _click_control(schematic.mode)
+			_check(schematic.layer == layer and not schematic.summary.text.is_empty(), "Tactical layer %d has a legend" % layer)
 		await _click_control(schematic.back)
 		_check(gs.paused and game.hud_layer.visible and gs.sim_now() == frozen, "tactics returns to true pause")
 		await _click_control(game._scan_btn)

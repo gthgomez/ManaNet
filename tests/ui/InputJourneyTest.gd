@@ -163,6 +163,13 @@ func _check_placement_confirmation_action(size: Vector2i, method: String) -> voi
 			and game._instruction_label.text == "CHOOSE CANCEL TO PICK ANOTHER SPOT"
 			and vp.get_visible_rect().encloses(bar) and not bar.intersects(banner),
 			"%s: blocked path keeps the retry message clear of the buttons" % label)
+		await _mouse_click(game._snap_btn)
+		_check(game._lens.visible and game.view_state.pending_placement_valid and state.gold == before_gold and state.towers.is_empty(), "%s: snap previews a legal spot for free" % label)
+		var pinned: Vector2 = game.view_state.pending_placement_pos
+		game.input_ctrl.handle_press(world,0)
+		game.input_ctrl.handle_drag(world + Vector2(50,0),10)
+		game.input_ctrl.handle_release(world + Vector2(50,0),20)
+		_check(game.view_state.pending_placement_pos.is_equal_approx(pinned + Vector2(14,0)) and state.gold == before_gold, "%s: fine adjustment moves at reduced speed without buying" % label)
 		await _mouse_click(game._cancel_placement_btn)
 		game._shop_btns["archer"].grab_focus()
 	await _press_enter(vp)

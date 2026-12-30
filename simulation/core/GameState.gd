@@ -325,6 +325,8 @@ var _placement_stack: Array[int] = []
 var exercise := ""
 var changes_left := -1
 var leaks := []
+var escape_points := []
+var untouched_leaks := 0
 
 func can_undo_placement() -> bool:
 	return wave_ready and game_state == "playing" and not _placement_stack.is_empty() \
@@ -1117,7 +1119,9 @@ func _apply_secondary_damage(tower: Tower, enemy: Enemy, damage: int) -> void:
 	if enemy == null or enemy.health <= 0:
 		return
 	enemy.last_damage_type = tower.ttype
+	var before := enemy.durability()
 	var killed: bool = enemy.take_damage(damage)
+	tower.record_damage(before, enemy)
 	if killed and not enemy.death_processed:
 		_credit_kill(enemy, tower.ttype)
 
@@ -1215,6 +1219,7 @@ func apply_hit(tower: Tower, target: Enemy, damage: int, now_ms: int) -> void:
 				_add_particle_burst(target.pos, "spark", Color(1.0, 0.235, 0.157), 12, now_ms)
 		if tower.tracker.path_levels["Middle"] >= 2:
 			var flare_ms: int = 2500 + 500 * tower.tracker.path_levels["Middle"]
+			tower.reveals += 1
 			target.revealed_until = maxi(target.revealed_until, now_ms + flare_ms)
 			if effects.size() < 36 and now_ms >= target.last_radar + 500:
 				target.last_radar = now_ms
@@ -1235,7 +1240,9 @@ func apply_hit(tower: Tower, target: Enemy, damage: int, now_ms: int) -> void:
 		target.resist_until = now_ms + 1000
 	if target.type_name == "BossSingularity" and target.stage == 3:
 		damage = roundi(damage * 1.35)
+	var before := target.durability()
 	var killed: bool = target.take_damage(damage)
+	tower.record_damage(before, target)
 	target.last_damage_type = tower.ttype
 	if killed:
 		_credit_kill(target, tower.ttype)
@@ -1257,6 +1264,8 @@ func apply_hit(tower: Tower, target: Enemy, damage: int, now_ms: int) -> void:
 		if b_dps > 0:
 			# Burn attribution: the mage that applied the burn owns its kills.
 			target.burn_source_type = tower.ttype
+			if b_dps >= target.burn_dps:
+				target.burn_tower_id = tower.id
 			# Runic Mage — Resonance: reset burn timer on already-burning enemies
 			var is_resonance: bool = tower.variant_key == "mage_runic"
 			if is_resonance and target.burn_until > now_ms:
@@ -1292,6 +1301,7 @@ func apply_hit(tower: Tower, target: Enemy, damage: int, now_ms: int) -> void:
 		
 		var stun_ms: int = tower.stun_duration_ms()
 		if stun_ms > 0:
+			tower.stops += 1
 			target.frozen_until = maxi(target.frozen_until, now_ms + stun_ms)
 			add_effect("ring", target.pos, now_ms, 200, -1, 12, Color(1.0, 1.0, 0.0))
 			# Shock path (Bottom): chill all enemies inside the AoE radius too
@@ -1301,13 +1311,16 @@ func apply_hit(tower: Tower, target: Enemy, damage: int, now_ms: int) -> void:
 				if e == target or e.health <= 0:
 					continue
 				if target.pos.distance_to(e.pos) <= float(shock_r):
+					tower.slows += 1
 					e.chilled_until = maxi(e.chilled_until, now_ms + chill_ms)
 
 	# Frost chill / freeze / rewind / spike AoE
 	if tower.ttype == "frost":
+		tower.slows += 1
 		target.chilled_until = maxi(target.chilled_until, now_ms + tower.chill_duration_ms())
 		var f_ms: int = tower.freeze_duration_ms()
 		if f_ms > 0:
+			tower.stops += 1
 			target.frozen_until = maxi(target.frozen_until, now_ms + f_ms)
 		
 		var t_chance: float = tower.teleport_chance()
@@ -1333,11 +1346,13 @@ func apply_hit(tower: Tower, target: Enemy, damage: int, now_ms: int) -> void:
 	if tower.ttype == "lightning":
 		var flare_ms: int = tower.flare_duration_ms()
 		if flare_ms > 0:
+			tower.reveals += 1
 			target.revealed_until = maxi(target.revealed_until, now_ms + flare_ms)
 			add_effect("banner", target.pos, now_ms, 340, -1, 18, Color(1.0, 0.922, 0.275), "FLARE")
 			
 		var disrupt_ms: int = tower.disrupt_duration_ms()
 		if disrupt_ms > 0:
+			tower.interrupts += 1
 			target.disrupt_until = maxi(target.disrupt_until, now_ms + disrupt_ms)
 			target.ward_hp = 0
 			target.shields = maxi(0, target.shields - 10 * tower.tracker.path_levels["Bottom"])
@@ -1355,6 +1370,7 @@ func apply_hit(tower: Tower, target: Enemy, damage: int, now_ms: int) -> void:
 	# Archer Rooting
 	if tower.ttype == "archer" and tower.root_chance() > 0.0:
 		if rng.randf() < tower.root_chance():
+			tower.stops += 1
 			target.rooted_until = maxi(target.rooted_until, now_ms + Tower.ROOT_DURATION_MS)
 			add_effect("banner", target.pos, now_ms, 400, -1, 16, Color(0.4, 0.9, 0.4), "ROOTED")
 
@@ -1436,10 +1452,14 @@ func _advance_combat(now_ms: int, sim_dt_ms: float) -> void:
 			var dot: int = int(floor(enemy.burn_accum))
 			if dot > 0:
 				enemy.burn_accum -= float(dot)
+				var before_dot: int = enemy.durability()
 				if enemy.type_name == "BossSingularity":
 					enemy.take_damage(dot)
 				else:
 					enemy.health -= dot
+				var source := get_tower_by_id(enemy.burn_tower_id)
+				if source != null:
+					source.record_damage(before_dot, enemy)
 				# A killing burn tick is still a mage kill, not an unattributed
 				# death picked up by whichever tower's attack ran later.
 				if enemy.health <= 0 and not enemy.death_processed:
@@ -1478,6 +1498,12 @@ func _advance_combat(now_ms: int, sim_dt_ms: float) -> void:
 	for enemy in leaked_enemies:
 		if first_leak == 0:
 			first_leak = wave
+		if enemy.last_contact.is_finite():
+			if escape_points.size() >= 64:
+				escape_points.pop_front()
+			escape_points.append(enemy.last_contact)
+		else:
+			untouched_leaks += 1
 		leaks.append({"ms":sim_ms,"kind":enemy.type_name,"hp":enemy.health,"shield":enemy.ward_hp+enemy.shields,
 			"veiled":enemy.stealthed and enemy.revealed_until < sim_ms,"supported":enemy.supported_until > sim_ms})
 		enemies.erase(enemy)
@@ -1498,7 +1524,10 @@ func _advance_combat(now_ms: int, sim_dt_ms: float) -> void:
 	for tower in towers:
 		# Query only when the tower can actually fire; most towers are on
 		# cooldown on any given frame (measured ~14% of total sim CPU).
+		tower.combat_ms += sim_dt_ms
 		if not tower.can_shoot(sim_ms):
+			if sim_ms >= tower.suppressed_until:
+				tower.active_ms += sim_dt_ms
 			continue
 		var nearby_enemies: Array = _query_enemy_spatial_grid(enemy_grid, tower.pos, tower.effective_range() + 4.0)
 		tower.shoot(sim_ms, nearby_enemies, projectiles)
@@ -1612,6 +1641,9 @@ func _advance_combat(now_ms: int, sim_dt_ms: float) -> void:
 		gold += wave_bonus
 		stat_gold_earned += wave_bonus
 		stat_waves_survived += 1
+		for defender in towers:
+			defender.previous_damage = defender.wave_damage
+			defender.wave_damage = 0
 		if wave_perfect:
 			var perf_bonus: int = int(round(20.0 * _wave_bonus_mult))
 			gold += perf_bonus
