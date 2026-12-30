@@ -1,0 +1,182 @@
+extends SceneTree
+## Focused regression suite for ManaNet Next Evolution systems:
+## - Glass Cannon difficulty-aware Integrity penalty across all modes & perks
+## - Separated economic accounting & backward-compatible stat_gold_earned
+## - RunSnapshot compatibility & Mana Network link recomputation
+## - Mana Network determinism, bounded degree, synergy multipliers, undo/sell
+## - 8-district Map Expansion metadata & valid placement geometry
+## - Endless instabilities (waves > 60)
+## - Canonical 12-boss briefing & next-unlock summary
+
+const Maps := preload("res://data/maps.gd")
+const Director := preload("res://simulation/core/WaveDirector.gd")
+const ManaNet := preload("res://simulation/core/ManaNetwork.gd")
+const Snapshot := preload("res://simulation/core/RunSnapshot.gd")
+const ExplorerData := preload("res://ui/MapExplorerData.gd")
+const Brand := preload("res://ui/theme/BrandCopy.gd")
+
+var _passed := 0
+var _failed := 0
+
+func _check(cond: bool, label: String) -> void:
+	if cond:
+		_passed += 1
+	else:
+		_failed += 1
+		printerr("FAIL: %s" % label)
+
+func _init() -> void:
+	_test_glass_cannon_matrix()
+	_test_economy_accounting()
+	_test_mana_network()
+	_test_map_expansion()
+	_test_endless_instabilities()
+	_test_boss_briefings()
+	_test_next_unlock()
+	_test_snapshot_compat()
+	print("next_evolution_checks: %d passed, %d failed" % [_passed, _failed])
+	quit(0 if _failed == 0 else 1)
+
+func _test_glass_cannon_matrix() -> void:
+	var modes := ["beginner", "standard", "hard", "expert"]
+	for mode in modes:
+		for extra in [0, 1, 2]:
+			var base_cfg := {"extra_lives": extra}
+			var gc_cfg := {"extra_lives": extra, "lives_penalty": 2}
+			var base_s := GameState.resolve_starting_conditions(0, mode, base_cfg)
+			var gc_s := GameState.resolve_starting_conditions(0, mode, gc_cfg)
+			var expected := maxi(1, int(base_s.lives) - 2)
+			_check(int(gc_s.lives) == expected, "Glass Cannon %s +%d => %d (got %d)" % [mode, extra, expected, int(gc_s.lives)])
+			_check(int(gc_s.lives) < int(base_s.lives), "Glass Cannon %s +%d strictly lower than base" % [mode, extra])
+	# Verify Progression.exercise_config emits lives_penalty=2 for mod_glass_cannon
+	var prog = preload("res://autoloads/Progression.gd").new()
+	var cfg: Dictionary = prog.exercise_config(["mod_glass_cannon"])
+	_check(int(cfg.get("lives_penalty", 0)) == 2, "exercise_config(mod_glass_cannon) sets lives_penalty=2")
+	_check(int(cfg.get("starting_lives_override", -1)) == -1, "mod_glass_cannon no longer hard-overrides lives to 5")
+	prog.free()
+
+func _test_economy_accounting() -> void:
+	var gs := GameState.new(Maps.MAPS[0].path, {"mode": "beginner", "rng_seed": 42}, 0)
+	_check(gs.stat_starting_gold == 300, "stat_starting_gold initialized to 300")
+	_check(gs.earned_credits() == 0, "earned_credits starts at 0 (excludes starting gold)")
+	_check(gs.stat_gold_earned == 300, "stat_gold_earned stays backward-compatible total pool")
+	# Place a defender
+	var pos := Vector2(180, 220)
+	var place := gs.apply_action({"type": "place_tower", "tower_type": "archer", "pos": pos}, 0)
+	_check(place.get("success", false), "place archer succeeds for economy test")
+	_check(gs.stat_gold_spent == 80, "stat_gold_spent records 80 after placing archer")
+	# Undo placement
+	var undo := gs.apply_action({"type": "undo_placement"}, 0)
+	_check(undo.get("success", false), "undo_placement succeeds")
+	_check(gs.stat_gold_refunded == 80, "stat_gold_refunded records 80 on undo")
+	_check(gs.stat_gold_spent == 0, "stat_gold_spent resets to 0 on undo")
+	# Re-place and sell
+	gs.apply_action({"type": "place_tower", "tower_type": "archer", "pos": pos}, 0)
+	var tid: int = gs.towers[0].id
+	var sell := gs.apply_action({"type": "sell_tower", "tower_id": tid}, 0)
+	_check(sell.get("success", false), "sell_tower succeeds")
+	_check(gs.stat_gold_refunded == 80 + int(sell.get("value", 0)), "stat_gold_refunded accumulates sell value")
+	# Windfall patch card increments patch income
+	gs._apply_wave_shop_card("windfall", 0)
+	_check(gs.stat_patch_gold > 0, "windfall increments stat_patch_gold")
+	_check(gs.earned_credits() == gs.stat_patch_gold, "earned_credits equals patch income")
+	var eco := gs.economy_summary()
+	_check(int(eco.starting) == 300 and int(eco.earned) == gs.stat_patch_gold, "economy_summary matches fields")
+	gs.dispose()
+
+func _test_mana_network() -> void:
+	# Symmetric pair lookup
+	_check(not ManaNet.describe_pair("frost", "lightning").is_empty(), "frost+lightning synergy exists")
+	_check(ManaNet.describe_pair("frost", "lightning").id == ManaNet.describe_pair("lightning", "frost").id, "pair lookup symmetric")
+	_check(ManaNet.describe_pair("archer", "sniper").is_empty(), "unrelated pair has no synergy")
+	# Multipliers
+	_check(is_equal_approx(ManaNet.damage_multiplier(["conductive_chill"], true, "lightning"), 1.15), "conductive_chill +15% on chilled")
+	_check(is_equal_approx(ManaNet.damage_multiplier(["conductive_chill"], false, "lightning"), 1.0), "conductive_chill 1.0 on unchilled")
+	_check(is_equal_approx(ManaNet.damage_multiplier(["thermal_shock"], true, "cannon"), 1.12), "thermal_shock +12% on chilled")
+	_check(is_equal_approx(ManaNet.damage_multiplier(["overcharge"], false, "archer"), 1.10), "overcharge +10% always")
+	_check(is_equal_approx(ManaNet.armor_ignore_bonus(["arc_residue"], "mage"), 0.10), "arc_residue +10% armor ignore")
+	# Classic Defense leaves links empty
+	var classic := GameState.new(Maps.MAPS[0].path, {"mode": "beginner", "rng_seed": 7, "mana_network_enabled": false}, 0)
+	classic.gold = 2000
+	classic.apply_action({"type": "place_tower", "tower_type": "frost", "pos": Vector2(180, 220)}, 0)
+	classic.apply_action({"type": "place_tower", "tower_type": "lightning", "pos": Vector2(230, 220)}, 0)
+	_check(classic.network_links.is_empty(), "Classic Defense keeps network_links empty")
+	classic.dispose()
+	# Enabled Mana Network creates bounded deterministic links & cleans up on sell/undo
+	var net := GameState.new(Maps.MAPS[0].path, {"mode": "beginner", "rng_seed": 7, "mana_network_enabled": true}, 0)
+	net.gold = 2000
+	net.apply_action({"type": "place_tower", "tower_type": "frost", "pos": Vector2(180, 220)}, 0)
+	net.apply_action({"type": "place_tower", "tower_type": "lightning", "pos": Vector2(120, 220)}, 0)
+	net.apply_action({"type": "place_tower", "tower_type": "lightning", "pos": Vector2(180, 170)}, 0)
+	net.apply_action({"type": "place_tower", "tower_type": "lightning", "pos": Vector2(230, 220)}, 0)
+	var frost_id: int = net.towers[0].id
+	var frost_degree := 0
+	for l in net.network_links:
+		if l.a == frost_id or l.b == frost_id:
+			frost_degree += 1
+	_check(frost_degree == ManaNet.MAX_LINKS_PER_TOWER, "ManaNetwork enforces MAX_LINKS_PER_TOWER=2 (got %d)" % frost_degree)
+	net.apply_action({"type": "sell_tower", "tower_id": frost_id}, 0)
+	_check(net.network_links.is_empty(), "selling hub defender clears stale links")
+	net.dispose()
+
+func _test_map_expansion() -> void:
+	_check(Maps.MAPS.size() == 8, "MAPS roster expanded to 8 districts (got %d)" % Maps.MAPS.size())
+	var ordered := ExplorerData.ordered_map_ids()
+	_check(ordered.size() == Maps.MAPS.size(), "ordered_map_ids includes all %d maps" % Maps.MAPS.size())
+	for id in Maps.MAPS.size():
+		var m: Dictionary = Maps.MAPS[id]
+		_check(int(m.id) == id, "map %d id matches index" % id)
+		_check((m.path as Array).size() >= 2, "map %d has valid path" % id)
+		_check(ExplorerData.MAP_TAGS.has(id), "map %d has strategic MAP_TAGS" % id)
+		_check(ExplorerData.MAP_RECOMMEND_REASON.has(id), "map %d has MAP_RECOMMEND_REASON" % id)
+		var gs := GameState.new(m.path, {"mode": "beginner", "rng_seed": 11}, id)
+		var legal := false
+		for y in range(80, 520, 40):
+			for x in range(80, 820, 40):
+				if gs.can_place_tower(Vector2(x, y), "archer")[0]:
+					legal = true
+					break
+			if legal:
+				break
+		_check(legal, "map %d (%s) has at least one legal placement" % [id, m.name])
+		gs.dispose()
+
+func _test_endless_instabilities() -> void:
+	_check(Director.instability_for_wave(1).is_empty(), "wave 1 has no instability")
+	_check(Director.instability_for_wave(60).is_empty(), "wave 60 has no instability")
+	var seen := {}
+	for w in [61, 71, 81, 91, 101]:
+		var inst := Director.instability_for_wave(w)
+		_check(not inst.is_empty(), "wave %d has instability" % w)
+		seen[inst.get("id", "")] = true
+	_check(seen.size() == 5, "all 5 Endless instabilities cycle deterministically (got %d)" % seen.size())
+
+func _test_boss_briefings() -> void:
+	for w in Director.BOSSES.keys():
+		var brief := Brand.boss_briefing(int(w))
+		_check(brief.contains("Counter:"), "boss wave %d briefing includes counter tip" % int(w))
+
+func _test_next_unlock() -> void:
+	var fresh := {"banked_rp": 0, "unlocked": []}
+	var n1 := ExplorerData.next_unlock_summary(fresh)
+	_check(int(n1.cost) == 30 and not bool(n1.ready), "fresh profile next unlock is 30 Shards and not ready")
+	var funded := {"banked_rp": 30, "unlocked": []}
+	var n2 := ExplorerData.next_unlock_summary(funded)
+	_check(bool(n2.ready), "profile with 30 Shards shows next unlock ready")
+
+func _test_snapshot_compat() -> void:
+	var gs := GameState.new(Maps.MAPS[4].path, {"mode": "standard", "rng_seed": 99, "run_id": "snap-test-1", "mana_network_enabled": true}, 4)
+	gs.gold = 800
+	var p1 := gs.apply_action({"type": "place_tower", "tower_type": "frost", "pos": Vector2(100, 260)}, 0)
+	var p2 := gs.apply_action({"type": "place_tower", "tower_type": "lightning", "pos": Vector2(155, 260)}, 0)
+	_check(p1.get("success", false) and p2.get("success", false), "snapshot test placed both linked defenders")
+	var rec := Snapshot.encode(gs)
+	_check(not rec.is_empty(), "Snapshot encodes new map 4 + Mana Network cleanly")
+	var decoded := Snapshot.decode(rec)
+	_check(decoded != null, "Snapshot decodes new map 4 + Mana Network cleanly")
+	if decoded != null:
+		_check(decoded.map_id == 4, "decoded map_id == 4")
+		_check(decoded.stat_gold_spent == gs.stat_gold_spent, "decoded stat_gold_spent preserved")
+		_check(decoded.network_links.size() == 1, "decoded network_links recomputed on load")
+		decoded.dispose()
+	gs.dispose()

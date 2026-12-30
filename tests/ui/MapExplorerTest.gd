@@ -196,7 +196,7 @@ func _unmount(screen: Node) -> void:
 
 func _test_gallery_and_filters() -> void:
 	var screen: Node = await _mount()
-	_check(screen._cards.size() == 4, "all 4 playable maps rendered")
+	_check(screen._cards.size() == Maps.MAPS.size(), "all %d playable maps rendered" % Maps.MAPS.size())
 	_check(screen._title.text == "MAP EXPLORER", "Map Explorer header title shown")
 	_check(screen._filter_btns.size() == 4, "4 lightweight filter buttons shown")
 
@@ -206,7 +206,7 @@ func _test_gallery_and_filters() -> void:
 	_check(screen._empty_lbl.visible and screen._show_all_btn.visible, "empty favorites filter shows recovery state")
 	screen._set_filter("all")
 	await get_tree().process_frame
-	_check(screen._scroll.visible and screen._visible_order.size() == 4, "Show All restores all 4 maps")
+	_check(screen._scroll.visible and screen._visible_order.size() == Maps.MAPS.size(), "Show All restores all %d maps" % Maps.MAPS.size())
 
 	# Toggle favorite on S-Curve (map_id 0) and filter
 	Data.toggle_favorite(0)

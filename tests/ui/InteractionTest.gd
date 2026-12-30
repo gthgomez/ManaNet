@@ -230,7 +230,8 @@ func _test_city() -> void:
 	await _click_control(city.tabs.get_child(2))
 	_check(city.sections[1].visible and not city.sections[0].visible, "city grid opens personal records")
 	await _click_control(city.tabs.get_child(1))
-	_check(city.sections[0].get_child(1).routes.size()==4, "four districts open campaign routes")
+	var expected_districts: int = preload("res://data/maps.gd").MAPS.size()
+	_check(city.sections[0].get_child(1).routes.size() == expected_districts, "all %d districts open campaign routes" % expected_districts)
 	await _unmount(city)
 	Progression.focus_sector = 3
 	var maps := await _mount("res://scenes/MapSelectScreen.tscn")
