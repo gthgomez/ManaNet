@@ -8,6 +8,44 @@ const _MAPS := preload("res://data/maps.gd")
 const _UP   := preload("res://data/upgrade_paths.gd")
 
 const Director := preload("res://simulation/core/WaveDirector.gd")
+const BASE_STARTING_GOLD: int = 300
+
+## Single authoritative resolver for starting resources, campaign length, and
+## modifier rules shared by both GameState._init() and pre-game UI previews.
+static func resolve_starting_conditions(p_map_id: int, p_mode: String, cfg: Dictionary) -> Dictionary:
+	var resolved_mode := p_mode if Director.GOALS.has(p_mode) else "beginner"
+	var goal_waves := int(Director.GOALS[resolved_mode])
+	var extra_gold := int(cfg.get("extra_gold", 0))
+	var extra_lives := int(cfg.get("extra_lives", 0))
+	var lives_override := int(cfg.get("starting_lives_override", -1))
+	var deploy_bonus := 0
+	if p_map_id >= 0 and p_map_id < _MAPS.MAPS.size():
+		deploy_bonus = int(_MAPS.MAPS[p_map_id].get("deployment_bonus", 0))
+	var start_gold := maxi(0, BASE_STARTING_GOLD + extra_gold + deploy_bonus)
+	var base_lives := int(Director.LIVES[resolved_mode])
+	var start_lives := lives_override if lives_override >= 0 else (base_lives + extra_lives)
+	return {
+		"mode": resolved_mode,
+		"goal": goal_waves,
+		"waves": goal_waves,
+		"base_gold": BASE_STARTING_GOLD,
+		"deployment_bonus": deploy_bonus,
+		"extra_gold": extra_gold,
+		"gold": start_gold,
+		"base_lives": base_lives,
+		"extra_lives": extra_lives,
+		"lives_override": lives_override >= 0,
+		"lives": start_lives,
+		"rp_mult": float(cfg.get("rp_mult", 1.0)),
+		"enemy_hp_mult": float(cfg.get("hp_mult_enemies", 1.0)),
+		"enemy_speed_mult": float(cfg.get("speed_mult_enemies", 1.0)),
+		"kill_reward_mult": float(cfg.get("kill_reward_mult", 1.0)),
+		"wave_bonus_mult": float(cfg.get("wave_bonus_mult", 1.0)),
+		"sell_disabled": bool(cfg.get("sell_disabled", false)),
+		"disabled_towers": cfg.get("disabled_towers", []).duplicate(),
+		"starting_tower": str(cfg.get("starting_tower_type", "")),
+	}
+
 var mode := "beginner"
 var goal: int = Director.GOALS.beginner
 var run_id := ""
@@ -164,10 +202,9 @@ func _init(p_path: Array = [], run_config: Dictionary = {}, p_map_id: int = 0) -
 	pending_events = []
 
 	var cfg := run_config
-	mode = cfg.get("mode", "beginner")
-	if not Director.GOALS.has(mode):
-		mode = "beginner"
-	goal = Director.GOALS[mode]
+	var start_cond := resolve_starting_conditions(map_id, str(cfg.get("mode", "beginner")), cfg)
+	mode = start_cond.mode
+	goal = start_cond.goal
 	continued = false
 	endless = false
 	entry_goal = 0
@@ -176,26 +213,20 @@ func _init(p_path: Array = [], run_config: Dictionary = {}, p_map_id: int = 0) -
 	first_leak = 0
 	_planned_wave = 0
 	run_id = str(cfg.get("run_id", ""))
-	var extra_gold: int   = cfg.get("extra_gold", 0)
-	var extra_lives: int  = cfg.get("extra_lives", 0)
-	var lives_override: int = cfg.get("starting_lives_override", -1)
 
 	# Short single-pass sectors can budget for a broader opening line.
 	# This is a per-run credit grant. Purchases and rewards remain unchanged.
-	var deployment_bonus := 0
-	if map_id >= 0 and map_id < _MAPS.MAPS.size():
-		deployment_bonus = int(_MAPS.MAPS[map_id].get("deployment_bonus",0))
-	gold  = maxi(0, 300 + extra_gold + deployment_bonus)
-	lives = lives_override if lives_override >= 0 else (int(Director.LIVES[mode]) + extra_lives)
+	gold = start_cond.gold
+	lives = start_cond.lives
 	starting_capacity = maxi(1, lives)
 
-	_enemy_hp_mult       = cfg.get("hp_mult_enemies",    1.0)
-	_enemy_speed_mult    = cfg.get("speed_mult_enemies",  1.0)
-	_kill_reward_mult    = cfg.get("kill_reward_mult",    1.0)
-	_wave_bonus_mult     = cfg.get("wave_bonus_mult",     1.0)
-	sell_disabled        = cfg.get("sell_disabled",       false)
-	_rp_mult             = cfg.get("rp_mult",             1.0)
-	_disabled_towers     = cfg.get("disabled_towers",     []).duplicate()
+	_enemy_hp_mult       = start_cond.enemy_hp_mult
+	_enemy_speed_mult    = start_cond.enemy_speed_mult
+	_kill_reward_mult    = start_cond.kill_reward_mult
+	_wave_bonus_mult     = start_cond.wave_bonus_mult
+	sell_disabled        = start_cond.sell_disabled
+	_rp_mult             = start_cond.rp_mult
+	_disabled_towers     = start_cond.disabled_towers.duplicate()
 	_tower_damage_mults  = cfg.get("tower_damage_mults",  {}).duplicate()
 	_tower_range_mults   = cfg.get("tower_range_mults",   {}).duplicate()
 	_tower_cooldown_mults= cfg.get("tower_cooldown_mults",{}).duplicate()

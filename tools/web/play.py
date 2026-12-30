@@ -158,6 +158,25 @@ def price(kind):
     return int(re.sub(r"\D", "", hud()[kind + "Cost"]["text"]))
 
 
+def open_detail_and_start(map_key, expected_title, mode="beginner", action=None, capture_name=None):
+    """Follow the map-first flow: select map -> verify detail view -> choose difficulty -> Start."""
+    act = action or click
+    act(map_key)
+    wait("h.detail && h.detailStart && !h.credits", 20)
+    title = (hud().get("detailTitle") or {}).get("text", "")
+    if expected_title.upper() not in title.upper():
+        raise RuntimeError(f"Expected detail view for {expected_title}, got {title!r}")
+    for m in ("beginner", "standard", "hard", "expert"):
+        if f"diff_{m}" not in hud():
+            raise RuntimeError(f"Missing difficulty card diff_{m} on {expected_title}")
+    act(f"diff_{mode}")
+    wait(f"h.detailInfo && h.detailInfo.text.toLowerCase().includes({json.dumps(mode)})", 10)
+    if capture_name:
+        capture(capture_name)
+    act("detailStart")
+    wait("h.start && h.credits", 60)
+
+
 def swipe_to_plaza():
     """Exercise a real mobile touch sequence and leave the scroll container."""
     def tap(key):
@@ -200,8 +219,7 @@ def swipe_to_plaza():
     session.detach()
     wait("h.nextMaps.disabled && h.map3.x < h.width && h.map0.x < 0")
     capture("swipe-plaza")
-    tap("map3")
-    wait("h.start && h.credits", 60)
+    open_detail_and_start("map3", "Arcana Plaza", "beginner", action=tap, capture_name="touch-plaza-detail")
     capture("touch-plaza")
     if balance() != 600:
         raise RuntimeError("Touch launch did not open Arcana Plaza")
@@ -417,8 +435,7 @@ def browse_menus():
         wait(f"h.mapRange.text !== {json.dumps(previous)}")
     wait("h.map3.x < h.width && h.nextMaps.disabled")
     capture("plaza-card")
-    click("map3")
-    wait("h.start && h.credits", 60)
+    open_detail_and_start("map3", "Arcana Plaza", "beginner", action=click, capture_name="plaza-detail")
     capture("plaza-open")
     if balance() != 600:
         raise RuntimeError("Expected a clean Arcana Plaza start")
@@ -476,18 +493,15 @@ def play():
     click("play")
     wait("h.map2")
     capture("maps")
-    for _ in range(4):
-        if args.mode in hud()["runMode"]["text"].lower():
-            break
-        click("runMode")
-    wait(f"h.runMode.text.toLowerCase().includes({json.dumps(args.mode)})")
-    target_map = "map" + str(["spiral", "gauntlet", "s-curve", "plaza"].index(args.map))
+    map_order = ["spiral", "gauntlet", "s-curve", "plaza"]
+    map_titles = {"spiral": "Spiral", "gauntlet": "Gauntlet", "s-curve": "S-Curve", "plaza": "Arcana Plaza"}
+    target_map = "map" + str(map_order.index(args.map))
     for _ in range(3):
         panel = hud()
         if 0 < panel[target_map]["x"] < panel["width"]:
             break
         click("nextMaps")
-    click(target_map)
+    open_detail_and_start(target_map, map_titles[args.map], args.mode, action=click)
     wait("h.start && h.sniper", 45)
     click(f"speed{args.speed}")
     click("pause")

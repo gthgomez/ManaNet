@@ -346,8 +346,12 @@ func _run() -> void:
 	# Map cards render SPIRAL, GAUNTLET, S-CURVE — use S-Curve (index 2) so the
 	# placement spot below matches that map geometry.
 	var s_curve_play_idx: int = mini(2, maps._play_btns.size() - 1)
-	var game: Node = await _open_via(maps._play_btns[s_curve_play_idx], "GameScreen")
-	_check(game != null, "clicking a map play control opens the game")
+	await _activate(maps._play_btns[s_curve_play_idx], func() -> bool: return is_instance_valid(maps._detail))
+	_check(is_instance_valid(maps._detail), "selecting a map opens MapDetailView")
+	if not is_instance_valid(maps._detail):
+		return
+	var game: Node = await _open_via(maps._detail._start_btn, "GameScreen")
+	_check(game != null, "clicking Start Campaign in MapDetailView opens the game")
 	if game == null:
 		return
 	await get_tree().process_frame
@@ -518,7 +522,8 @@ func _run() -> void:
 	var maps2: Node = await _wait_scene("MapSelectScreen")
 	if maps2 != null:
 		var s_curve_idx: int = mini(2, maps2._play_btns.size() - 1)
-		var game2: Node = await _open_via(maps2._play_btns[s_curve_idx], "GameScreen")
+		await _activate(maps2._play_btns[s_curve_idx], func() -> bool: return is_instance_valid(maps2._detail))
+		var game2: Node = await _open_via(maps2._detail._start_btn, "GameScreen") if is_instance_valid(maps2._detail) else null
 		_check(game2 != null and game2.game_state.gold == 310,
 			"the purchased upgrade changes the next run (gold %s)"
 			% (game2.game_state.gold if game2 != null else "none"))

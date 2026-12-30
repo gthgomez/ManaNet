@@ -112,17 +112,17 @@ func _ready() -> void:
 	_messages.assign([BrandCopy.sentinel_status_line(),"%d / 4 DISTRICTS ONLINE" % online])
 	set_process(not Progression.get_settings().reduce_motion)
 	if not saved.is_empty() and not Progression.has_pending_run():
-		var title := "Resume wave %d" % saved.wave
+		var title := "Continue  ·  %s W%d" % [Maps.MAPS[int(saved.map)].name, saved.wave]
 		if str(saved.checkpoint).ends_with("/won"):
-			title = "Victory saved  ·  Wave %d" % saved.wave
-		_resume = UI.button(title, _resume_checkpoint,"gold",17)
-		_resume.tooltip_text = "%s  ·  %s" % [Maps.MAPS[int(saved.map)].name,str(saved.mode).capitalize()]
+			title = "Continue Victory  ·  W%d" % saved.wave
+		_resume = UI.button(title, _resume_checkpoint,"gold",16)
+		_resume.tooltip_text = "%s  ·  %s  ·  Wave %d" % [Maps.MAPS[int(saved.map)].name,str(saved.mode).capitalize(), int(saved.wave)]
 		_sentinel.text = _resume.tooltip_text
 		_messages.append(_resume.tooltip_text)
 		_actions.add_child(_resume)
 		_actions.move_child(_resume,0)
 		order.insert(3,_resume)
-		_play_btn.text = "New game"
+		_play_btn.text = "Map Explorer"
 		UI.style(_play_btn,"nav",20)
 	if Progression.has_pending_run():
 		_retry = UI.button(BrandCopy.SAVE_RETRY, _retry_save, "warn")
