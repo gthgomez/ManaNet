@@ -100,6 +100,22 @@ func _test_exercises() -> void:
 	const Code := preload("res://simulation/core/ChallengeCode.gd")
 	const Snapshot := preload("res://simulation/core/RunSnapshot.gd")
 	var before := Progression.get_profile().duplicate(true)
+	var previous := before.duplicate(true)
+	for key in Progression.COMMAND_SETTINGS:
+		previous.settings.erase(key)
+	var path := SANDBOX_PATH + ".previous"
+	var file := FileAccess.open(path,FileAccess.WRITE)
+	file.store_string(JSON.stringify(previous))
+	file.close()
+	var restored := Progression._inspect_save_file(path,true)
+	_check(restored.kind == "supported" and restored.profile.settings.hud_scale == 1.0 and restored.profile.banked_rp == before.banked_rp,
+		"recovery accepts a complete previous-release profile without changing Shards")
+	previous.settings.hud_scale = 1.0
+	file = FileAccess.open(path,FileAccess.WRITE)
+	file.store_string(JSON.stringify(previous))
+	file.close()
+	_check(Progression._inspect_save_file(path,true).kind == "corrupt", "a partially written settings group is still rejected")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	var lab := Progression.lab
 	lab.reset()
 	var daily := Lab.daily("2026-12-29")
@@ -108,7 +124,7 @@ func _test_exercises() -> void:
 	_check(lab.queue(daily,"Daily"), "valid daily queues once")
 	var game := await _mount("res://scenes/GameScreen.tscn")
 	var gs: GameState = game.game_state
-	_check(gs.map_id == daily.map and gs.wave == daily.wave and gs.exercise == "Daily" and gs.changes_left == 3, "daily opens correct exercise")
+	_check(gs.map_id == daily.map and gs.wave == daily.wave and gs.lives == 1 and gs.starting_capacity == 1 and gs.exercise == "Daily" and gs.changes_left == 3, "daily opens correct exercise")
 	_check(not Progression.store_checkpoint(gs) and Progression.record_run(gs,gs.map_id).rp == 0, "practice cannot commit a checkpoint or a payout")
 	game._dispatch({"type":"start_wave"},Time.get_ticks_msec())
 	_check(not lab.boundary.is_empty(), "real Start Wave captures the pre-wave board")
@@ -162,9 +178,15 @@ func _test_exercises() -> void:
 	_check(Code.parse(text+"!",Progression).is_empty() and Code.parse("old",Progression).is_empty(),"damaged and incompatible codes rejected")
 	var fields = JSON.parse_string(text.substr(17))
 	if fields is Array:
-		fields[19][0][0] = "unavailable"
-		var invalid := JSON.stringify(fields)
-		_check(Code.parse("MN1."+invalid.sha256_text().left(12)+"."+invalid,Progression).is_empty(),"unknown unit rejected even with matching checksum")
+		for bad in [[0,-1], [1,99], [5,1], [7,0], [12,"1e6"], [14,["mod_hardened","mod_blitz"]],
+				[14,["mod_hardened","mod_hardened"]], [15,["unknown"]], [18,[]]]:
+			var changed: Array = fields.duplicate(true)
+			changed[bad[0]] = bad[1]
+			_check(Code.parse(_pack_challenge(changed),Progression).is_empty(),"reject invalid challenge field %d with valid checksum" % bad[0])
+		for bad in [[0,"unavailable"], [1,-10], [3,9], [6,[]], [10,"Top"]]:
+			var changed: Array = fields.duplicate(true)
+			changed[19][0][bad[0]] = bad[1]
+			_check(Code.parse(_pack_challenge(changed),Progression).is_empty(),"reject invalid shared tower field %d with valid checksum" % bad[0])
 	_check(lab.queue(record,"Practice"),"restore a lost wave without altering campaign")
 	var practice := lab.take()
 	if practice:
@@ -174,6 +196,10 @@ func _test_exercises() -> void:
 	_check(Progression.get_profile() == before, "practice leaves every profile field intact")
 	lab.reset()
 
+func _pack_challenge(fields: Array) -> String:
+	var body := JSON.stringify(fields)
+	return "MN1." + body.sha256_text().left(12) + "." + body
+
 func _test_city() -> void:
 	var city := await _mount("res://scenes/Operations.tscn")
 	await _click_control(city.tabs.get_child(2))
@@ -181,6 +207,12 @@ func _test_city() -> void:
 	await _click_control(city.tabs.get_child(1))
 	_check(city.sections[0].get_child(1).routes.size()==4, "four districts open campaign routes")
 	await _unmount(city)
+	Progression.focus_sector = 3
+	var maps := await _mount("res://scenes/MapSelectScreen.tscn")
+	var plaza: Button = maps._play_btns[maps.ORDER.find(3)]
+	_check(plaza.has_focus() and maps._scroll.get_global_rect().has_point(plaza.get_global_rect().get_center()),
+		"city district remains selected and visible after first layout")
+	await _unmount(maps)
 	var menu := await _mount("res://scenes/MenuScreen.tscn")
 	await _click_control(menu._archive)
 	_check(menu._library != null and menu._summary.text.contains("/ 30"), "archive shows discovery progress")
@@ -242,6 +274,24 @@ func _test_game_screen_clicks() -> void:
 	game._update_hud(Time.get_ticks_msec())
 	await get_tree().process_frame
 	_check(game.renderer.arcana, "the complete Blender roster loads in the real scene")
+	var panel: Control = game._tower_panel
+	var start: Vector2 = game._tower_name_label.get_global_rect().get_center()
+	var initial := panel.position
+	var shift := Vector2(44 if panel.position.x < 100 else -44,0)
+	var touch := InputEventScreenTouch.new()
+	touch.position = start
+	touch.pressed = true
+	get_viewport().push_input(touch)
+	var drag := InputEventScreenDrag.new()
+	drag.relative = shift
+	drag.position = start + shift
+	get_viewport().push_input(drag)
+	var release := InputEventScreenTouch.new()
+	release.position = drag.position
+	get_viewport().push_input(release)
+	await get_tree().process_frame
+	_check(panel.position.distance_to(initial) > 20 and not game._sheet_drag and gs.towers.size()==1,
+		"dragging the upgrade title moves the sheet and releases the battlefield")
 	await _click_control(game._close_panel_btn)
 	await _click_control(game._shop_btns["archer"])
 	await _click_at(game._world_to_screen(tower.pos + Vector2(0,-40)))

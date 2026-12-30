@@ -97,6 +97,7 @@ static func daily(date: String) -> Dictionary:
 	gs.stat_waves_survived = gs.wave-1
 	gs.gold = 550 + int(Maps.MAPS[id].get("deployment_bonus",0))
 	gs.lives = 1
+	gs.starting_capacity = 1
 	var record := Snapshot.encode(gs)
 	gs.dispose()
 	return record

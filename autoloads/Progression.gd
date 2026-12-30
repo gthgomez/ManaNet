@@ -219,6 +219,10 @@ func set_save_path(path: String) -> void:
 		_discard_memory_for_path_switch()
 
 func _discard_memory_for_path_switch() -> void:
+	lab.reset()
+	focus_sector = -1
+	pending_resume = ""
+	pending_end_stats = {}
 	_initialized = false
 	_profile = {}
 	_persist_state = PersistState.UNINITIALIZED
@@ -401,8 +405,18 @@ func _ready() -> void:
 # Default profile / settings
 # ---------------------------------------------------------------------------
 
+const COMMAND_SETTINGS := {
+	"left_handed":               false,
+	"hud_scale":                 1.0,
+	"boss_slowdown":             false,
+	"particles":                 true,
+	"damage_numbers":            true,
+	"lane_preview":              true,
+	"mastery_style":             true,
+}
+
 func _default_settings() -> Dictionary:
-	return {
+	var defaults := {
 		"gold_efficiency_enabled":   true,
 		"show_upgrade_tutorial":     true,
 		"fast_promotion_enabled":    false,
@@ -421,14 +435,9 @@ func _default_settings() -> Dictionary:
 		"sfx_volume_db":             0.0,
 		"haptics_enabled":           true,
 		"reduce_motion":             false,
-		"left_handed":               false,
-		"hud_scale":                 1.0,
-		"boss_slowdown":             false,
-		"particles":                 true,
-		"damage_numbers":            true,
-		"lane_preview":              true,
-		"mastery_style":             true,
 	}
+	defaults.merge(COMMAND_SETTINGS)
+	return defaults
 
 func _default_profile() -> Dictionary:
 	var ttypes: Array = ["archer", "mage", "cannon", "sniper", "frost", "lightning"]
@@ -562,6 +571,17 @@ func _inspect_save_file(path: String, require_serialized_profile: bool = false) 
 			return {"kind": "corrupt"}
 		if file_version > SAVE_VERSION:
 			return {"kind": "future"}
+	# A complete save from the previous release predates the whole settings group.
+	# Never fill gaps in a partially written replacement or relax write verification.
+	if require_serialized_profile and parsed.get("settings") is Dictionary:
+		var settings: Dictionary = parsed.settings
+		var legacy := true
+		for key in COMMAND_SETTINGS:
+			if settings.has(key):
+				legacy = false
+				break
+		if legacy:
+			settings.merge(COMMAND_SETTINGS)
 	if require_serialized_profile and not _profile_schema_ok(parsed):
 		return {"kind": "corrupt"}
 	var default := _default_profile()

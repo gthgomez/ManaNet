@@ -67,7 +67,7 @@ func _gui_input(event: InputEvent) -> void:
 func _select(unit) -> void:
 	selected = unit
 	if unit is Tower:
-		summary.text = "%s  ·  %s  ·  %d range  ·  %s first" % [unit.tower_name, Guide.role(unit), roundi(unit.effective_range()), unit.target_mode.capitalize()]
+		summary.text = "%s  ·  %s  ·  %d range  ·  Target %s" % [unit.tower_name, Guide.role(unit), roundi(unit.effective_range()), unit.target_mode.capitalize()]
 	elif unit is Enemy:
 		var info: Array = GameState.Director.ROSTER.get(unit.type_name,[unit.type_name,""])
 		var detail := str(info[1])
@@ -79,7 +79,7 @@ func _select(unit) -> void:
 			detail += "  ·  pulse %.1f s" % ((unit.pulse_due-state.sim_now())*.001)
 		summary.text = "%s  ·  %d/%d HP  ·  %d shield\n%s" % [info[0],unit.health,unit.max_health,unit.shields+unit.ward_hp,detail]
 	else:
-		summary.text = ["PAUSED   /   Select a defender or threat  ·  Dashed rings see stealth",
+		summary.text = ["PAUSED   /   Select a defender or threat  ·  Dashed marks identify detectors",
 			"DETECTION   /   Highlighted lanes can reveal cloaked threats",
 			"TARGETS   /   White lines show priority  ·  Mint links show support"][layer]
 	queue_redraw()

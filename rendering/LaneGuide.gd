@@ -36,8 +36,10 @@ static func reach(path: Array, at: Vector2, radius: float) -> int:
 	return roundi(100.0 * distance / maxf(total, 1.0))
 
 static func role(t: Tower) -> String:
-	var name: String = {"archer":"Rapid fire", "mage":"Arcane", "cannon":"Splash",
+	var name: String = {"archer":"Rapid fire", "mage":"Arcane", "cannon":"Heavy shell",
 		"lightning":"Chain", "sniper":"Long range", "frost":"Slow"}.get(t.ttype, "")
+	if t.splash_radius() > 0:
+		name += " + splash"
 	return name + (" + detect" if t.can_see_stealth() else "")
 
 static func trace(canvas: CanvasItem, path: Array, at: Vector2, t: Tower, motion: bool) -> void:

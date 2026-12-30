@@ -7,13 +7,13 @@ const Layout := preload("res://ui/layout/ResponsiveLayout.gd")
 const GROUPS := {
 	"Gameplay": [
 		["default_speed","Starting speed","Choose the pace of the first wave.",["1×","2×","3×"],[1.,2.,3.]],
-		["boss_slowdown","Boss slowdown","Switch to 1× for a boss wave. Restore your pace on clear."],
-		["lane_preview","Lane preview","Highlight reachable stretches while building."],
-		["mastery_style","Mastery crests","Light up defenders that have earned a variant."],
 		["default_target_mode","Target priority","New defenders aim at this enemy first.",["First","Strongest","Closest"],["first","strong","close"]],
 		["fast_promotion_enabled","Fast Promotion","Double-tap a branch to promote without opening a confirmation."],
 		["pause_on_tower_info","Pause for details","Pause combat while you read upgrade details."],
 		["gold_efficiency_enabled","Spending bonus","Earn up to 20 extra Shards by spending the Credits you earn."],
+		["boss_slowdown","Boss slowdown","Switch to 1× for a boss wave. Restore your pace on clear."],
+		["lane_preview","Lane preview","Highlight reachable stretches while building."],
+		["mastery_style","Mastery crests","Light up defenders that have earned a variant."],
 	],
 	"Controls": [
 		["placement_mode","Placement style","Choose how you put defenders on the map.",["Drag & release","Tap to drop"],["drag","drop"]],

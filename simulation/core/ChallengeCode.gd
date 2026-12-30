@@ -100,6 +100,8 @@ static func parse(code: String, progression: Object) -> Dictionary:
 	for id in v[14]:
 		if not id is String or not progression.MODIFIER_RP_MULT.has(id):
 			return {}
+	if v[14].size() == 2 and (v[14][0] == v[14][1] or not progression._modifiers_compatible(v[14][0],v[14][1])):
+		return {}
 	var variants := {}
 	for key in v[15]:
 		if not key is String:
@@ -107,6 +109,8 @@ static func parse(code: String, progression: Object) -> Dictionary:
 		var found := false
 		for variant in progression.TOWER_VARIANTS:
 			if variant.variant_key == key:
+				if variants.has(variant.tower_type):
+					return {}
 				variants[variant.tower_type] = variant
 				found = true
 		if not found:

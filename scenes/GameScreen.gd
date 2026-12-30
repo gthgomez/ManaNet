@@ -1720,6 +1720,7 @@ func _update_hud(now_ms: int) -> void:
 	var was_panel_hidden: bool = not _tower_panel.visible
 	_tower_panel.visible = sel != null
 	if sel == null:
+		_sheet_drag = false
 		_compact_tower_panel = false
 	if sel != null:
 		if was_panel_hidden:
@@ -1736,7 +1737,7 @@ func _update_hud(now_ms: int) -> void:
 			_portrait_key = sel.ttype
 			(_tower_portrait.texture as AtlasTexture).region = _DECK.HEADS[sel.ttype]
 		_tower_name_label.text = "%s\nLv. %d" % [sel.tower_name, sel.level]
-		_tower_name_label.tooltip_text = sel.tower_name
+		_tower_name_label.tooltip_text = sel.tower_name + "  ·  Drag to move"
 		_tower_stats_label.text = _BRAND.tower_stats(sel.get_effective_damage(game_state.sim_now()),
 			sel.effective_cooldown(), sel.effective_range())
 
@@ -2046,6 +2047,9 @@ func _input(event: InputEvent) -> void:
 		if event.is_action_pressed("ui_cancel"):
 			_close_tactical()
 			get_viewport().set_input_as_handled()
+		return
+	# Let the title's GUI capture handle this gesture, including a release off the panel.
+	if _sheet_drag and (event is InputEventScreenTouch or event is InputEventScreenDrag or event is InputEventMouse):
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.ctrl_pressed and event.keycode == KEY_Z:
 		if game_state.can_undo_placement() and not view_state.promotion_pending and not _details.is_open():
