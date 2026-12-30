@@ -30,7 +30,7 @@ const UPGRADE_PATHS: Dictionary = {
 		{
 			"path": "Middle", "name": "Data Siphon", "tiers": [1.05, 1.1, 1.15, 1.2, 1.25],
 			"special": "transmute",
-			"desc": "Siphons bonus credits from destroyed software entities.\nCredits per kill: +2c (L1) → +3c (L2) → +4c (L3) → +5c (L4) → +6c (L5).\nDamage multiplier: ×1.05 (L1) → ×1.25 (L5).",
+			"desc": "Siphons bonus credits from destroyed software entities.\nTagged kills grant 1–3 extra Credits before payout modifiers.\nDamage multiplier: ×1.05 (L1) → ×1.25 (L5).",
 		},
 		{
 			"path": "Bottom", "name": "Vulnerability Exploit", "tiers": [1.12, 1.18, 1.25, 1.32, 1.45],
@@ -122,7 +122,7 @@ static func effect_value(tower, special: String) -> String:
 		"multi": return "%d" % tower.multi_shot()
 		"focus": return "%d%%" % roundi(100 * (tower.focus_bonus() - 1))
 		"burn", "aoe": return "%d px" % tower.splash_radius()
-		"transmute": return "+%d" % tower.transmute_bonus()
+		"transmute": return "1-3" if tower.transmute_bonus() > 0 else "0"
 		"mana_leak": return "%d%%" % roundi(100 * (tower.mana_leak_bonus() - 1))
 		"rapid": return "%d ms" % tower.effective_cooldown()
 		"shock": return "%d ms" % tower.stun_duration_ms()
@@ -153,10 +153,14 @@ static func change(tower, path: String, compact := false) -> String:
 	var projected = tower.preview_copy()
 	projected.tracker.path_levels[path] = level + 1
 	var after := effect_value(projected, special)
+	if special == "transmute" and level == 0:
+		return "+1-3c on kill"
+	if special == "shatter" and level == 0:
+		return "Power + freeze T2" if compact else "Boost power now, freeze from tier 2"
 	if special == "disrupt" and level == 0:
 		return ("EMP " if compact else "Interrupt abilities for ") + after
 	if current == after:
-		return "Damage %d → %d" % [tower.get_effective_damage(0), projected.get_effective_damage(0)]
+		return "Damage %d → %d" % [tower.get_effective_damage(tower.burst_until), projected.get_effective_damage(projected.burst_until)]
 	var suffix := ""
 	if compact:
 		# Show a shared measurement unit once on narrow upgrade buttons.

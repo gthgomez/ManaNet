@@ -7,6 +7,7 @@ extends RefCounted
 # same node, and routes explicit closes through close(game_state) so the live
 # simulation instance is used even if the run was restarted mid-session.
 
+const Guide := preload("res://ui/TowerGuide.gd")
 const _UP   := preload("res://data/upgrade_paths.gd")
 const _MAPS := preload("res://data/maps.gd")
 const UI := preload("res://ui/theme/MenuTheme.gd")
@@ -15,6 +16,7 @@ const Deck := preload("res://ui/ArcanaDeck.gd")
 var buy_path: Callable
 var _purchases := {}
 var _tier_text: Label
+var _overview := ""
 var _expanded := ""
 var close_btn: Button
 var _return_to: Control
@@ -98,13 +100,16 @@ func open(tower: Tower, game_state: GameState) -> void:
 		body.add_child(row)
 		var data := _UP.get_path_data(tower.ttype, path)
 		var level: int = tower.tracker.path_levels[path]
+		var emblem := preload("res://ui/widgets/TierBadge.gd").new()
+		emblem.set_tier(tower.ttype,path,mini(5,level+1))
 		var tier := "%d to %d" % [level, level + 1] if level < 5 else "5 / 5"
-		var summary := "%s  ·  %s   %s\n%s" % [path, data.name, tier, _UP.change(tower, path).replace("→", "to")]
+		var summary := "%s   ·   %s\n%s   %s" % [data.name, Guide.title(tower, path, mini(5,level+1)), tier, _UP.change(tower, path).replace("→", "to")]
 		var expand := UI.button(summary, _expand.bind(tower, path), "nav", 14)
 		expand.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		expand.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		expand.clip_text = true
 		row.add_child(expand)
+		row.add_child(emblem)
 		var buy := UI.button("", _buy.bind(path), "gold", 14)
 		buy.custom_minimum_size.x = 152
 		row.add_child(buy)
@@ -115,7 +120,8 @@ func open(tower: Tower, game_state: GameState) -> void:
 	UI.list(scroll)
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(scroll)
-	_tier_text = UI.label("Tap a path for all tiers", 15, UI.BODY, false, true)
+	_overview = "Tap a path for all tiers   ·   " + Guide.NOTES[tower.ttype] + "\n" + Guide.report(tower)
+	_tier_text = UI.label(_overview, 15, UI.BODY, false, true)
 	_tier_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(_tier_text)
 	FocusManager.setup_dpad_neighbors(focus_order, true)
@@ -138,15 +144,9 @@ func refresh_prices(tower: Tower, credits: int) -> void:
 func _expand(tower: Tower, path: String) -> void:
 	_expanded = "" if _expanded == path else path
 	if _expanded == "":
-		_tier_text.text = "Tap a path for all tiers"
+		_tier_text.text = _overview
 		return
-	var data := _UP.get_path_data(tower.ttype, path)
-	var projection := tower.preview_copy()
-	var tiers := PackedStringArray()
-	for tier in range(1, 6):
-		projection.tracker.path_levels[path] = tier
-		tiers.append("%d · %s" % [tier, _UP.effect_value(projection, data.special)])
-	_tier_text.text = "%s   %s\n%s" % [_UP.EFFECT_NAMES[data.special], "    ".join(tiers), data.desc.replace("→", "to").replace("−", "-")]
+	_tier_text.text = Guide.detail(tower, path)
 	(_tier_text.get_parent() as ScrollContainer).scroll_vertical = 0
 
 func _buy(path: String) -> void:

@@ -1035,6 +1035,7 @@ func _draw_tower_badges(canvas: CanvasItem, now_ms: int, shake: Vector2) -> void
 	for tower in game_state.towers:
 		var p: Vector2 = tower.pos + shake
 		# Level pip dots below the tower
+		preload("res://rendering/UpgradeRig.gd").draw(canvas,tower,p,now_ms < tower.muzzle_flash_until and not view_state.reduce_motion)
 		var pip_color: Color = Color(1.0, 0.9, 0.3) if tower.level >= 5 else Color(0.8, 0.8, 0.8)
 		for lvl in range(tower.level if tower.level > 1 else 0):
 			var pip_x: float = p.x - float(tower.level - 1) * 3.5 + float(lvl) * 7.0

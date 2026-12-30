@@ -357,6 +357,21 @@ func _test_pause_rebase() -> void:
 	state.dispose()
 
 func _test_upgrade_projections() -> void:
+	var state := _make_straight_state()
+	var gun := TowerScript.new(Vector2.ZERO,"cannon",0)
+	var first := _inject_enemy(state)
+	var second := _inject_enemy(state)
+	first.health = 5
+	first.shields = 7
+	first.ward_hp = 3
+	second.health = 8
+	gun.tracker.path_levels.Top = 1
+	state.apply_hit(gun,first,200,100)
+	_check(gun.damage_done == 23 and gun.kills == 2, "Report includes shields, wards and splash, excludes overkill")
+	state._apply_secondary_damage(gun,second,100)
+	_check(gun.kills == 2 and gun.wave_damage == 23, "Report ignores repeated contact with defeated targets")
+	state.dispose()
+
 	const Paths = preload("res://data/upgrade_paths.gd")
 	for kind in Paths.UPGRADE_PATHS:
 		var tower := TowerScript.new(Vector2.ZERO, kind, 1)

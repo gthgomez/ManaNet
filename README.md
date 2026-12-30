@@ -35,12 +35,30 @@ and use the Threat Archive to review enemies and modifiers.
   entire route is in range, counting repeat passes. This measures distance.
   Damage, lineups and enemy speed still matter. A dashed line indicates
   stealth detection. A gold outline previews base upgrade reach.
+- With **Confirm placement** enabled, drag again after pinning to fine-tune
+  the position. The lens shows nearby obstacles, price, remaining Credits
+  and separate stretches in range. **Snap** searches nearby valid spots.
+  Only **Place** spends Credits. **Cancel** discards the preview.
+- Tap a path to buy. Hold and release to inspect it first, or open **i**
+  for all tiers and the defender report. On short screens you can also swipe
+  the sheet title up. Confirming a second path permanently caps it at two
+  tiers and locks the third. The original path can reach tier five.
+- Open **Intel & Towers → Tower Codex** (**Intel** on compact screens).
+  Try upgrades in purchase order, undo choices and save a favorite per
+  defender on this device. Practice uses standard prices and unmodified
+  towers. It never spends run Credits or changes a checkpoint.
 - During a build phase use **Pause → Undo placement** or **Ctrl+Z** to
   recover the actual purchase cost. Upgrading, selling, starting combat
   or restoring a checkpoint ends the undo window.
 - Open **Pause → Tactical View** to inspect ranges, stealth detection,
   targeting priority, recent support links and interrupts. Tap a unit
-  or use **Next unit**. Back returns to pause.
+  or use **Next unit**. Cycle the layer to see sampled coverage gaps, overlap,
+  movement control, last contact on escaping enemies and last-wave damage.
+  Crosses show the last damaging hit on up to 64 escapes. Reports count
+  damage to health, wards and shields up to the remaining amount. Firing
+  time estimates the share of combat spent reloading. Support counts are
+  applications, including refreshes. These diagnostics reset on load.
+  Back returns to pause.
 - Under **Settings** you can mirror the tray, scale the HUD, reduce effects,
   switch off mastery crests, or slow boss waves automatically. Drag the
   name in a defender sheet to move it.

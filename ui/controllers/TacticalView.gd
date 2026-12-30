@@ -2,7 +2,7 @@ extends Control
 ## An inspectable schematic over the frozen battlefield. Never ticks simulation.
 const UI := preload("res://ui/theme/MenuTheme.gd")
 const Guide := preload("res://rendering/LaneGuide.gd")
-const LAYERS := ["All ranges", "Detection", "Targets"]
+const LAYERS := ["All ranges", "Detection", "Targets", "Coverage", "Control", "Escapes", "Last wave"]
 var state: GameState
 var layer := 0
 var selected
@@ -66,7 +66,10 @@ func _gui_input(event: InputEvent) -> void:
 
 func _select(unit) -> void:
 	selected = unit
-	if unit is Tower:
+	if unit is Tower and layer == 6:
+		summary.text = "%s   ·   %s last wave   ·   %d session damage   ·   %d kills\n%d stops   ·   %d slows   ·   %d interrupts   ·   %dc invested" % [
+			unit.tower_name, str(unit.previous_damage) if unit.previous_damage >= 0 else "-",unit.damage_done,unit.kills,unit.stops,unit.slows,unit.interrupts,unit.spent_gold]
+	elif unit is Tower:
 		summary.text = "%s  ·  %s  ·  %d range  ·  Target %s" % [unit.tower_name, Guide.role(unit), roundi(unit.effective_range()), unit.target_mode.capitalize()]
 	elif unit is Enemy:
 		var info: Array = GameState.Director.ROSTER.get(unit.type_name,[unit.type_name,""])
@@ -81,8 +84,40 @@ func _select(unit) -> void:
 	else:
 		summary.text = ["PAUSED   /   Select a defender or threat  ·  Dashed marks identify detectors",
 			"DETECTION   /   Highlighted lanes can reveal cloaked threats",
-			"TARGETS   /   White lines show priority  ·  Mint links show support"][layer]
+			"TARGETS   /   White lines show priority  ·  Mint links show support",
+			"COVERAGE   /   Red dots mark gaps  ·  Twin lines mark overlapping ranges",
+			"CONTROL   /   Blue rings mark slow, stun and root coverage",
+			"ESCAPES   /   Crosses mark last hits on up to 64 leaks  ·  %d untouched since load" % state.untouched_leaks,
+			"LAST WAVE   /   Select a tower for its report"][layer]
 	queue_redraw()
+
+# A paused-only diagnostic. Sample short stretches, including each pass of a loop.
+func _coverage() -> void:
+	for i in range(1,state.path.size()):
+		var a: Vector2 = state.path[i-1]
+		var b: Vector2 = state.path[i]
+		var steps := maxi(1,ceili(a.distance_to(b)/10.))
+		for j in steps:
+			var p := a.lerp(b,(j+.5)/steps)
+			var count := 0
+			for t: Tower in state.towers:
+				if layer == 1 and not t.can_see_stealth():
+					continue
+				if layer == 4 and t.ttype != "frost" and t.root_chance() == 0 and t.stun_duration_ms() == 0:
+					continue
+				if p.distance_to(t.pos) <= t.effective_range():
+					count += 1
+			if layer == 4:
+				if count:
+					draw_circle(p,6.,Guide.ICE,false,2.)
+			elif count == 0:
+				draw_circle(p,3.8,UI.ROSE)
+			elif layer == 3:
+				var start := a.lerp(b,float(j)/steps)
+				var end := a.lerp(b,float(j+1)/steps)
+				draw_line(start,end,UI.MINT,12. if count>1 else 5.)
+				if count > 1:
+					draw_line(start,end,UI.INK,4.)
 
 func _draw() -> void:
 	if state == null:
@@ -92,13 +127,20 @@ func _draw() -> void:
 	var road := PackedVector2Array(state.path)
 	draw_polyline(road, Color("293c56"), 32., true)
 	draw_polyline(road, Color("607590"), 2., true)
+	if layer in [1,3,4]:
+		_coverage()
+	if layer == 5:
+		for pos: Vector2 in state.escape_points:
+			draw_line(pos-Vector2(8,8),pos+Vector2(8,8),UI.ROSE,4.)
+			draw_line(pos-Vector2(-8,8),pos+Vector2(-8,8),UI.ROSE,4.)
 	var now := state.sim_now()
 	for t: Tower in state.towers:
 		var detect := t.can_see_stealth()
 		var color := UI.SUN if t == selected else UI.MINT
 		if layer == 1 and detect:
 			for piece in Guide.spans(state.path,t.pos,t.effective_range()):
-				draw_line(piece[0],piece[1],UI.MINT,8.,true)
+				draw_line(piece[0],piece[1],Guide.PULSE,8.,true)
+				draw_dashed_line(piece[0],piece[1],UI.INK,2.,6.)
 		if t == selected or (layer==0 and selected == null):
 			draw_arc(t.pos,t.effective_range(),0,TAU,64,Color(color,1.0 if selected != null else .28),2.,true)
 		if layer == 2 or selected != null:
@@ -106,6 +148,8 @@ func _draw() -> void:
 			if target != null and (selected == null or t == selected or target == selected):
 				draw_line(t.pos,target.pos,Color(UI.ICE,.72),2.,true)
 		draw_rect(Rect2(t.pos-Vector2(11,11),Vector2(22,22)),color)
+		if layer == 6 and t.previous_damage >= 0:
+			draw_string(ThemeDB.fallback_font,t.pos+Vector2(-14,-19),str(t.previous_damage),HORIZONTAL_ALIGNMENT_LEFT,-1,24,UI.ICE)
 		if detect:
 			draw_dashed_line(t.pos-Vector2(16,16),t.pos+Vector2(16,-16),color,3.,5.)
 	for enemy: Enemy in state.enemies:

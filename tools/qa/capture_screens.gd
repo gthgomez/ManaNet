@@ -97,6 +97,33 @@ func _run() -> void:
 		push_error("capture watchdog timeout: " + scenario)
 		quit(3))
 	match scenario:
+		"tower_studio":
+			await _show(SCREEN_DIR + "MenuScreen.tscn")
+			scene._open_archive()
+			scene._open_codex()
+			scene._codex._add("Top")
+			await create_timer(.4).timeout
+			await _shot("codex")
+			await _game()
+			scene.view_state.set_pending_placement(Vector2(180,250),"archer",true)
+			await create_timer(.35).timeout
+			await _shot("lens")
+			scene.view_state.clear_pending_placement()
+			scene.game_state.gold = 1500
+			await _place("archer",Vector2(180,250))
+			scene.view_state.exit_placement()
+			scene.view_state.selected_tower_id = scene.game_state.towers[0].id
+			await create_timer(.35).timeout
+			await _shot("cards")
+			scene._on_info_pressed()
+			await create_timer(.35).timeout
+			await _shot("details")
+			scene._on_info_pressed()
+			for i in 5:
+				scene._on_path_upgrade_pressed("Top")
+			scene._on_path_upgrade_pressed("Middle")
+			await create_timer(.35).timeout
+			await _shot("lock")
 		"menu":
 			await _show(SCREEN_DIR + "MenuScreen.tscn")
 			await create_timer(1.0).timeout

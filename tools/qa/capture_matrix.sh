@@ -10,7 +10,7 @@ out_root="${1:-$repo_root/docs/qa/captures}"
 shift || true
 scenarios=("$@")
 if [ ${#scenarios[@]} -eq 0 ]; then
-  scenarios=(menu maps settings cyberdeck_shop cyberdeck_variants game_start game_selected game_details game_placement game_wave_shop game_combat game_boss game_pause end_win end_loss)
+  scenarios=(menu maps settings cyberdeck_shop cyberdeck_variants game_start tower_studio game_selected game_details game_placement game_wave_shop game_combat game_boss game_pause end_win end_loss)
 fi
 if [ -n "${QA_SIZES:-}" ]; then
   # shellcheck disable=SC2206
