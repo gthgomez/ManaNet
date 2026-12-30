@@ -22,13 +22,24 @@ const SYNERGIES: Dictionary = {
 	"archer+lightning": {
 		"id": "overcharge",
 		"name": "Overcharge",
-		"desc": "Plasma Repeater gains +10% damage while linked to Tesla Spire.",
+		"desc": "Plasma Repeater gains +10% damage while linked to Tesla Spire; every 4th landed hit deals +15% surge damage.",
 	},
 	"cannon+mage": {
 		"id": "arc_residue",
 		"name": "Arc Residue",
 		"desc": "Flux Crucible and Nova Bombard ignore +10% enemy armor while linked.",
 	},
+	"archer+conduit": {"id": "conduit_relay", "name": "Conduit Relay", "desc": "Linked defender gains +12% damage from Mana Conduit relay."},
+	"cannon+conduit": {"id": "conduit_relay", "name": "Conduit Relay", "desc": "Linked defender gains +12% damage from Mana Conduit relay."},
+	"conduit+mage": {"id": "conduit_relay", "name": "Conduit Relay", "desc": "Linked defender gains +12% damage from Mana Conduit relay."},
+	"conduit+sniper": {"id": "conduit_relay", "name": "Conduit Relay", "desc": "Linked defender gains +12% damage from Mana Conduit relay."},
+	"conduit+frost": {"id": "conduit_relay", "name": "Conduit Relay", "desc": "Linked defender gains +12% damage from Mana Conduit relay."},
+	"conduit+lightning": {"id": "conduit_relay", "name": "Conduit Relay", "desc": "Linked defender gains +12% damage from Mana Conduit relay."},
+	"frost+prism": {"id": "cryo_refract", "name": "Cryo Refraction", "desc": "Prism Array deals +15% damage to chilled or frozen targets."},
+	"cannon+entropy": {"id": "gravity_crush", "name": "Gravity Crush", "desc": "Nova Bombard deals +15% damage while linked to Entropy Well."},
+	"chrono+sniper": {"id": "stasis_lock", "name": "Stasis Lock", "desc": "Rail Ballista ignores +12% armor while linked to Chrono Anchor."},
+	"firewall+frost": {"id": "thermal_shatter", "name": "Thermal Shatter", "desc": "Firewall Gen deals +18% damage to chilled or frozen targets."},
+	"foundry+lightning": {"id": "emp_swarm", "name": "EMP Swarm", "desc": "Drone Foundry gains +12% damage and drains shields while linked."},
 }
 
 static func pair_key(type_a: String, type_b: String) -> String:
@@ -102,10 +113,22 @@ static func damage_multiplier(tower_synergies: Array, target_chilled: bool, atta
 		mult *= 1.12
 	if attacker_type == "archer" and "overcharge" in tower_synergies:
 		mult *= 1.10
+	if attacker_type != "conduit" and "conduit_relay" in tower_synergies:
+		mult *= 1.12
+	if target_chilled and attacker_type == "prism" and "cryo_refract" in tower_synergies:
+		mult *= 1.15
+	if attacker_type == "cannon" and "gravity_crush" in tower_synergies:
+		mult *= 1.15
+	if target_chilled and attacker_type == "firewall" and "thermal_shatter" in tower_synergies:
+		mult *= 1.18
+	if attacker_type == "foundry" and "emp_swarm" in tower_synergies:
+		mult *= 1.12
 	return mult
 
 ## Compute bonus armor ignore from active Mana Network synergies (pure, bounded).
 static func armor_ignore_bonus(tower_synergies: Array, attacker_type: String) -> float:
 	if (attacker_type == "mage" or attacker_type == "cannon") and "arc_residue" in tower_synergies:
 		return 0.10
+	if attacker_type == "sniper" and "stasis_lock" in tower_synergies:
+		return 0.12
 	return 0.0

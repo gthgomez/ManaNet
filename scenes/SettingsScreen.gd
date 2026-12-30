@@ -14,6 +14,7 @@ const GROUPS := {
 		["boss_slowdown","Boss slowdown","Switch to 1× for a boss wave. Restore your pace on clear."],
 		["lane_preview","Lane preview","Highlight reachable stretches while building."],
 		["mastery_style","Mastery crests","Light up defenders that have earned a variant."],
+		["show_upgrade_tutorial","Interactive tutorial","Show guided first-run steps during your opening defense."],
 	],
 	"Controls": [
 		["placement_mode","Placement style","Choose how you put defenders on the map.",["Drag & release","Tap to drop"],["drag","drop"]],

@@ -18,7 +18,7 @@ const FIELDS := [
 	"stat_perfect_waves", "stat_tower_use_by_type", "stat_tower_kills_by_type", "first_leak", "peak_live", "encounters"
 ]
 const TOWER_FIELDS := ["level", "spent_gold", "target_mode", "last_shot_ms", "burst_until",
-	"volley_counter", "drained_until", "suppressed_until"]
+	"volley_counter", "hit_counter", "drained_until", "suppressed_until"]
 
 static func encode(gs: GameState) -> Dictionary:
 	if gs.run_id.is_empty() or not gs.enemies.is_empty() or gs.lives <= 0:
@@ -99,7 +99,7 @@ static func decode(record: Dictionary) -> GameState:
 				return null
 		var tower := Tower.new(item.pos, item.type, item.id)
 		for key in TOWER_FIELDS:
-			if key == "suppressed_until" and not item.has(key):
+			if key in ["suppressed_until", "hit_counter"] and not item.has(key):
 				item[key] = 0
 			if not item.has(key) or typeof(tower.get(key)) != typeof(item[key]):
 				gs.dispose()

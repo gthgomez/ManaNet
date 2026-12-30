@@ -9,7 +9,7 @@ const Maps := preload("res://data/maps.gd")
 
 static func analyze(gs: GameState, pos: Vector2, ttype: String) -> Dictionary:
 	var preview := gs.preview_tower(ttype)
-	var reach := preview.effective_range()
+	var reach := preview.effective_range_at(pos)
 	var can_detect := preview.can_see_stealth()
 	var path: Array = gs.path
 	var covered_len := 0.0
@@ -48,7 +48,7 @@ static func analyze(gs: GameState, pos: Vector2, ttype: String) -> Dictionary:
 			if not syn.is_empty() and pos.distance_to(tower.pos) <= ManaNet.LINK_RANGE:
 				var other_name := str(Types.TOWER_TYPES.get(tower.ttype, {}).get("name", tower.ttype.capitalize()))
 				links.append("%s (%s)" % [other_name, str(syn.name)])
-	var cost := int(Types.TOWER_TYPES.get(ttype, {}).get("cost", 0))
+	var cost := gs._tower_purchase_cost(ttype) if Types.TOWER_TYPES.has(ttype) else 0
 	var remaining := gs.gold - cost
 	var tips := PackedStringArray()
 	if multi_bend:

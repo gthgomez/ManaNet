@@ -77,7 +77,7 @@ func open(tower: Tower, game_state: GameState) -> void:
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation", 8)
 	body.add_child(header)
-	var portrait := Deck.stencil(Deck.HEADS[tower.ttype])
+	var portrait := Deck.tower_icon(tower.ttype)
 	portrait.custom_minimum_size = Vector2(44,44)
 	header.add_child(portrait)
 	var labels := VBoxContainer.new()

@@ -81,7 +81,7 @@ const MAP_RECOMMEND_REASON := {
 	5: "Periodic Energy Surges boost all defender damage by +20%.",
 	6: "Blackout grid limits non-detector range — overlap detection early.",
 	7: "Elevated deck grants +150c bonus against faster incoming packs.",
-	8: "Subterranean tunnels reward tightly clustered ambush bends.",
+	8: "Central subterranean tunnel conceals threats — place detectors at exits.",
 	9: "Sacred amplification nodes grant +20% damage to nearby defenders.",
 	10: "Unstable reactor awards +15% extra wave-clear Credits.",
 	11: "Apex arena combines Energy Surges with a central Amp Node.",

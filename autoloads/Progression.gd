@@ -276,12 +276,15 @@ var pending_map_id: int = 0
 var focus_sector := -1
 var pending_mode := "beginner"
 var pending_resume := ""
+var pending_story_mission_id := ""
 const Snapshot := preload("res://simulation/core/RunSnapshot.gd")
 
 func fresh_config() -> Dictionary:
 	var cfg := get_run_config()
 	cfg.mode = pending_mode
 	cfg.run_id = "%d-%d-%d" % [int(Time.get_unix_time_from_system()), Time.get_ticks_usec(), randi()]
+	if not pending_story_mission_id.is_empty():
+		cfg.story_mission_id = pending_story_mission_id
 	return cfg
 
 func checkpoint() -> Dictionary:
@@ -441,7 +444,7 @@ func _default_settings() -> Dictionary:
 	return defaults
 
 func _default_profile() -> Dictionary:
-	var ttypes: Array = ["archer", "mage", "cannon", "sniper", "frost", "lightning"]
+	var ttypes: Array = preload("res://data/tower_types.gd").TOWER_TYPES_LIST
 	var use_counts: Dictionary = {}
 	var kill_counts: Dictionary = {}
 	var active_variants: Dictionary = {}
@@ -628,6 +631,17 @@ func _normalize_profile(profile: Dictionary) -> void:
 	for section in ["records", "reward_ledger", "checkpoint"]:
 		if not profile.get(section) is Dictionary:
 			profile[section] = {}
+	for skey in ["story_completed_missions", "story_rewarded_missions"]:
+		if not profile.get(skey) is Array:
+			profile[skey] = []
+		else:
+			var sclean: Array = []
+			for entry in profile[skey]:
+				if entry is String and entry != "" and entry not in sclean:
+					sclean.append(entry)
+			profile[skey] = sclean
+	profile["tutorial_completed"] = bool(profile.get("tutorial_completed", false))
+	profile["tutorial_reward_claimed"] = bool(profile.get("tutorial_reward_claimed", false))
 	for key in ["active_starting_tower", "active_modifier", "active_modifier_2"]:
 		var v = profile.get(key)
 		profile[key] = "" if v == null else str(v)
@@ -1568,3 +1582,57 @@ func just_won() -> bool:
 	if history.is_empty():
 		return false
 	return history[-1].get("won", false)
+
+# ---------------------------------------------------------------------------
+# Story Campaign & Interactive Onboarding persistence (atomic, non-duplicable)
+# ---------------------------------------------------------------------------
+
+func is_story_mission_completed(mission_id: String) -> bool:
+	var list = _profile.get("story_completed_missions", [])
+	return list is Array and mission_id in list
+
+func record_story_clear(mission_id: String, reward_shards: int) -> Dictionary:
+	initialize()
+	if writes_blocked() or mission_id.is_empty():
+		return {"ok": false, "first_clear": false, "bonus_shards": 0}
+	var prev := _profile.duplicate(true)
+	var done: Array = _profile.get("story_completed_missions", []).duplicate()
+	var rewarded: Array = _profile.get("story_rewarded_missions", []).duplicate()
+	var first_clear := mission_id not in done
+	if first_clear:
+		done.append(mission_id)
+	var bonus := 0
+	if mission_id not in rewarded and reward_shards > 0:
+		rewarded.append(mission_id)
+		bonus = reward_shards
+		_profile["total_rp"] = int(_profile.get("total_rp", 0)) + bonus
+		_profile["banked_rp"] = int(_profile.get("banked_rp", 0)) + bonus
+	_profile["story_completed_missions"] = done
+	_profile["story_rewarded_missions"] = rewarded
+	if not save_profile():
+		_profile = prev
+		return {"ok": false, "first_clear": false, "bonus_shards": 0}
+	return {"ok": true, "first_clear": first_clear, "bonus_shards": bonus}
+
+func is_tutorial_completed() -> bool:
+	return bool(_profile.get("tutorial_completed", false))
+
+func is_tutorial_reward_claimed() -> bool:
+	return bool(_profile.get("tutorial_reward_claimed", false))
+
+func mark_tutorial_completed(shards: int = 15) -> Dictionary:
+	initialize()
+	if writes_blocked():
+		return {"ok": false, "bonus_shards": 0}
+	var prev := _profile.duplicate(true)
+	_profile["tutorial_completed"] = true
+	var bonus := 0
+	if not bool(_profile.get("tutorial_reward_claimed", false)) and shards > 0:
+		_profile["tutorial_reward_claimed"] = true
+		bonus = shards
+		_profile["total_rp"] = int(_profile.get("total_rp", 0)) + bonus
+		_profile["banked_rp"] = int(_profile.get("banked_rp", 0)) + bonus
+	if not save_profile():
+		_profile = prev
+		return {"ok": false, "bonus_shards": 0}
+	return {"ok": true, "bonus_shards": bonus}

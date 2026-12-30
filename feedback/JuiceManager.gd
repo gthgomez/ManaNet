@@ -40,9 +40,18 @@ const _SFX_PATHS: Dictionary = {
 }
 
 const _POOL_SIZE: int = 8
+const _SFX_COOLDOWN_MS: Dictionary = {
+	SFX.ENEMY_DEATH: 75,
+	SFX.TOWER_PLACE: 60,
+	SFX.TOWER_UPGRADE: 80,
+	SFX.BTN_PRESS: 45,
+	SFX.INTEGRITY_LOST: 140,
+	SFX.ERROR: 120,
+}
 
 var _pool: Array[AudioStreamPlayer] = []
 var _pool_started_ms: Array[int] = []
+var _last_played_ms: Dictionary = {}
 var _sfx_enabled: bool = true
 var _haptics_enabled: bool = true
 var _loaded_streams: Dictionary = {}   # SFX -> AudioStream cache
@@ -129,11 +138,17 @@ func play(sfx: SFX, volume_db: float = 0.0) -> void:
 		return
 	if not sfx in _loaded_streams:
 		return
+	var now_ms := Time.get_ticks_msec()
+	var cooldown: int = int(_SFX_COOLDOWN_MS.get(sfx, 0))
+	if cooldown > 0 and now_ms - int(_last_played_ms.get(sfx, -99999)) < cooldown:
+		return
+	_last_played_ms[sfx] = now_ms
 	var player := _get_free_player()
 	player.stream = _loaded_streams[sfx]
 	player.volume_db = volume_db
+	player.pitch_scale = randf_range(0.95, 1.05) if sfx in [SFX.ENEMY_DEATH, SFX.TOWER_PLACE] else 1.0
 	player.play()
-	_pool_started_ms[_pool.find(player)] = Time.get_ticks_msec()
+	_pool_started_ms[_pool.find(player)] = now_ms
 
 func vibrate(duration_ms: int = 50) -> void:
 	if _haptics_enabled and OS.get_name() == "Android":

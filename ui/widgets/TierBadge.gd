@@ -20,7 +20,7 @@ func _draw() -> void:
 		return
 	var p := size*.5 - Vector2(0,4)
 	var ink: Color = Rig.COLORS[path]
-	var sides := Types.TOWER_TYPES_LIST.find(kind)+3
+	var sides := mini(10, maxi(3, Types.TOWER_TYPES_LIST.find(kind)+3))
 	var rim := PackedVector2Array()
 	for i in sides+1:
 		rim.append(p+Vector2.UP.rotated(TAU*i/sides)*14.)

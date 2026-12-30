@@ -8,12 +8,12 @@ var icon: TextureRect
 func show_build(t: Tower, animate: bool) -> void:
 	unit = t
 	if not icon:
-		icon = Deck.stencil(Deck.HEADS[t.ttype])
+		icon = Deck.tower_icon(t.ttype)
 		icon.position = Vector2(9,8)
 		icon.size = Vector2(48,48)
 		icon.show_behind_parent = true
 		add_child(icon)
-	(icon.texture as AtlasTexture).region = Deck.HEADS[t.ttype]
+	Deck.apply_tower_icon(icon, t.ttype)
 	set_process(animate)
 	queue_redraw()
 

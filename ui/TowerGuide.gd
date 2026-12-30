@@ -10,6 +10,12 @@ const NOTES := {
 	"sniper": "Long sightlines and stealth detection. Pair with Tesla Spire against packs.",
 	"frost": "Slows targets but lacks raw power. Pair with Rail Ballista for shatters.",
 	"lightning": "Fast instant hits at short range. Pair with Rail Ballista to reveal targets."
+	,"conduit": "Network hub that hits multiple targets and accelerates nearby allies."
+	,"prism": "Detects stealth and splits a refracting beam across nearby enemies."
+	,"foundry": "Launches long-range homing micro-drones to finish escaping packs."
+	,"entropy": "Gravity vortex that chills and exposes clusters to bonus team damage."
+	,"chrono": "Temporal detector that rewinds ground threats and interrupts abilities."
+	,"firewall": "Anti-swarm thermal barrier inflicting burn DoT and armor melt."
 }
 const TIERS := {
 	"root": ["Binding Charge","Neural Snare","Static Prison","System Arrest","Absolute Lockdown"],
@@ -30,6 +36,9 @@ const TIERS := {
 	"voltage": ["Charge Cell","Capacitor","Arc Bank","High Voltage","Storm Core"],
 	"flare": ["Flash","Signal Flare","Arc Light","Pulse Scan","Daybreak"],
 	"disrupt": ["Interference","Jammer","Blackout","Null Field","Shutdown"]
+	,"relay": ["Bridge Node","Dual Relay","Triad Link","Mesh Hub","Arc Backbone"]
+	,"haste": ["Pulse Sync","Clock Share","Phase Boost","Overclock Bus","Sync Matrix"]
+	,"refract": ["Split Lens","Twin Prism","Tri-Beam","Spectrum Web","Starlight"]
 }
 const TIPS := {
 	"root": "Stop movement on hit. Give slow weapons another shot.",
@@ -50,6 +59,9 @@ const TIPS := {
 	"voltage": "Extend range and build charge on repeated hits. Keep one target in sight.",
 	"flare": "Reveal the target to allies and fire faster.",
 	"disrupt": "Interrupt abilities, strip wards and damage shields. Prioritize support units."
+	,"relay": "Pulse extra targets inside range and widen network relay reach."
+	,"haste": "Accelerate attack rate of nearby allied defenders."
+	,"refract": "Split beam damage across additional nearby threats."
 }
 
 static func title(t: Tower, path: String, tier: int) -> String:
