@@ -261,7 +261,7 @@ const INSTABILITIES := [
 	{"id": "mana_storm", "name": "Mana Storm", "desc": "Denser corrupted packs push the grid harder; periodic link disturbance.", "speed_mult": 1.0, "interval_mult": 0.92, "reward_mult": 1.0, "debt_advance": 0, "bonus_mult": 1.0},
 	{"id": "ghost_signal", "name": "Ghost Signal", "desc": "Stealth units surge through the lane — verify detection coverage.", "speed_mult": 1.0, "interval_mult": 1.0, "reward_mult": 1.0, "debt_advance": 0, "bonus_mult": 1.0},
 	{"id": "overclock", "name": "Overclock", "desc": "Enemies accelerate (+12% speed) under unstable network current.", "speed_mult": 1.12, "interval_mult": 0.88, "reward_mult": 1.0, "debt_advance": 0, "bonus_mult": 1.0},
-	{"id": "corrupted_economy", "name": "Corrupted Economy", "desc": "Heavy elites yield +20% kill Credits with tougher waves.", "speed_mult": 1.0, "interval_mult": 1.0, "reward_mult": 1.20, "debt_advance": 0, "bonus_mult": 0.85},
+	{"id": "corrupted_economy", "name": "Corrupted Economy", "desc": "All non-summoned kills yield +20% Credits; wave-clear bonus -15%.", "speed_mult": 1.0, "interval_mult": 1.0, "reward_mult": 1.20, "debt_advance": 0, "bonus_mult": 0.85},
 	{"id": "fracture", "name": "Fracture", "desc": "Mixed elite pressure adds extra Armored Tank escorts.", "speed_mult": 1.04, "interval_mult": 0.95, "reward_mult": 1.05, "debt_advance": 0, "bonus_mult": 1.0},
 	{"id": "energy_debt", "name": "Energy Debt", "desc": "Instant +120 Credit advance at block start; wave-clear bonus -25%.", "speed_mult": 1.0, "interval_mult": 1.0, "reward_mult": 1.0, "debt_advance": 120, "bonus_mult": 0.75},
 ]

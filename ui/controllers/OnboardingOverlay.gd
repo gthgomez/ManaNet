@@ -43,7 +43,7 @@ func _init(hud_layer: CanvasLayer, on_complete: Callable = Callable()) -> void:
 	skip_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(skip_btn)
 
-func maybe_start(is_story: bool, is_exercise: bool) -> void:
+func maybe_start(_is_story: bool, is_exercise: bool) -> void:
 	if is_exercise:
 		return
 	var enabled := bool(Progression.get_settings().get("show_upgrade_tutorial", true))
@@ -81,12 +81,22 @@ func _refresh() -> void:
 		panel.visible = false
 		return
 	panel.visible = true
+	var step_id := str(step.get("id", ""))
 	title_lbl.text = "GUIDE %d/%d · %s" % [tracker.step_index + 1, Tracker.STEPS.size(), str(step.title)]
 	prompt_lbl.text = str(step.prompt)
+	if step_id == "claim_reward":
+		skip_btn.text = "Claim" if not tracker.reward_claimed else "Done"
+		skip_btn.custom_minimum_size = Vector2(62, 34)
+	else:
+		skip_btn.text = "Skip"
+		skip_btn.custom_minimum_size = Vector2(54, 34)
 
 func _on_skip() -> void:
+	var step := tracker.current_step()
+	if str(step.get("id", "")) == "claim_reward":
+		notify("claim_reward")
+		return
 	tracker.skip()
-	Progression.set_setting("show_upgrade_tutorial", false)
 	panel.visible = false
 
 func layout(viewport: Vector2, top_bar_end_y: float) -> void:

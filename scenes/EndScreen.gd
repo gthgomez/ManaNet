@@ -157,12 +157,17 @@ func _ready() -> void:
 		var sid := str(stats.get("story_mission_id", ""))
 		var sok := bool(stats.get("story_complete", false))
 		var sbonus := int(stats.get("story_bonus_shards", 0))
+		var snext := str(stats.get("story_next_id", ""))
 		_title_lbl.text = "MISSION CLEARED" if sok else "OBJECTIVE FAILED"
 		_title_lbl.add_theme_color_override("font_color", UI.MINT if sok else UI.ROSE)
 		_sub_lbl.text = "Story %s  ·  %s" % [sid, str(stats.get("story_objective", ""))]
 		if sbonus > 0:
 			_add_stat("First-Clear Bonus", "+%d Shards" % sbonus, UI.SUN)
 		_map_btn.text = "Story Campaign"
+		if sok and not snext.is_empty() and not save_failed:
+			_next_btn = UI.button("Next Mission", _on_next_story.bind(snext), "gold", 13)
+			$Panel/VBox/BtnRow.add_child(_next_btn)
+			_apply_layout()
 	elif won and stats.has("run_id") and not save_failed:
 		_sub_lbl.text = "%s  ·  Chapter %d secured" % [map_name,goal]
 		_routes(goal)
@@ -353,11 +358,33 @@ func _on_retry_save() -> void:
 	# Rebuild the normal result controls, including replay and saved chapter routes.
 	_fade_to("res://scenes/EndScreen.tscn")
 
+func _on_next_story(next_id: String) -> void:
+	var all_m := preload("res://simulation/core/StoryCampaign.gd").all_missions()
+	for m in all_m:
+		if str(m.id) == next_id:
+			Progression.pending_resume = ""
+			Progression.pending_map_id = int(m.map_id)
+			Progression.pending_mode = str(m.mode)
+			Progression.pending_story_mission_id = next_id
+			_fade_to("res://scenes/GameScreen.tscn")
+			return
+	_fade_to("res://scenes/StoryCampaignScreen.tscn")
+
 func _on_retry() -> void:
 	if not _exercise.is_empty():
 		if Progression.lab.queue(Progression.lab.origin,_exercise):
 			_fade_to("res://scenes/GameScreen.tscn")
 		return
+	var sid := str(Progression.pending_end_stats.get("story_mission_id", ""))
+	Progression.pending_story_mission_id = sid
+	if not sid.is_empty():
+		var all_m := preload("res://simulation/core/StoryCampaign.gd").all_missions()
+		for m in all_m:
+			if str(m.id) == sid:
+				Progression.pending_map_id = int(m.map_id)
+				Progression.pending_mode = str(m.mode)
+				_fade_to("res://scenes/GameScreen.tscn")
+				return
 	var map_id: int = Progression.pending_end_stats.get("map_id", get_meta("map_id", 0))
 	Progression.pending_map_id = map_id
 	_fade_to("res://scenes/GameScreen.tscn")

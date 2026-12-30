@@ -1608,6 +1608,11 @@ func _process(_delta: float) -> void:
 			_onboarding.notify("learn_resources")
 		if game_state.wave >= 2:
 			_onboarding.notify("spot_cluster")
+		if str(_onboarding.tracker.current_step().get("id", "")) == "area_damage":
+			for _tw in game_state.towers:
+				if _tw.ttype in ["cannon", "mage", "firewall", "entropy"]:
+					_onboarding.notify("area_damage")
+					break
 		if game_state.wave >= 5:
 			_onboarding.notify("boss_encounter")
 	renderer.plan_entries = _plan_ctrl.plan.entries if (_plan_ctrl != null and _plan_ctrl.active) else []
@@ -1722,10 +1727,10 @@ func _update_hud(now_ms: int) -> void:
 	# The tower-details overlay auto-pauses; it must not summon a pause modal on
 	# top of itself (the two were rendering simultaneously).
 	_save_btn.visible = game_state.exercise.is_empty() and game_state.wave_ready and game_state.stat_waves_survived > 0
-	var pause_visible: bool = game_state.paused and game_state.game_state == "playing" and not details_visible
+	var proto_visible: bool = _protocol_modal != null and _protocol_modal.is_open()
+	var pause_visible: bool = game_state.paused and game_state.game_state == "playing" and not details_visible and not proto_visible
 	var has_pending: bool = view_state.has_pending_placement()
 	var wave_shop_visible: bool = game_state.wave_shop_pending
-	var proto_visible: bool = _protocol_modal != null and _protocol_modal.is_open()
 	var blocking_menu_visible: bool = wave_shop_visible or promo_visible or pause_visible or has_pending or details_visible or proto_visible
 	var menu_overlay_visible: bool = wave_shop_visible or promo_visible or pause_visible or details_visible or proto_visible
 	if _plan_ctrl != null:
@@ -2467,6 +2472,7 @@ func _save_and_exit() -> void:
 func _leave_run_to_menu() -> void:
 	view_state.confirm_quit = false
 	_quit_leave_unsaved = false
+	Progression.pending_story_mission_id = ""
 	# A stale result must not leak into a later EndScreen after an abandon.
 	# A failed save keeps its pending retry on Progression; it is not a result card.
 	if not Progression.has_pending_run():
@@ -2646,6 +2652,12 @@ func _restart_current_run() -> void:
 		return
 	Progression.lab.reset()
 	_preview_wave = -1
+	_protocols_offered_waves.clear()
+	if _protocol_modal != null and _protocol_modal.is_open():
+		_protocol_modal.modal.visible = false
+	if _plan_ctrl != null:
+		_plan_ctrl.exit_mode()
+	renderer.plan_entries = []
 	var map_id: int = game_state.map_id
 	var map_data: Dictionary = _MAPS.MAPS[map_id]
 	var run_config: Dictionary = Progression.fresh_config()
@@ -2673,6 +2685,8 @@ func _restart_current_run() -> void:
 	_prev_kills = game_state.stat_enemies_killed
 	_prev_wave_shop_pending = game_state.wave_shop_pending
 	_hud_rects_ready = false
+	if _onboarding != null:
+		_onboarding.maybe_start(not str(game_state._run_config.get("story_mission_id", "")).is_empty(), not game_state.exercise.is_empty())
 	set_process(true)
 	view_state.show_toast("Game restarted.", Time.get_ticks_msec(), 900)
 

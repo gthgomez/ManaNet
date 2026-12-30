@@ -86,6 +86,11 @@ func _test_onboarding_and_story_persistence() -> void:
 	_check(ob.title_lbl.text.contains("2/10"), "J2: OnboardingOverlay advances to step 2/10 on real event")
 	ob.notify("wrong_event")
 	_check(ob.title_lbl.text.contains("2/10"), "J2: OnboardingOverlay ignores out-of-order event")
+	for step_ev in ["check_coverage", "start_wave", "observe_combat", "learn_resources", "purchase_upgrade", "spot_cluster", "area_damage", "boss_encounter"]:
+		ob.notify(step_ev)
+	_check(ob.title_lbl.text.contains("10/10") and ob.skip_btn.text == "Claim", "P1-1: OnboardingOverlay reaches step 10/10 with Claim button")
+	ob._on_skip()
+	_check(ob.tracker.completed and not ob.panel.visible, "P1-1: clicking Claim completes onboarding cleanly")
 	layer.queue_free()
 
 func _test_story_campaign_screen() -> void:

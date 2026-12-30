@@ -131,7 +131,7 @@ const UPGRADE_PATHS: Dictionary = {
 		},
 		{
 			"path": "Middle", "name": "Thermal Focus", "tiers": [1.12, 1.18, 1.24, 1.32, 1.44],
-			"special": "voltage",
+			"special": "beam_lock",
 			"desc": "Sustained beam lock ramps damage on the same target.\n+6% damage per consecutive hit (max 10 stacks).",
 		},
 		{
@@ -239,6 +239,7 @@ static func effect_value(tower, special: String) -> String:
 		"relay": return "%d tgts" % tower.conduit_targets()
 		"haste": return "%d%%" % roundi(100.0 * (1.0 - tower.conduit_haste_mult()))
 		"refract": return "%d splits" % tower.prism_splits()
+		"beam_lock": return "+6%/hit" if tower.tracker.path_levels["Middle"] > 0 else "0%"
 	return ""
 
 const EFFECT_NAMES := {
@@ -247,7 +248,7 @@ const EFFECT_NAMES := {
 	"rapid": "Delay", "shock": "Stun", "crit": "Critical", "reveal": "Range",
 	"voltage": "Range", "armor": "Pierce", "fragile": "Chill", "shatter": "Freeze",
 	"rewind": "Recall", "flare": "Reveal", "disrupt": "EMP",
-	"relay": "Targets", "haste": "Haste", "refract": "Splits"
+	"relay": "Targets", "haste": "Haste", "refract": "Splits", "beam_lock": "Lock"
 }
 
 static func change(tower, path: String, compact := false) -> String:
@@ -261,7 +262,7 @@ static func change(tower, path: String, compact := false) -> String:
 	var after := effect_value(projected, special)
 	if special == "transmute" and level == 0:
 		return "+1-3c on kill"
-	if special == "shatter" and level == 0:
+	if special == "shatter" and level == 0 and tower.ttype == "frost":
 		return "Power + freeze T2" if compact else "Boost power now, freeze from tier 2"
 	if special == "disrupt" and level == 0:
 		return ("EMP " if compact else "Interrupt abilities for ") + after

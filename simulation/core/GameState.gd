@@ -1329,10 +1329,10 @@ func apply_hit(tower: Tower, target: Enemy, damage: int, now_ms: int) -> void:
 	if target.vulnerable_until > now_ms:
 		damage = int(round(float(damage) * target.vulnerable_mult))
 
-	# 1. Fragile Check (Nearby Frost Towers)
+	# 1. Fragile Check (Nearby Frost or Entropy Towers)
 	var frag_mult: float = 1.0
 	for t in towers:
-		if t.ttype == "frost" and t.fragile_multiplier() > 1.0:
+		if t.ttype in ["frost", "entropy"] and t.fragile_multiplier() > 1.0:
 			if t.pos.distance_to(target.pos) <= t.effective_range() + 10.0:
 				frag_mult = 1.15
 				break
@@ -1394,6 +1394,13 @@ func apply_hit(tower: Tower, target: Enemy, damage: int, now_ms: int) -> void:
 				_arc_residue_saved_armor = target.armor
 				target.armor = maxf(0.0, target.armor - arm_bonus * syn_scale)
 				network_trigger_count += 1
+			# EMP Swarm synergy: linked Drone Foundry drains shields & clears ward.
+			if tower.ttype == "foundry" and "emp_swarm" in _t_syns and (target.shields > 0 or target.ward_hp > 0):
+				var drain := maxi(1, int(round(12.0 * syn_scale)))
+				target.shields = maxi(0, target.shields - drain)
+				target.ward_hp = 0
+				add_effect("ring", target.pos, now_ms, 240, -1, target.radius + 9, Color(0.32, 0.90, 1.0))
+				network_trigger_count += 1
 	var dist_dmg_mult := DistrictMech.damage_multiplier(map_id, tower.pos, now_ms)
 	if not is_equal_approx(dist_dmg_mult, 1.0):
 		damage = maxi(1, int(round(float(damage) * dist_dmg_mult)))
@@ -1405,8 +1412,9 @@ func apply_hit(tower: Tower, target: Enemy, damage: int, now_ms: int) -> void:
 	if target.type_name == "BossSingularity" and target.stage == 3:
 		damage = roundi(damage * 1.35)
 	var before := target.durability()
+	var _plates_before := target.plates
 	var killed: bool = target.take_damage(damage)
-	if _arc_residue_saved_armor >= 0.0:
+	if _arc_residue_saved_armor >= 0.0 and target.plates == _plates_before:
 		target.armor = _arc_residue_saved_armor
 	tower.record_damage(before, target)
 	target.last_damage_type = tower.ttype
@@ -1463,8 +1471,8 @@ func apply_hit(tower: Tower, target: Enemy, damage: int, now_ms: int) -> void:
 		var b_dps: int = tower.burn_dps(damage)
 		if b_dps > 0:
 			# Burn attribution: the mage that applied the burn owns its kills.
-			target.burn_source_type = tower.ttype
 			if b_dps >= target.burn_dps:
+				target.burn_source_type = tower.ttype
 				target.burn_tower_id = tower.id
 			# Runic Mage — Resonance: reset burn timer on already-burning enemies
 			var is_resonance: bool = tower.variant_key == "mage_runic"
@@ -1632,8 +1640,8 @@ func apply_hit(tower: Tower, target: Enemy, damage: int, now_ms: int) -> void:
 			if target.pos.distance_to(e.pos) <= float(fw_r):
 				_apply_secondary_damage(tower, e, maxi(1, int(round(float(damage) * 0.45))))
 		var fw_dps: int = tower.burn_dps(damage)
-		target.burn_source_type = tower.ttype
 		if fw_dps >= target.burn_dps:
+			target.burn_source_type = tower.ttype
 			target.burn_tower_id = tower.id
 		target.burn_dps = maxi(target.burn_dps, fw_dps)
 		target.burn_until = maxi(target.burn_until, now_ms + tower.burn_duration_ms())
@@ -1775,10 +1783,17 @@ func _advance_combat(now_ms: int, sim_dt_ms: float) -> void:
 
 		_tick_support(enemy, sim_ms)
 		_chapter_ability(enemy, sim_ms, reinforcements)
-		# The Undergrid: central subterranean tunnel conceals unrevealed threats.
-		if DistrictMech.in_undergrid_tunnel(map_id, enemy.pos) and enemy.revealed_until < sim_ms:
-			enemy.stealthed = true
 		var leaked: bool = enemy.move(sim_ms, sim_dt_ms)
+		# The Undergrid: central subterranean tunnel conceals unrevealed threats
+		# only while inside; non-innate stealth clears immediately upon exit.
+		if not leaked:
+			if DistrictMech.in_undergrid_tunnel(map_id, enemy.pos):
+				if enemy.revealed_until < sim_ms and not enemy.stealthed:
+					enemy.tunnel_veiled = true
+					enemy.stealthed = true
+			elif enemy.tunnel_veiled:
+				enemy.tunnel_veiled = false
+				enemy.stealthed = false
 		if leaked:
 			leaked_enemies.append(enemy)
 	enemies.append_array(reinforcements)

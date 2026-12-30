@@ -252,8 +252,9 @@ func _test_city() -> void:
 			for level in range(1,6):
 				var caption := Guide.title(specimen,path,level)
 				if detail.contains(caption):
-					names[caption] = true
-	_check(names.size() == 90, "all ninety named tiers appear in the guide")
+					names["%s:%s:%d" % [kind, path, level]] = true
+	var expected_tiers := Guide.Types.TOWER_TYPES_LIST.size() * Guide.PATHS.size() * 5
+	_check(names.size() == expected_tiers, "all %d named tiers appear in the guide" % expected_tiers)
 	_check(codex.visible and not menu._library.visible, "Codex opens from Intel")
 	await _click_control(codex.cards.Top[1])
 	codex._add("Middle")
