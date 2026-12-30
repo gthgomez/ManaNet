@@ -84,11 +84,14 @@ static func card_layout(icon: TextureRect, title: Label, price: Label, w: float,
 		coin.position = Vector2(-font_px-4.,1.)
 		coin.size = Vector2(font_px+1,h*.27)
 	else:
+		var small_px := clampi(int(w * .115), 9, 11)
+		title.add_theme_font_size_override("font_size", small_px)
 		icon.position = Vector2(w*.29,3.)
 		icon.size = Vector2(w*.42,h*.37)
 		title.text = title.text.replace("\n"," ")
-		title.position = Vector2(1.,h*.39)
-		title.size = Vector2(w-2.,h*.37)
+		title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		title.position = Vector2(2.,h*.39)
+		title.size = Vector2(w-4.,h*.37)
 		price.position = Vector2(0,h*.732)
 		price.size = Vector2(w,h*.25)
 

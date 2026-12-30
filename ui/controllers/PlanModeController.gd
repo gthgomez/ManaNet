@@ -125,12 +125,18 @@ func refresh(gs: GameState) -> void:
 	deploy_btn.disabled = not valid
 
 func layout(viewport: Vector2, anchor_btn: Control, top_bar_end_y: float, shop_top_y: float) -> void:
-	if anchor_btn != null and anchor_btn.is_visible_in_tree():
+	var docked := viewport.x >= 790.0 and viewport.y >= 460.0
+	var bw := 78.0 if active else 66.0
+	var bh := 34.0 if docked else 40.0
+	if docked:
+		var bx := anchor_btn.position.x if anchor_btn != null else 12.0
+		var by := shop_top_y - bh - 12.0
+		Layout.apply_rect(toggle_btn, Rect2(Vector2(bx, by), Vector2(bw, bh)))
+	elif anchor_btn != null:
 		var bx := anchor_btn.position.x + anchor_btn.size.x + 8.0
-		var bw := 78.0 if active else 66.0
 		if bx + bw > viewport.x - 8.0:
 			bx = maxf(8.0, anchor_btn.position.x - bw - 8.0)
-		Layout.apply_rect(toggle_btn, Rect2(Vector2(bx, anchor_btn.position.y + (anchor_btn.size.y - 40.0) * 0.5), Vector2(bw, 40.0)))
+		Layout.apply_rect(toggle_btn, Rect2(Vector2(bx, anchor_btn.position.y + (anchor_btn.size.y - bh) * 0.5), Vector2(bw, bh)))
 	var bar_w := minf(480.0, viewport.x - 16.0)
 	var bar_h := 72.0 if viewport.y < 380.0 else 78.0
 	var bar_y := maxf(top_bar_end_y + 4.0, shop_top_y - bar_h - 6.0)

@@ -1753,9 +1753,11 @@ func _update_hud(now_ms: int) -> void:
 
 	# A pending placement owns the banner until the player confirms or cancels.
 	# Compact HUDs also use this space for toasts during ordinary gameplay.
+	if _onboarding != null:
+		_onboarding.panel.visible = _onboarding.tracker.active and not menu_overlay_visible and sel == null and not has_pending
 	if _instruction_banner != null:
 		_preview_icon.hide()
-		if menu_overlay_visible or (sel != null and _tower_panel.visible):
+		if menu_overlay_visible or (sel != null and _tower_panel.visible) or (_onboarding != null and _onboarding.panel.visible and compact_hud):
 			_instruction_banner.visible = false
 		elif view_state.has_pending_placement():
 			_instruction_banner.visible = true
