@@ -245,19 +245,22 @@ func _build_ui() -> void:
 	_mode_row.add_theme_constant_override("separation", 6)
 	_right_col.add_child(_mode_row)
 
-	_campaign_btn = UI.button("Campaign (Active)", func(): pass, "selected", 13)
+	_campaign_btn = UI.button("Campaign", func(): pass, "selected", 12)
 	_campaign_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_campaign_btn.custom_minimum_size.y = 40
+	_campaign_btn.clip_text = true
+	_campaign_btn.custom_minimum_size = Vector2(0, 40)
 	_mode_row.add_child(_campaign_btn)
 
-	_endless_btn = UI.button("Endless", _on_endless_pressed, "quiet", 13)
+	_endless_btn = UI.button("Endless", _on_endless_pressed, "quiet", 12)
 	_endless_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_endless_btn.custom_minimum_size.y = 40
+	_endless_btn.clip_text = true
+	_endless_btn.custom_minimum_size = Vector2(0, 40)
 	_mode_row.add_child(_endless_btn)
 
-	_network_btn = UI.button("Mana Net: OFF", _on_toggle_network, "quiet", 12)
+	_network_btn = UI.button("Net: OFF", _on_toggle_network, "quiet", 12)
 	_network_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_network_btn.custom_minimum_size.y = 40
+	_network_btn.clip_text = true
+	_network_btn.custom_minimum_size = Vector2(0, 40)
 	_network_btn.tooltip_text = "Opt-in ruleset: nearby compatible defenders link (max 2 links) for mechanical synergies."
 	_mode_row.add_child(_network_btn)
 
@@ -543,16 +546,16 @@ func _refresh_all() -> void:
 	var endless_ready := _can_resume_endless()
 	_endless_btn.disabled = not endless_ready
 	if endless_ready:
-		_endless_btn.text = "Enter Endless (Saved W%d)" % int(_saved_info.wave)
+		_endless_btn.text = "Endless W%d" % int(_saved_info.wave)
 		UI.style(_endless_btn, "gold", 12)
 		_mode_hint.text = "Your saved Wave 60 victory on this map can enter Endless (6 Shards per 5 clears)."
 	else:
-		_endless_btn.text = "Endless (Locked)"
+		_endless_btn.text = "Endless"
 		UI.style(_endless_btn, "quiet", 12)
 		_mode_hint.text = "Clear a campaign victory checkpoint (Wave 60) to enter Endless mode."
 	var net_on := bool(Progression.get_settings().get("mana_network_enabled", false))
 	if _network_btn:
-		_network_btn.text = "Mana Net: ON" if net_on else "Mana Net: OFF"
+		_network_btn.text = "Net: ON" if net_on else "Net: OFF"
 		UI.style(_network_btn, "selected" if net_on else "quiet", 12)
 		if net_on:
 			_mode_hint.text += " Mana Network active (Cryo+Tesla, Cryo+Nova, Tesla+Plasma, Flux+Nova)."

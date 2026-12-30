@@ -33,6 +33,8 @@ func _init() -> void:
 	_test_endless_instabilities()
 	_test_legendary_protocols()
 	_test_boss_briefings()
+	_test_placement_advisor_and_plan()
+	_test_onboarding_tracker()
 	_test_next_unlock()
 	_test_snapshot_compat()
 	print("next_evolution_checks: %d passed, %d failed" % [_passed, _failed])
@@ -234,6 +236,44 @@ func _test_legendary_protocols() -> void:
 	if dec != null:
 		dec.dispose()
 	gs.dispose()
+
+func _test_placement_advisor_and_plan() -> void:
+	const Advisor := preload("res://ui/controllers/PlacementAdvisor.gd")
+	const Plan := preload("res://simulation/core/BuildPlan.gd")
+	var gs := GameState.new(Maps.MAPS[0].path, {"mode": "beginner", "rng_seed": 42, "mana_network_enabled": true}, 0)
+	gs.gold = 500
+	var info := Advisor.analyze(gs, Vector2(200, 220), "frost")
+	_check(int(info.get("covered_px", 0)) > 0, "PlacementAdvisor computes positive route coverage")
+	_check(int(info.get("remaining_credits", -1)) == gs.gold - int(preload("res://data/tower_types.gd").TOWER_TYPES["frost"].cost),
+		"PlacementAdvisor computes accurate remaining Credits")
+	# BuildPlan atomic validation, undo/redo, overlap guard, and commit
+	var plan := Plan.new()
+	_check(plan.add_ghost("frost", Vector2(180, 220)), "BuildPlan adds ghost 1")
+	_check(plan.add_ghost("lightning", Vector2(185, 220)), "BuildPlan adds overlapping ghost 2")
+	var bad := plan.validate(gs)
+	_check(not bool(bad.get("ok", true)), "BuildPlan rejects overlapping ghosts without spending Credits")
+	_check(gs.gold == 500, "BuildPlan validation leaves Credits untouched")
+	_check(plan.undo(), "BuildPlan undo removes ghost 2")
+	_check(plan.add_ghost("lightning", Vector2(180, 150)), "BuildPlan adds non-overlapping ghost 2")
+	var links := plan.preview_links(gs)
+	_check(links.size() == 1, "BuildPlan previews Mana Network link between planned ghosts")
+	var ok := plan.commit(gs)
+	_check(bool(ok.get("ok", false)) and int(ok.get("placed", 0)) == 2, "BuildPlan commits both ghosts atomically")
+	_check(gs.towers.size() == 2 and gs.network_links.size() == 1, "committed plan produces real linked towers")
+	gs.dispose()
+
+func _test_onboarding_tracker() -> void:
+	const Onboarding := preload("res://ui/controllers/OnboardingTracker.gd")
+	var ob := Onboarding.new()
+	ob.start()
+	_check(ob.active and str(ob.current_step().get("id", "")) == "place_defender", "onboarding starts at place_defender")
+	_check(not ob.advance_for_event("boss_encounter"), "onboarding rejects out-of-order event")
+	for step in Onboarding.STEPS:
+		_check(ob.advance_for_event(str(step.id)), "onboarding advances %s" % str(step.id))
+	_check(ob.completed and not ob.active, "onboarding completes after all 10 steps")
+	_check(ob.can_claim_reward(), "tutorial reward claimable once")
+	_check(ob.mark_reward_claimed(), "first reward claim succeeds")
+	_check(not ob.mark_reward_claimed(), "duplicate tutorial reward prevented")
 
 func _test_boss_briefings() -> void:
 	for w in Director.BOSSES.keys():

@@ -306,29 +306,24 @@ static func generate(run_seed: int, map_id: int, mode: String, wave: int) -> Arr
 	var groups := []
 	var start := 0
 	var left := budget(wave)
-	if inst_id == "mana_storm":
-		left = roundi(left * 1.15)
 	if boss:
 		var id: String = ELITES[stream.randi_range(0,ELITES.size()-1)]
 		groups.append(group(id,0,1000,1,true))
 		left -= int(ROSTER[id][2])
 		start = 1000
-	# Instability-driven deterministic encounter mutations
-	if not rest and inst_id == "ghost_signal":
-		var g_count := 3 if left >= 12 else 1
-		groups.append(group("FastScout", start, maxi(180, roundi(360 * inst_interval_mult)), g_count, false, []))
-		start += g_count * maxi(180, roundi(360 * inst_interval_mult))
-		left = maxi(0, left - g_count * int(ROSTER["FastScout"][2]))
-	elif not rest and inst_id == "corrupted_economy":
-		var e_count := 2 if left >= 12 else 1
-		groups.append(group("ArmoredTank", start, maxi(220, roundi(440 * inst_interval_mult)), e_count, false, []))
-		start += e_count * maxi(220, roundi(440 * inst_interval_mult))
-		left = maxi(0, left - e_count * int(ROSTER["ArmoredTank"][2]))
-	elif not rest and inst_id == "fracture":
-		var f_count := 2 if left >= 16 else 1
-		groups.append(group("HeavyBrute", start, maxi(240, roundi(460 * inst_interval_mult)), f_count, false, []))
-		start += f_count * maxi(240, roundi(460 * inst_interval_mult))
-		left = maxi(0, left - f_count * int(ROSTER["HeavyBrute"][2]))
+	# Instability-driven deterministic encounter mutations (strictly bounded within wave budget).
+	if not rest and inst_id == "ghost_signal" and left >= 12:
+		groups.append(group("FastScout", start, maxi(180, roundi(360 * inst_interval_mult)), 2, false, []))
+		start += 2 * maxi(180, roundi(360 * inst_interval_mult))
+		left -= 2 * int(ROSTER["FastScout"][2])
+	elif not rest and inst_id == "corrupted_economy" and left >= 12:
+		groups.append(group("ArmoredTank", start, maxi(220, roundi(440 * inst_interval_mult)), 2, false, []))
+		start += 2 * maxi(220, roundi(440 * inst_interval_mult))
+		left -= 2 * int(ROSTER["ArmoredTank"][2])
+	elif not rest and inst_id == "fracture" and left >= 12:
+		groups.append(group("HeavyBrute", start, maxi(240, roundi(460 * inst_interval_mult)), 2, false, []))
+		start += 2 * maxi(240, roundi(460 * inst_interval_mult))
+		left -= 2 * int(ROSTER["HeavyBrute"][2])
 	var tagged := false
 	var ids := pattern.split(" ")
 	for i in ids.size():
@@ -344,7 +339,7 @@ static func generate(run_seed: int, map_id: int, mode: String, wave: int) -> Arr
 					tags.append(second)
 					break
 		var cost := int(ROSTER[unit][2]) + tags.size()
-		var cap := 2 if unit in SUPPORT else (3 if "Volatile" in tags else (11 if inst_id == "mana_storm" else 9))
+		var cap := 2 if unit in SUPPORT else (3 if "Volatile" in tags else 9)
 		var amount := mini(cap, mini(left / cost, stream.randi_range(6,9)))
 		if amount < 1:
 			break
