@@ -11,7 +11,7 @@ const Director := preload("res://simulation/core/WaveDirector.gd")
 const BASE_STARTING_GOLD: int = 300
 
 ## Single authoritative resolver for starting resources, campaign length, and
-## modifier rules shared by both GameState.reset() and pre-game UI previews.
+## modifier rules shared by both GameState._init() and pre-game UI previews.
 static func resolve_starting_conditions(p_map_id: int, p_mode: String, cfg: Dictionary) -> Dictionary:
 	var resolved_mode := p_mode if Director.GOALS.has(p_mode) else "beginner"
 	var goal_waves := int(Director.GOALS[resolved_mode])

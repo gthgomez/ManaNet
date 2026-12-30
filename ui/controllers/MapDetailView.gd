@@ -291,7 +291,7 @@ func _build_ui() -> void:
 	intel_row.add_theme_constant_override("separation", 6)
 	_right_col.add_child(intel_row)
 
-	_intel_toggle = UI.button("Strategic Intel  ▾", _toggle_intel, "quiet", 12)
+	_intel_toggle = UI.button("Strategic Intel  +", _toggle_intel, "quiet", 12)
 	_intel_toggle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_intel_toggle.custom_minimum_size.y = 38
 	intel_row.add_child(_intel_toggle)
@@ -379,7 +379,7 @@ func _apply_layout() -> void:
 	_diff_grid.columns = 2 if (w >= 420 and not tiny) else (2 if w >= 520 else 1)
 	_title_lbl.add_theme_font_size_override("font_size", 15 if tiny else 22)
 	_back_btn.custom_minimum_size = Vector2(78 if tiny else 92, 34 if tiny else Layout.MIN_TOUCH_HEIGHT)
-	_fav_btn.custom_minimum_size = Vector2(36 if tiny else Layout.MIN_TOUCH_HEIGHT, 34 if tiny else Layout.MIN_TOUCH_HEIGHT)
+	_fav_btn.custom_minimum_size = Vector2(54 if tiny else 60, 34 if tiny else Layout.MIN_TOUCH_HEIGHT)
 	if stack:
 		_left_col.custom_minimum_size = Vector2(0, clampf(h * 0.28, 95, 190))
 		_left_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -420,7 +420,7 @@ func _toggle_overlays() -> void:
 
 func _toggle_intel() -> void:
 	_intel_box.visible = not _intel_box.visible
-	_intel_toggle.text = "Strategic Intel  ▴" if _intel_box.visible else "Strategic Intel  ▾"
+	_intel_toggle.text = "Strategic Intel  -" if _intel_box.visible else "Strategic Intel  +"
 
 func _toggle_modifier(mod_id: String) -> void:
 	if mod_id == Progression.get_active_modifier():
@@ -444,10 +444,10 @@ func _can_resume_endless() -> bool:
 
 func _refresh_favorite() -> void:
 	var fav := Data.is_favorite(map_id, _prefs)
-	_fav_btn.text = "★" if fav else "☆"
+	_fav_btn.text = "Fav" if fav else "+ Fav"
 	_fav_btn.tooltip_text = "Remove from favorites" if fav else "Add to favorites"
 	_fav_btn.accessibility_name = _fav_btn.tooltip_text
-	UI.style(_fav_btn, "gold" if fav else "quiet", 18)
+	UI.style(_fav_btn, "gold" if fav else "quiet", 12)
 
 func _refresh_overlay_btn() -> void:
 	var on := bool(_prefs.get("show_overlays", true))

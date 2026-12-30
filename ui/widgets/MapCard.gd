@@ -54,7 +54,7 @@ func _init(map: Dictionary, launch: Callable, p_progress: Dictionary = {}, p_fav
 	play = UI.button("SELECT", launch, "gold", 18)
 	play.accessibility_name = "Select %s" % map.name
 	play.tooltip_text = "Explore %s and choose difficulty" % map.name
-	fav_btn = UI.button("★" if _is_fav else "☆", _toggle_fav, "gold" if _is_fav else "quiet", 16)
+	fav_btn = UI.button("Fav" if _is_fav else "+ Fav", _toggle_fav, "gold" if _is_fav else "quiet", 11)
 	fav_btn.accessibility_name = "Remove %s from favorites" % map.name if _is_fav else "Favorite %s" % map.name
 	fav_btn.tooltip_text = fav_btn.accessibility_name
 	for item in [thumb, title, subtitle, difficulty, medals, description, play, fav_btn]:
@@ -85,8 +85,8 @@ func _init(map: Dictionary, launch: Callable, p_progress: Dictionary = {}, p_fav
 
 func set_favorite(fav: bool) -> void:
 	_is_fav = fav
-	fav_btn.text = "★" if fav else "☆"
-	UI.style(fav_btn, "gold" if fav else "quiet", 16)
+	fav_btn.text = "Fav" if fav else "+ Fav"
+	UI.style(fav_btn, "gold" if fav else "quiet", 11)
 	fav_btn.tooltip_text = "Remove from favorites" if fav else "Add to favorites"
 	fav_btn.accessibility_name = fav_btn.tooltip_text
 
@@ -135,8 +135,8 @@ func _arrange() -> void:
 		save_badge.visible = true
 		save_badge.position = Vector2(12, (40.0 if flag and flag.visible else 12.0)) if thumb.visible else Vector2(pad, 6)
 		save_badge.size = Vector2(116, 23)
-	fav_btn.position = Vector2(w - 46.0, 10)
-	fav_btn.size = Vector2(36, 36)
+	fav_btn.position = Vector2(w - 64.0, 10)
+	fav_btn.size = Vector2(54, 34)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", clampi(int(width / 10.0), 15, 22) if not compact else 16)
 	title.position = Vector2(pad, y)
@@ -176,13 +176,13 @@ func _arrange_short(w: float, h: float) -> void:
 		save_badge.visible = true
 		save_badge.position = Vector2(12, 38) if thumb.visible and flag else Vector2(12, 12)
 		save_badge.size = Vector2(108, 22)
-	fav_btn.position = Vector2(w - 42.0, 2)
-	fav_btn.size = Vector2(36, 24)
+	fav_btn.position = Vector2(w - 58.0, 2)
+	fav_btn.size = Vector2(50, 24)
 	title.add_theme_font_size_override("font_size", 14 if h < 130 else 15)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	title.position = Vector2(left, 2)
-	title.size = Vector2(maxf(40.0, width - 126.0), 23)
-	difficulty.position = Vector2(w - 126.0, 3)
+	title.size = Vector2(maxf(40.0, width - 140.0), 23)
+	difficulty.position = Vector2(w - 140.0, 3)
 	difficulty.size = Vector2(78, 21)
 	if thumb.visible:
 		medals.position = Vector2(10, h - 26.0)
