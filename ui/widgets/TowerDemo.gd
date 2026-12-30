@@ -30,7 +30,7 @@ func _draw() -> void:
 	Rig.draw(self,unit,a,phase < .28)
 	draw_arc(b,10.,0,TAU,16,Color("ff9879"),2.)
 	var tint := unit.color
-	if unit.ttype in ["sniper","lightning"]:
+	if unit.ttype in ["sniper","lightning","prism"]:
 		draw_line(a+Vector2(24,0),b,Color(tint,1.-phase),3.)
 	else:
 		for i in unit.multi_shot():

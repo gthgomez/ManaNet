@@ -39,6 +39,7 @@ func _init() -> void:
 	_test_h5_skybridge_enemy_distance()
 	_test_h6_endless_instabilities_behavior()
 	_test_h7_build_plan_atomic_rollback()
+	_test_review_fixes()
 	print("combat_correctness_checks: %d passed, %d failed" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
 
@@ -380,3 +381,84 @@ func _test_h7_build_plan_atomic_rollback() -> void:
 	plan.add_ghost("archer", Vector2(520, 220))
 	_check(plan.remove_ghost(0) and plan.entries.is_empty(), "H7: remove_ghost removes entry cleanly")
 	gs.dispose()
+
+func _test_review_fixes() -> void:
+	# P1-3: Mana Conduit skips phased & stealthed enemies and hits selected target first
+	var c_gs := GameState.new([Vector2(0, 250), Vector2(900, 250)], {"mode": "beginner", "rng_seed": 801}, 0)
+	c_gs.gold = 1000
+	var c_res := c_gs.apply_action({"type": "place_tower", "tower_type": "conduit", "pos": Vector2(300, 200)}, 0)
+	_check(bool(c_res.get("success", false)), "P1-3: placed Mana Conduit")
+	var conduit: Tower = c_gs.towers[0]
+	var e_phased := _dummy_enemy(c_gs.path, Vector2(305, 250), 500)
+	e_phased.phase_until = 5000
+	var e_stealth := _dummy_enemy(c_gs.path, Vector2(310, 250), 500)
+	e_stealth.stealthed = true
+	var e_vis := _dummy_enemy(c_gs.path, Vector2(320, 250), 500)
+	c_gs.enemies = [e_phased, e_stealth, e_vis]
+	conduit.shoot(1000, c_gs.enemies, c_gs.projectiles)
+	_check(e_vis.health < 500, "P1-3: Mana Conduit damages visible enemy")
+	_check(e_phased.health == 500 and e_stealth.health == 500, "P1-3: Mana Conduit ignores phased and stealthed enemies")
+	c_gs.dispose()
+
+	# P1-4: Undergrid tunnel veils normal enemies while inside and unveils on exit; preserves innate stealth
+	var u_gs := GameState.new([Vector2(300, 300), Vector2(620, 300)], {"mode": "beginner", "rng_seed": 802}, 8)
+	u_gs.wave_ready = false
+	var e_norm := _dummy_enemy(u_gs.path, Vector2(320, 300), 500)
+	e_norm.speed = 6.0
+	var e_innate := _dummy_enemy(u_gs.path, Vector2(320, 300), 500)
+	e_innate.stealthed = true
+	e_innate.speed = 6.0
+	u_gs.enemies = [e_norm, e_innate]
+	u_gs._advance_combat(16, 100.0) # moves into tunnel (x > 340)
+	_check(e_norm.stealthed and e_norm.tunnel_veiled, "P1-4: normal enemy veiled inside Undergrid tunnel")
+	_check(e_innate.stealthed and not e_innate.tunnel_veiled, "P1-4: innate stealth enemy not marked tunnel_veiled")
+	e_norm.pos = Vector2(580, 300)
+	e_innate.pos = Vector2(580, 300)
+	u_gs._advance_combat(32, 100.0) # outside tunnel (x > 560)
+	_check(not e_norm.stealthed and not e_norm.tunnel_veiled, "P1-4: normal enemy unveiled upon exiting Undergrid tunnel")
+	_check(e_innate.stealthed, "P1-4: innate stealth enemy remains stealthed after exiting tunnel")
+	u_gs.dispose()
+
+	# P1-6: Old 6-tower RunSnapshot backfills missing Tech tower stat keys
+	var snap_gs := GameState.new(Maps.MAPS[0].path, {"mode": "beginner", "rng_seed": 803, "run_id": "test-p1-6"}, 0)
+	snap_gs.stat_tower_use_by_type = {"archer": 1, "cannon": 0, "mage": 0, "sniper": 0, "frost": 0, "lightning": 0}
+	snap_gs.stat_tower_kills_by_type = {"archer": 2, "cannon": 0, "mage": 0, "sniper": 0, "frost": 0, "lightning": 0}
+	var enc := Snapshot.encode(snap_gs)
+	var dec := Snapshot.decode(enc)
+	_check(dec != null and dec.stat_tower_use_by_type.size() == Types.TOWER_TYPES_LIST.size(), "P1-6: old 6-tower snapshot backfills all 12 tower use keys")
+	_check(dec != null and dec.stat_tower_kills_by_type.has("conduit") and int(dec.stat_tower_kills_by_type["archer"]) == 2, "P1-6: backfill preserves existing stats and adds conduit")
+	if dec != null:
+		dec.dispose()
+	snap_gs.dispose()
+
+	# P2-7: emp_swarm synergy drains enemy shields and clears ward while linked
+	var es_gs := GameState.new(Maps.MAPS[0].path, {"mode": "beginner", "rng_seed": 804, "mana_network_enabled": true}, 0)
+	es_gs.gold = 2000
+	var f_ok := es_gs.apply_action({"type": "place_tower", "tower_type": "foundry", "pos": Vector2(180, 220)}, 0)
+	var l_ok := es_gs.apply_action({"type": "place_tower", "tower_type": "lightning", "pos": Vector2(180, 150)}, 0)
+	_check(bool(f_ok.get("success", false)) and bool(l_ok.get("success", false)), "P2-7: placed foundry+lightning pair")
+	var e_sh := _dummy_enemy(Maps.MAPS[0].path, Vector2(210, 220), 500)
+	e_sh.shields = 50
+	e_sh.max_shields = 50
+	e_sh.ward_hp = 20
+	es_gs.apply_hit(es_gs.towers[0], e_sh, 10, 1000)
+	_check(e_sh.ward_hp == 0 and e_sh.shields < 40, "P2-7: emp_swarm clears ward and drains shields (shields=%d)" % e_sh.shields)
+	es_gs.dispose()
+
+	# P2-12: Arc Residue does not restore broken plate armor; weaker burn does not overwrite burn_source_type
+	var pr_gs := GameState.new(Maps.MAPS[0].path, {"mode": "beginner", "rng_seed": 805, "mana_network_enabled": true}, 0)
+	pr_gs.gold = 2000
+	pr_gs.apply_action({"type": "place_tower", "tower_type": "mage", "pos": Vector2(180, 220)}, 0)
+	pr_gs.apply_action({"type": "place_tower", "tower_type": "cannon", "pos": Vector2(180, 150)}, 0)
+	var e_pl := _dummy_enemy(Maps.MAPS[0].path, Vector2(210, 220), 500)
+	e_pl.plates = 3
+	e_pl.armor = 0.15
+	pr_gs.apply_hit(pr_gs.towers[0], e_pl, 50, 1000)
+	_check(e_pl.plates == 2 and is_equal_approx(e_pl.armor, 0.10), "P2-12: plate break armor reduction preserved under Arc Residue (plates=%d armor=%.2f)" % [e_pl.plates, e_pl.armor])
+	e_pl.burn_dps = 50
+	e_pl.burn_source_type = "mage"
+	e_pl.burn_until = 5000
+	var fw := Tower.new(Vector2(210, 150), "firewall", 99)
+	pr_gs.apply_hit(fw, e_pl, 10, 1000)
+	_check(e_pl.burn_source_type == "mage", "P2-12: weaker firewall burn does not overwrite mage burn_source_type")
+	pr_gs.dispose()

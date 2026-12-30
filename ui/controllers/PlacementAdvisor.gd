@@ -43,11 +43,20 @@ static func analyze(gs: GameState, pos: Vector2, ttype: String) -> Dictionary:
 				break
 	var links: Array[String] = []
 	if gs.mana_network_enabled:
-		for tower in gs.towers:
-			var syn := ManaNet.describe_pair(ttype, tower.ttype)
-			if not syn.is_empty() and pos.distance_to(tower.pos) <= ManaNet.LINK_RANGE:
-				var other_name := str(Types.TOWER_TYPES.get(tower.ttype, {}).get("name", tower.ttype.capitalize()))
-				links.append("%s (%s)" % [other_name, str(syn.name)])
+		var virtual := Tower.new(pos, ttype, -999)
+		var sim_towers: Array = gs.towers.duplicate()
+		sim_towers.append(virtual)
+		for link in ManaNet.compute_links(sim_towers):
+			var other_id := -1
+			if int(link.a) == -999:
+				other_id = int(link.b)
+			elif int(link.b) == -999:
+				other_id = int(link.a)
+			if other_id >= 0:
+				var other := gs.get_tower_by_id(other_id)
+				if other != null:
+					var other_name := str(Types.TOWER_TYPES.get(other.ttype, {}).get("name", other.ttype.capitalize()))
+					links.append("%s (%s)" % [other_name, str(link.name)])
 	var cost := gs._tower_purchase_cost(ttype) if Types.TOWER_TYPES.has(ttype) else 0
 	var remaining := gs.gold - cost
 	var tips := PackedStringArray()

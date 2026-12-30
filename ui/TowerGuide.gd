@@ -39,6 +39,7 @@ const TIERS := {
 	,"relay": ["Bridge Node","Dual Relay","Triad Link","Mesh Hub","Arc Backbone"]
 	,"haste": ["Pulse Sync","Clock Share","Phase Boost","Overclock Bus","Sync Matrix"]
 	,"refract": ["Split Lens","Twin Prism","Tri-Beam","Spectrum Web","Starlight"]
+	,"beam_lock": ["Target Lock","Heat Trace","Focus Ramp","Core Burn","Solar Lance"]
 }
 const TIPS := {
 	"root": "Stop movement on hit. Give slow weapons another shot.",
@@ -62,6 +63,7 @@ const TIPS := {
 	,"relay": "Pulse extra targets inside range and widen network relay reach."
 	,"haste": "Accelerate attack rate of nearby allied defenders."
 	,"refract": "Split beam damage across additional nearby threats."
+	,"beam_lock": "Keep the beam locked on one target to stack +6% damage per hit."
 }
 
 static func title(t: Tower, path: String, tier: int) -> String:

@@ -123,6 +123,7 @@ func path_upgrade_cost(path: String) -> int:
 # ---------------------------------------------------------------------------
 
 const _DISTRICT_MECH := preload("res://simulation/core/DistrictMechanics.gd")
+const _MANA_NET := preload("res://simulation/core/ManaNetwork.gd")
 
 func base_effective_range() -> float:
 	var bonus: float = 1.0 + 0.08 * float(level - 1)
@@ -156,7 +157,7 @@ func effective_cooldown() -> int:
 	if game_state != null and ttype != "conduit":
 		var best_haste := 1.0
 		for other in game_state.towers:
-			if other != null and other.ttype == "conduit" and pos.distance_to(other.pos) <= 135.0:
+			if other != null and other.ttype == "conduit" and pos.distance_to(other.pos) <= _MANA_NET.LINK_RANGE:
 				best_haste = minf(best_haste, other.conduit_haste_mult())
 		cd *= best_haste
 	cd *= cooldown_mult_bonus * perm_cd_mult
@@ -368,6 +369,8 @@ func teleport_chance() -> float:
 func fragile_multiplier() -> float:
 	if ttype == "frost" and tracker.path_levels["Top"] >= 1:
 		return 1.15
+	if ttype == "entropy" and tracker.path_levels["Middle"] >= 1:
+		return 1.15
 	return 1.0
 
 func can_shatter() -> bool:
@@ -476,9 +479,18 @@ func shoot(now_ms: int, enemies: Array, projectiles: Array) -> void:
 		var hit_limit := conduit_targets()
 		var hit_count := 0
 		var er := effective_range()
+		var see_stealth := can_see_stealth()
+		# Prioritize the selected target first, then other visible/in-phase enemies in range.
+		var candidates: Array = [target]
 		for e in enemies:
-			if e == null or e.health <= 0 or pos.distance_to(e.pos) > er:
+			if e == null or e == target or e.health <= 0 or pos.distance_to(e.pos) > er:
 				continue
+			if e.phase_until > now_ms:
+				continue
+			if e.stealthed and e.revealed_until < now_ms and not see_stealth:
+				continue
+			candidates.append(e)
+		for e in candidates:
 			game_state.add_effect("lightning_bolt", pos, now_ms, 120, -1, 16, color, "", 0.0, e.pos)
 			game_state.apply_hit(self, e, get_effective_damage(now_ms), now_ms)
 			hit_count += 1

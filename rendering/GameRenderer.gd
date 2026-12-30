@@ -767,9 +767,10 @@ func _draw_tech_defenders(shake: Vector2, now_ms: int, motion: bool) -> void:
 		if tower.ttype == "conduit":
 			draw_arc(p, 135.0, 0.0, TAU, 48, Color(tint.r, tint.g, tint.b, 0.14 * pulse), 1.2, true)
 		var tex: Texture2D = _tech_textures[tower.ttype]
-		var sz := 48.0 if now_ms >= tower.muzzle_flash_until else 52.0
+		var sim_t: int = tower.game_state.sim_now() if tower.game_state != null else now_ms
+		var sz := 48.0 if sim_t >= tower.muzzle_flash_until else 52.0
 		draw_texture_rect(tex, Rect2(p - Vector2(sz * 0.5, sz * 0.5), Vector2(sz, sz)), false,
-			Color(1.3, 1.3, 1.3) if tower.game_state != null and tower.game_state.sim_now() < tower.muzzle_flash_until else Color.WHITE)
+			Color(1.3, 1.3, 1.3) if sim_t < tower.muzzle_flash_until else Color.WHITE)
 
 func _draw_tower_evolution(shake: Vector2, now_ms: int, motion: bool) -> void:
 	if game_state == null:
