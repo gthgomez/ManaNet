@@ -102,7 +102,6 @@ func open(tower: Tower, game_state: GameState) -> void:
 		var level: int = tower.tracker.path_levels[path]
 		var emblem := preload("res://ui/widgets/TierBadge.gd").new()
 		emblem.set_tier(tower.ttype,path,mini(5,level+1))
-		row.add_child(emblem)
 		var tier := "%d to %d" % [level, level + 1] if level < 5 else "5 / 5"
 		var summary := "%s   ·   %s\n%s   %s" % [data.name, Guide.title(tower, path, mini(5,level+1)), tier, _UP.change(tower, path).replace("→", "to")]
 		var expand := UI.button(summary, _expand.bind(tower, path), "nav", 14)
@@ -110,6 +109,7 @@ func open(tower: Tower, game_state: GameState) -> void:
 		expand.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		expand.clip_text = true
 		row.add_child(expand)
+		row.add_child(emblem)
 		var buy := UI.button("", _buy.bind(path), "gold", 14)
 		buy.custom_minimum_size.x = 152
 		row.add_child(buy)

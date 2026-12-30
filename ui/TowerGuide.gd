@@ -75,7 +75,7 @@ static func detail(t: Tower, path: String) -> String:
 	for tier in range(1, 6):
 		sample.tracker.path_levels[path] = tier
 		var effect := Up.effect_value(sample, data.special)
-		var line := "%d   %s  ·  %d Credits  ·  %s %s  ·  %d power" % [tier, title(t,path,tier),
+		var line := "%d · %s  ·  %d Credits  ·  %s %s  ·  %d power" % [tier, title(t,path,tier),
 			Types.PATH_UPGRADE_COSTS[tier-1], Up.EFFECT_NAMES[data.special], effect, sample.get_effective_damage(0)]
 		if data.special in ["multi", "flare"]:
 			line += "  ·  %d ms interval" % sample.effective_cooldown()

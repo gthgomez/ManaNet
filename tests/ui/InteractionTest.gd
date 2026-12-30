@@ -6,6 +6,7 @@ extends Node
 #
 # Run: godot --headless --path . res://tests/ui/InteractionTest.tscn
 
+const Guide := preload("res://ui/TowerGuide.gd")
 const REAL_SAVE_PATH := "user://td_progression.json"
 const SANDBOX_PATH := "user://td_progression.interaction.json"
 
@@ -242,7 +243,6 @@ func _test_city() -> void:
 	_check(menu._library != null and menu._summary.text.contains("/ 30"), "archive shows discovery progress")
 	await _click_control(menu._codex_btn)
 	var codex = menu._codex
-	const Guide := preload("res://ui/TowerGuide.gd")
 	var names := {}
 	for kind in Guide.Types.TOWER_TYPES_LIST:
 		var specimen := Tower.new(Vector2.ZERO,kind,0)
@@ -353,6 +353,12 @@ func _test_game_screen_clicks() -> void:
 	await _click_control(game._info_btn)
 	_check(game._details.is_open() and gs.paused and not game._pause_modal.visible,
 		"the details overlay owns the pause")
+	for branch in Guide.PATHS:
+		var expand = game._details._purchases[branch].get_parent().get_child(0)
+		_check(expand is Button, "tier inspection is the first action in the row")
+		if expand is Button:
+			await _click_control(expand)
+			_check(game._details._tier_text.text.contains("5 · " + Guide.title(tower,branch,5)), "tier list includes the named fifth tier")
 	await _click_control(game._details.close_btn)
 	_check(not game._details.is_open() and not gs.paused, "closing defender info restores the run")
 
