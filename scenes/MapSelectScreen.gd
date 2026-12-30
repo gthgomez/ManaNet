@@ -110,7 +110,9 @@ func _ready() -> void:
 	_apply_layout()
 	# A delayed grab can undo a player's first scroll on a slow launch.
 	# These buttons already belong to the tree and the first card is at x=0.
-	_play_btns.front().grab_focus()
+	var requested := ORDER.find(Progression.focus_sector)
+	Progression.focus_sector = -1
+	_play_btns[maxi(requested,0)].grab_focus()
 
 func _apply_layout() -> void:
 	if not _next:
@@ -143,13 +145,12 @@ func _apply_layout() -> void:
 	if _resume:
 		_count.hide()
 		Layout.apply_rect(_resume, Rect2(area.position.x + bw + 3, bottom, w - 2*bw - 6, 48))
-	for i in _play_btns.size():
-		if _play_btns[i].has_focus():
-			first = clampi(first, i-_columns+1, i)
-	# A resize changes both card width and the range of the scrollbar.
-	# Seek only after the HBox has finished measuring the new children.
 	await get_tree().process_frame
 	if is_inside_tree():
+		# The city grid may have focused a district while the cards were sizing.
+		for i in _play_btns.size():
+			if _play_btns[i].has_focus():
+				first = clampi(first, i-_columns+1, i)
 		_seek(first,false)
 
 func _index() -> int:

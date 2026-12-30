@@ -133,7 +133,7 @@ static func effect_value(tower, special: String) -> String:
 		"shatter": return "%d ms" % tower.freeze_duration_ms()
 		"rewind": return "%d%%" % roundi(100 * tower.teleport_chance())
 		"flare": return "%d ms" % tower.flare_duration_ms()
-		"disrupt": return "%d ms" % tower.disrupt_duration_ms()
+		"disrupt": return "%.1f s" % (tower.disrupt_duration_ms() / 1000.0)
 	return ""
 
 const EFFECT_NAMES := {
@@ -144,7 +144,7 @@ const EFFECT_NAMES := {
 	"rewind": "Recall", "flare": "Reveal", "disrupt": "EMP"
 }
 
-static func change(tower, path: String) -> String:
+static func change(tower, path: String, compact := false) -> String:
 	var level: int = tower.tracker.path_levels[path]
 	var special: String = get_path_data(tower.ttype, path)["special"]
 	var current := effect_value(tower, special)
@@ -153,12 +153,19 @@ static func change(tower, path: String) -> String:
 	var projected = tower.preview_copy()
 	projected.tracker.path_levels[path] = level + 1
 	var after := effect_value(projected, special)
+	if special == "disrupt" and level == 0:
+		return ("EMP " if compact else "Interrupt abilities for ") + after
 	if current == after:
 		return "Damage %d → %d" % [tower.get_effective_damage(0), projected.get_effective_damage(0)]
 	var suffix := ""
+	if compact:
+		# Show a shared measurement unit once on narrow upgrade buttons.
+		current = current.get_slice(" ", 0)
 	if special == "root":
 		suffix = " · %.1fs" % (tower.ROOT_DURATION_MS / 1000.0)
 	elif special == "focus" and level == 0:
+		if compact:
+			return "Focus %s · Detect" % after
 		suffix = " · Detect"
 	return "%s %s → %s%s" % [EFFECT_NAMES[special], current, after, suffix]
 

@@ -155,6 +155,7 @@ func _init(p_path: Array = [], run_config: Dictionary = {}, p_map_id: int = 0) -
 	map_id = p_map_id
 	_run_config = run_config
 
+	_placement_stack.clear()
 	towers = []
 	enemies = []
 	projectiles = []
@@ -317,8 +318,25 @@ func _current_spawn_interval_ms() -> int:
 # Wave control
 # ---------------------------------------------------------------------------
 
+# Only fresh placements are reversible. A purchase, sale or wave boundary
+# closes the undo window so a refund cannot duplicate an upgrade or sale.
+var _placement_stack: Array[int] = []
+# One-wave exercises are disposable. They cannot become campaign checkpoints.
+var exercise := ""
+var changes_left := -1
+var leaks := []
+
+func can_undo_placement() -> bool:
+	return wave_ready and game_state == "playing" and not _placement_stack.is_empty() \
+		and not towers.is_empty() and towers.back().id == _placement_stack.back()
+
+func preview_tower(kind: String) -> Tower:
+	return _configure_tower(Tower.new(Vector2.ZERO, kind, -1))
+
 func start_wave() -> void:
 	if wave_ready and game_state == "playing":
+		_placement_stack.clear()
+		leaks.clear()
 		wave_ready = false
 		next_spawn_ms = sim_now()
 
@@ -499,6 +517,21 @@ func drain_events() -> Array:
 # ---------------------------------------------------------------------------
 
 func apply_action(action: Dictionary, now_ms: int) -> Dictionary:
+	if changes_left < 0:
+		return _apply_action(action, now_ms)
+	var op: String = action.get("type","")
+	var charged := op in ["place_tower","upgrade_base","upgrade_path","confirm_promotion","sell_tower","cycle_target_mode"]
+	if charged and changes_left == 0:
+		return {"success":false, "reason":"No changes left · Start or restart the challenge"}
+	var result := _apply_action(action, now_ms)
+	if result.get("success",false):
+		if charged and not result.get("preview_promotion",false):
+			changes_left -= 1
+		elif op == "undo_placement":
+			changes_left += 1
+	return result
+
+func _apply_action(action: Dictionary, now_ms: int) -> Dictionary:
 	if action.is_empty():
 		return {"success": false, "reason": "no_action"}
 	# `now_ms` is whatever the caller has — the UI passes wall time. Gameplay
@@ -508,6 +541,17 @@ func apply_action(action: Dictionary, now_ms: int) -> Dictionary:
 	var action_type: String = action.get("type", "")
 	var result: Dictionary = {"success": true, "action": action_type}
 
+	if action_type == "undo_placement":
+		if not can_undo_placement():
+			return {"success": false, "reason": "No placement to undo"}
+		var placed: Tower = towers.pop_back()
+		_placement_stack.pop_back()
+		gold += placed.spent_gold
+		stat_towers_placed -= 1
+		if stat_tower_use_by_type.has(placed.ttype):
+			stat_tower_use_by_type[placed.ttype] -= 1
+		placed.game_state = null
+		return {"success": true, "message": "Returned %d Credits" % placed.spent_gold}
 	if action_type == "place_tower":
 		var tower_type: String = action["tower_type"]
 		var p: Vector2 = action["pos"]
@@ -522,6 +566,8 @@ func apply_action(action: Dictionary, now_ms: int) -> Dictionary:
 		# Sell value must be based on what was actually paid, not list price,
 		# otherwise a discount card enables a buy/sell profit loop.
 		tower.spent_gold = cost
+		if wave_ready:
+			_placement_stack.append(tower.id)
 		stat_towers_placed += 1
 		if tower_type in stat_tower_use_by_type:
 			stat_tower_use_by_type[tower_type] += 1
@@ -543,6 +589,7 @@ func apply_action(action: Dictionary, now_ms: int) -> Dictionary:
 		var res: Dictionary = tower.upgrade_base(gold, gameplay_ms)
 		if not res["success"]:
 			return res
+		_placement_stack.clear()
 		gold -= res["cost"]
 		last_message = res["message"]
 		if tower.level >= 5:
@@ -556,6 +603,7 @@ func apply_action(action: Dictionary, now_ms: int) -> Dictionary:
 		var res: Dictionary = tower.try_path_upgrade(gold, action["path"], gameplay_ms)
 		if not res["success"]:
 			return res
+		_placement_stack.clear()
 		if res.get("preview_promotion", false):
 			last_message = "Confirm %s as secondary path?" % action["path"]
 			return res
@@ -592,6 +640,7 @@ func apply_action(action: Dictionary, now_ms: int) -> Dictionary:
 		var tower: Tower = get_tower_by_id(action["tower_id"])
 		if tower == null:
 			return {"success": false, "reason": "tower_not_found"}
+		_placement_stack.clear()
 		var value: int = tower.sell_value(wave)
 		gold += value
 		towers = towers.filter(func(t): return t.id != tower.id)
@@ -706,12 +755,43 @@ func _is_valid_wave_shop_card(card_id: String) -> bool:
 			return true
 	return false
 
+func windfall_amount() -> int:
+	return 45 if wave <= 5 else (70 if wave <= 10 else 95)
+
+func scaled_kill_payout(raw: int) -> int:
+	return mini(14, ceili(raw * 0.26)) if wave > 15 else raw
+
+## Amounts are computed before the player commits. A cap can reduce even
+## a permanent upgrade's marginal benefit to zero.
+func patch_preview(id: String) -> Dictionary:
+	match id:
+		"windfall", "war_chest":
+			var amount := windfall_amount() if id == "windfall" else 80
+			return {"gain": amount, "balance": gold + amount}
+		"life_recover", "emergency_protocol":
+			return {"integrity": lives + (2 if id == "emergency_protocol" else 1)}
+		"targeting_matrix":
+			return {"range": minf(1.28, _perm_range_mult * 1.05)}
+		"adrenaline":
+			return {"cooldown": maxf(0.66, _perm_cd_mult * 0.92)}
+		"gold_wave", "bounty_contract":
+			var bonus := 3 if id == "gold_wave" else mini(2, 8 - _perm_kill_bonus)
+			var low := bonus
+			var high := 0
+			# All higher raw amounts have reached the late-game limit.
+			for raw in range(1, 55):
+				var diff := scaled_kill_payout(raw + bonus) - scaled_kill_payout(raw)
+				low = mini(low, diff)
+				high = maxi(high, diff)
+			return {"bonus": bonus, "low": low, "high": high}
+	return {}
+
 func _apply_wave_shop_card(card_id: String, now_ms: int) -> void:
 	var mid := Vector2(_MAPS.WIDTH / 2.0, 90.0)
 	match card_id:
 		# ── Standard wave cards ──────────────────────────────────────────────
 		"windfall":
-			var amount: int = 45 if wave <= 5 else (70 if wave <= 10 else 95)
+			var amount := windfall_amount()
 			gold += amount
 			stat_gold_earned += amount
 			add_effect("banner", mid, now_ms, 900, -1, 26, Color(1.0, 0.843, 0.0), "+%d CREDITS" % amount)
@@ -731,8 +811,8 @@ func _apply_wave_shop_card(card_id: String, now_ms: int) -> void:
 			_ws_frost_vanguard_remaining = 10
 			add_effect("banner", mid, now_ms, 900, -1, 26, Color(0.4, 0.8, 1.0), "FROST VANGUARD")
 		"gold_wave":
-			_ws_kill_reward_bonus = 3
-			add_effect("banner", mid, now_ms, 900, -1, 26, Color(1.0, 0.843, 0.0), "PROSPECTOR +3C/KILL")
+			_ws_kill_reward_bonus = patch_preview(card_id).bonus
+			add_effect("banner", mid, now_ms, 900, -1, 26, Color(1.0, 0.843, 0.0), "PROSPECTOR ACTIVE")
 		"expose":
 			_ws_expose_active = true
 			add_effect("banner", mid, now_ms, 900, -1, 26, Color(1.0, 0.6, 0.2), "EXPOSE!")
@@ -741,7 +821,7 @@ func _apply_wave_shop_card(card_id: String, now_ms: int) -> void:
 			add_effect("banner", mid, now_ms, 900, -1, 26, Color(0.9, 0.9, 0.4), "PREP TIME")
 		# ── Milestone cards (boss waves 5 / 10 / 15) ─────────────────────────
 		"adrenaline":
-			_perm_cd_mult = maxf(0.66, _perm_cd_mult * 0.92)
+			_perm_cd_mult = patch_preview(card_id).cooldown
 			for t in towers:
 				t.perm_cd_mult = _perm_cd_mult
 			add_effect("banner", mid, now_ms, 1100, -1, 28, Color(1.0, 0.6, 0.2), "ADRENALINE!")
@@ -753,13 +833,13 @@ func _apply_wave_shop_card(card_id: String, now_ms: int) -> void:
 			lives += 2
 			add_effect("banner", mid, now_ms, 900, -1, 26, Color(0.4, 1.0, 0.4), "+2 INTEGRITY")
 		"targeting_matrix":
-			_perm_range_mult = minf(1.28, _perm_range_mult * 1.05)
+			_perm_range_mult = patch_preview(card_id).range
 			for t in towers:
 				t.perm_range_mult = _perm_range_mult
 			add_effect("banner", mid, now_ms, 1100, -1, 28, Color(0.3, 0.9, 1.0), "TARGETING MATRIX!")
 		"bounty_contract":
-			_perm_kill_bonus = mini(8, _perm_kill_bonus + 2)
-			add_effect("banner", mid, now_ms, 1100, -1, 28, Color(1.0, 0.843, 0.0), "BOUNTY +2C/KILL!")
+			_perm_kill_bonus += int(patch_preview(card_id).bonus)
+			add_effect("banner", mid, now_ms, 1100, -1, 28, Color(1.0, 0.843, 0.0), "BOUNTY ACTIVE")
 
 # ---------------------------------------------------------------------------
 # Enemy spawning
@@ -1398,6 +1478,8 @@ func _advance_combat(now_ms: int, sim_dt_ms: float) -> void:
 	for enemy in leaked_enemies:
 		if first_leak == 0:
 			first_leak = wave
+		leaks.append({"ms":sim_ms,"kind":enemy.type_name,"hp":enemy.health,"shield":enemy.ward_hp+enemy.shields,
+			"veiled":enemy.stealthed and enemy.revealed_until < sim_ms,"supported":enemy.supported_until > sim_ms})
 		enemies.erase(enemy)
 		lives -= 1
 		wave_perfect = false
@@ -1462,8 +1544,7 @@ func _advance_combat(now_ms: int, sim_dt_ms: float) -> void:
 		# Wave-shop Prospector bonus + permanent Bounty Contract
 		reward += _ws_kill_reward_bonus + _perm_kill_bonus
 
-		if wave > 15:
-			reward = mini(14, ceili(reward * 0.26))
+		reward = scaled_kill_payout(reward)
 		if enemy.summoned:
 			reward = 0
 		gold += reward

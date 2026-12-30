@@ -92,6 +92,161 @@ func _run() -> void:
 	await _test_game_screen_clicks()
 	await _test_settings_and_deck_clicks()
 	await _test_modifier_clicks()
+	await _test_city()
+	await _test_exercises()
+
+func _test_exercises() -> void:
+	const Lab := preload("res://simulation/core/BreachLab.gd")
+	const Code := preload("res://simulation/core/ChallengeCode.gd")
+	const Snapshot := preload("res://simulation/core/RunSnapshot.gd")
+	var before := Progression.get_profile().duplicate(true)
+	var previous := before.duplicate(true)
+	for key in Progression.COMMAND_SETTINGS:
+		previous.settings.erase(key)
+	var path := SANDBOX_PATH + ".previous"
+	var file := FileAccess.open(path,FileAccess.WRITE)
+	file.store_string(JSON.stringify(previous))
+	file.close()
+	var restored := Progression._inspect_save_file(path,true)
+	_check(restored.kind == "supported" and restored.profile.settings.hud_scale == 1.0 and restored.profile.banked_rp == before.banked_rp,
+		"recovery accepts a complete previous-release profile without changing Shards")
+	previous.settings.hud_scale = 1.0
+	file = FileAccess.open(path,FileAccess.WRITE)
+	file.store_string(JSON.stringify(previous))
+	file.close()
+	_check(Progression._inspect_save_file(path,true).kind == "corrupt", "a partially written settings group is still rejected")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	var lab := Progression.lab
+	lab.reset()
+	var daily := Lab.daily("2026-12-29")
+	_check(not daily.is_empty() and daily == Lab.daily("2026-12-29"), "UTC daily starts from a fixed seed and equipment")
+	_check(daily.seed != Lab.daily("2026-12-30").seed, "daily rotates by date")
+	_check(lab.queue(daily,"Daily"), "valid daily queues once")
+	var game := await _mount("res://scenes/GameScreen.tscn")
+	var gs: GameState = game.game_state
+	_check(gs.map_id == daily.map and gs.wave == daily.wave and gs.lives == 1 and gs.starting_capacity == 1 and gs.exercise == "Daily" and gs.changes_left == 3, "daily opens correct exercise")
+	_check(not Progression.store_checkpoint(gs) and Progression.record_run(gs,gs.map_id).rp == 0, "practice cannot commit a checkpoint or a payout")
+	# An unpaid second path must not prevent a loss from being replayed.
+	gs.gold = 1000
+	for y in range(70,440,50):
+		var pos := Vector2(180,y)
+		if gs.can_place_tower(pos,"sniper")[0]:
+			game._dispatch({"type":"place_tower","tower_type":"sniper","pos":pos},0)
+			break
+	game.view_state.selected_tower_id = 0
+	game._on_path_upgrade_pressed("Top")
+	game._on_path_upgrade_pressed("Middle")
+	_check(gs.towers[0].tracker.has_pending_promotion() and Snapshot.encode(gs).is_empty(),
+		"an unpaid secondary path still blocks raw snapshots")
+	var balance := gs.gold
+	var moves := gs.changes_left
+	game._on_close_panel_pressed()
+	_check(not gs.towers[0].tracker.has_pending_promotion() and not game.view_state.promotion_pending,
+		"dismissing a defender releases the unpaid preview")
+	game.view_state.selected_tower_id = 0
+	game._on_path_upgrade_pressed("Middle")
+	game._dispatch({"type":"start_wave"},Time.get_ticks_msec())
+	_check(not lab.boundary.is_empty() and gs.gold == balance and gs.changes_left == moves and gs.towers[0].tracker.secondary_path == "",
+		"wave start captures the paid build without charging for a preview")
+	for step in range(130):
+		gs._sim_ms += 101.
+		lab.sample(gs)
+	_check(lab.frames.size() == Lab.LIMIT, "replay storage is bounded")
+	gs.leaks.append({"ms":gs.sim_now(),"kind":"Restorer","hp":18,"shield":0,"veiled":false,"supported":false})
+	lab.finish(gs)
+	await _unmount(game)
+	var old_stats := Progression.pending_end_stats
+	Progression.pending_end_stats = {"won":false,"lab":"Daily","map_id":daily.map,"goal":daily.wave}
+	var result := await _mount("res://scenes/EndScreen.tscn")
+	await _click_control(result._lab_btn)
+	_check(result._review != null, "breach opens the replay")
+	if result._review != null:
+		var review: Control = result._review
+		_check(review.caption.text.contains("escaped"),"replay identifies a leaking enemy")
+		await _click_control(review.mode)
+		_check(review.detecting,"replay toggles detection coverage")
+		await _click_control(review.play)
+		_check(review.playing and review.seek.value < review.seek.max_value, "half speed replay starts")
+		review.set_meta("leaving",true)
+		result._dismiss_review()
+		_check(result._review == review and not review.is_queued_for_deletion(),"Back cannot cancel a queued Practice transition")
+		review.remove_meta("leaving")
+		await _click_control(review.exit_btn)
+		_check(result._review == null and result._panel.visible,"closing replay returns to the same result")
+	await _unmount(result)
+	Progression.pending_end_stats = old_stats
+	var cfg := Progression.exercise_config(["mod_hardened"])
+	cfg.mode = "expert"
+	cfg.rng_seed = 37503927
+	cfg.run_id = "local-only"
+	var setup := GameState.new(preload("res://data/maps.gd").MAPS[2].path,cfg,2)
+	setup.gold = 1000
+	setup._apply_wave_shop_card("targeting_matrix",0)
+	setup.apply_action({"type":"place_tower","tower_type":"sniper","pos":Vector2(406,267)},0)
+	setup.apply_action({"type":"upgrade_path","path":"Top","tower_id":0},0)
+	var record := Snapshot.encode(setup)
+	var text := Code.export_code(record)
+	_check(text.begins_with("MN1.") and not text.contains("local-only"),"challenge contains no private run identifier")
+	var imported := Code.parse(text, Progression)
+	_check(lab.queue(imported,"Challenge"),"challenge round trip accepts a one-branch build")
+	var trial := lab.take()
+	if trial:
+		_check(trial.gold==setup.gold and trial.wave==setup.wave and trial.schedule()==setup.schedule() and trial.rng.state==setup.rng.state,"shared economy, formations and random state")
+		_check(trial.towers.size()==1 and trial.towers[0].tracker.path_levels.Top==1 and trial.towers[0].effective_range()==setup.towers[0].effective_range() and trial._enemy_hp_mult==1.4,"shared tower stats, patches and Hardened")
+		var cycle := {"type":"cycle_target_mode","tower_id":0}
+		_check(not trial.apply_action({"type":"sell_tower","tower_id":88},0).success and trial.changes_left==3,"rejected moves are free")
+		for i in 3:
+			_check(trial.apply_action(cycle,0).success, "challenge move %d" % (i+1))
+		_check(not trial.apply_action(cycle,0).success and trial.changes_left==0,"fourth change is blocked")
+		trial.dispose()
+	_check(Code.parse(text+"!",Progression).is_empty() and Code.parse("old",Progression).is_empty(),"damaged and incompatible codes rejected")
+	var fields = JSON.parse_string(text.substr(17))
+	if fields is Array:
+		for bad in [[0,-1], [1,99], [5,1], [7,0], [12,"1e6"], [14,["mod_hardened","mod_blitz"]],
+				[14,["mod_hardened","mod_hardened"]], [15,["unknown"]], [18,[]]]:
+			var changed: Array = fields.duplicate(true)
+			changed[bad[0]] = bad[1]
+			_check(Code.parse(_pack_challenge(changed),Progression).is_empty(),"reject invalid challenge field %d with valid checksum" % bad[0])
+		for bad in [[0,"unavailable"], [1,-10], [3,9], [6,[]], [10,"Top"]]:
+			var changed: Array = fields.duplicate(true)
+			changed[19][0][bad[0]] = bad[1]
+			_check(Code.parse(_pack_challenge(changed),Progression).is_empty(),"reject invalid shared tower field %d with valid checksum" % bad[0])
+	_check(lab.queue(record,"Practice"),"restore a lost wave without altering campaign")
+	var practice := lab.take()
+	if practice:
+		_check(practice.exercise=="Practice" and practice.changes_left==-1 and practice.run_seed==setup.run_seed,"practice restores the seed without a move limit")
+		practice.dispose()
+	setup.dispose()
+	_check(Progression.get_profile() == before, "practice leaves every profile field intact")
+	lab.reset()
+
+func _pack_challenge(fields: Array) -> String:
+	var body := JSON.stringify(fields)
+	return "MN1." + body.sha256_text().left(12) + "." + body
+
+func _test_city() -> void:
+	var city := await _mount("res://scenes/Operations.tscn")
+	await _click_control(city.tabs.get_child(2))
+	_check(city.sections[1].visible and not city.sections[0].visible, "city grid opens personal records")
+	await _click_control(city.tabs.get_child(1))
+	_check(city.sections[0].get_child(1).routes.size()==4, "four districts open campaign routes")
+	await _unmount(city)
+	Progression.focus_sector = 3
+	var maps := await _mount("res://scenes/MapSelectScreen.tscn")
+	var plaza: Button = maps._play_btns[maps.ORDER.find(3)]
+	_check(plaza.has_focus() and maps._scroll.get_global_rect().has_point(plaza.get_global_rect().get_center()),
+		"city district remains selected and visible after first layout")
+	await _unmount(maps)
+	var menu := await _mount("res://scenes/MenuScreen.tscn")
+	await _click_control(menu._archive)
+	_check(menu._library != null and menu._summary.text.contains("/ 30"), "archive shows discovery progress")
+	await _click_control(menu._close)
+	_check(menu._operations.is_visible_in_tree(), "archive restores city navigation")
+	await _unmount(menu)
+	Progression.set_setting("placement_mode","drop")
+	Progression.load_profile()
+	_check(Progression.get_settings().placement_mode == "drop", "tap placement survives a settings reload")
+	Progression.reset_settings()
 
 # ---------------------------------------------------------------------------
 # Gameplay HUD: shop -> placement -> select -> upgrade -> speed -> pause ->
@@ -143,6 +298,24 @@ func _test_game_screen_clicks() -> void:
 	game._update_hud(Time.get_ticks_msec())
 	await get_tree().process_frame
 	_check(game.renderer.arcana, "the complete Blender roster loads in the real scene")
+	var panel: Control = game._tower_panel
+	var start: Vector2 = game._tower_name_label.get_global_rect().get_center()
+	var initial := panel.position
+	var shift := Vector2(44 if panel.position.x < 100 else -44,0)
+	var touch := InputEventScreenTouch.new()
+	touch.position = start
+	touch.pressed = true
+	get_viewport().push_input(touch)
+	var drag := InputEventScreenDrag.new()
+	drag.relative = shift
+	drag.position = start + shift
+	get_viewport().push_input(drag)
+	var release := InputEventScreenTouch.new()
+	release.position = drag.position
+	get_viewport().push_input(release)
+	await get_tree().process_frame
+	_check(panel.position.distance_to(initial) > 20 and not game._sheet_drag and gs.towers.size()==1,
+		"dragging the upgrade title moves the sheet and releases the battlefield")
 	await _click_control(game._close_panel_btn)
 	await _click_control(game._shop_btns["archer"])
 	await _click_at(game._world_to_screen(tower.pos + Vector2(0,-40)))
@@ -178,6 +351,25 @@ func _test_game_screen_clicks() -> void:
 	_check(gs.speed_multiplier == 2.0, "clicking x2 sets run speed to 2x")
 	await _click_control(game._pause_btn)
 	_check(gs.paused, "clicking pause pauses the simulation")
+	var frozen := gs.sim_now()
+	await _click_control(game._scan_btn)
+	_check(game._tactical != null and not game.hud_layer.visible, "tactics replaces the HUD")
+	if game._tactical != null:
+		var schematic: Control = game._tactical.get_child(0)
+		await _click_control(schematic.mode)
+		await _click_control(schematic.controls.get_child(2))
+		_check(schematic.layer == 1 and schematic.selected == tower, "inspect a defender in detection mode")
+		var reach := roundi(tower.effective_range())
+		_check(schematic.summary.text.contains("%d range" % reach) and game._tower_stats_label.text.ends_with("RANGE %d" % reach),
+			"the HUD and Tactical View report range in the same units")
+		await _click_control(schematic.back)
+		_check(gs.paused and game.hud_layer.visible and gs.sim_now() == frozen, "tactics returns to true pause")
+		await _click_control(game._scan_btn)
+		game.notification(NOTIFICATION_WM_GO_BACK_REQUEST)
+		await get_tree().process_frame
+		_check(game._tactical == null and gs.paused and game.hud_layer.visible and gs.sim_now() == frozen,
+			"system Back exits Tactical View without resuming combat")
+
 	await _click_control(game._resume_btn)
 	_check(not gs.paused, "clicking Resume resumes the simulation")
 
@@ -311,11 +503,17 @@ func _test_settings_and_deck_clicks() -> void:
 	await _click_control(equip)
 	_check(Progression.get_variant_for_type("archer").get("variant_key","") == "archer_veteran" and equip.text == "Unequip",
 		"earned variant equips and updates its own control")
+	await _click_control(deck._tab_btns["shop"])
+	var card: Label = deck._cards.start_archer.stats
+	_check(card.text == deck._cards.archer_veteran.stats.text, "starter preview follows newly equipped variant")
+	var equipped_text := card.text
+	await _click_control(deck._tab_btns["variants"])
 	await _click_control(equip)
 	_check(Progression.get_variant_for_type("archer").is_empty(), "variant unequips")
 	deck._scroll.scroll_vertical = 174
 	await get_tree().process_frame
 	await _click_control(deck._tab_btns["shop"])
+	_check(card.text != equipped_text, "starter preview resets when variant is removed")
 	await _click_control(deck._tab_btns["variants"])
 	_check(deck._scroll.scroll_vertical == 174, "each Cyber-Deck tab remembers where you were")
 	await _unmount(deck)

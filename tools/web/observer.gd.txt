@@ -40,12 +40,18 @@ func _process(delta: float) -> void:
 				show_control(out, "play", menu._play_btn)
 				show_control(out, "deck", menu._base_btn)
 				show_control(out, "archive", menu._archive)
+				show_control(out, "city", menu._operations)
 				show_control(out, "record", menu._record)
 				show_control(out, "bank", menu._rp_pill_label)
 				if is_instance_valid(menu._library):
 					show_control(out, "intel", menu._summary)
 					show_control(out, "back", menu._close)
 				show_control(out, "settings", menu._settings_btn)
+		"Operations":
+			show_control(out, "back", scene.back)
+			show_control(out, "recordsTab", scene.tabs.get_child(2))
+			show_control(out, "trialsTab", scene.tabs.get_child(3))
+			out.page = scene.active
 		"MapSelectScreen":
 			show_control(out, "runMode", scene._mode_button)
 			show_control(out, "checkpoint", scene._resume)
@@ -79,6 +85,11 @@ func _process(delta: float) -> void:
 			show_control(out, "start", scene._wave_btn)
 			show_control(out, "pause", scene._pause_btn)
 			show_control(out, "resume", scene._resume_btn)
+			show_control(out, "scan", scene._scan_btn)
+			if is_instance_valid(scene._tactical):
+				var diagram = scene._tactical.get_child(0)
+				show_control(out, "filter", diagram.mode)
+				show_control(out, "back", diagram.back)
 			show_control(out, "saveExit", scene._save_btn)
 			show_control(out, "runInfo", scene._pause_sector)
 			show_control(out, "quit", scene._quit_btn)
@@ -111,6 +122,11 @@ func _process(delta: float) -> void:
 			out.board = [rect.position.x, rect.position.y, rect.size.x / 900.0]
 		"EndScreen":
 			show_control(out, "retry", scene._retry_btn)
+			show_control(out, "review", scene._lab_btn)
+			if is_instance_valid(scene._review):
+				show_control(out, "scrub", scene._review.play)
+				show_control(out, "practice", scene._review.practice)
+				show_control(out, "back", scene._review.exit_btn)
 			show_control(out, "next", scene._next_btn)
 			show_control(out, "endless", scene._endless_btn)
 			show_control(out, "result", scene._title_lbl)

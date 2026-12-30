@@ -55,7 +55,7 @@ func _choose(id: String) -> void:
 	card_picked.emit(id, Time.get_ticks_msec())
 
 ## The run owns the offers. Resizing only changes the layout of the existing controls.
-func show_shop(wave: int, offers: Array, _now_ms: int, host: Node, boss_name := "") -> void:
+func show_shop(wave: int, offers: Array, _now_ms: int, host: Node, boss_name := "", state: GameState = null) -> void:
 	for child in _grid.get_children():
 		_grid.remove_child(child)
 		child.queue_free()
@@ -65,9 +65,15 @@ func show_shop(wave: int, offers: Array, _now_ms: int, host: Node, boss_name := 
 	_heading.text = _BRAND.wave_shop_header(wave, boss) if boss_name.is_empty() else "BOSS INCOMING  /  %d  /  %s" % [wave, boss_name.to_upper()]
 	_heading.add_theme_color_override("font_color", UI.SUN if boss else UI.ICE)
 	_hint.text = _BRAND.wave_briefing(wave)
+	if state != null:
+		var unit: Array = GameState.Director.ROSTER[state.featured()]
+		_hint.text = "%s  /  %s  ·  %d Credits" % [unit[0], unit[1], state.gold]
 	_skip_btn.text = _BRAND.skip_bonus_start_wave(wave)
 	for offer in offers:
-		_add_card(offer)
+		var option: Dictionary = offer.duplicate()
+		if state != null:
+			option.desc = preload("res://ui/controllers/PatchCopy.gd").describe(state,offer)
+		_add_card(option)
 	reflow(host)
 	scroll.scroll_vertical = 0
 

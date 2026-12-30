@@ -1,0 +1,103 @@
+extends RefCounted
+## One private pre-wave checkpoint and a bounded timeline of observed positions.
+## No profile data, screen captures, live entities or input events in a replay.
+const Snapshot := preload("res://simulation/core/RunSnapshot.gd")
+const Maps := preload("res://data/maps.gd")
+const STEP := 100
+const LIMIT := 120
+var frames: Array = []
+var boundary := {}
+var pending := ""
+var origin := {}
+var last_sample := -1
+var outcome := {}
+var started_wave := 0
+var opening_kills := 0
+var opening_credits := 0
+
+func reset() -> void:
+	frames.clear()
+	outcome.clear()
+	boundary = {}
+	origin = {}
+	pending = ""
+	started_wave = 0
+
+func begin(gs: GameState) -> void:
+	if not gs.wave_ready or gs.game_state != "playing":
+		return
+	boundary = Snapshot.encode(gs)
+	frames.clear()
+	outcome.clear()
+	started_wave = gs.wave
+	opening_kills = gs.stat_enemies_killed
+	opening_credits = gs.stat_gold_earned
+	last_sample = -1
+	sample(gs,true)
+
+func sample(gs: GameState, force := false) -> void:
+	if started_wave == 0 or (not force and gs.sim_now()-last_sample < STEP):
+		return
+	last_sample = gs.sim_now()
+	var enemies := []
+	var towers := []
+	for enemy: Enemy in gs.enemies:
+		var link: Vector2 = enemy.link_target.pos if enemy.link_target != null and enemy.link_until > last_sample else Vector2.INF
+		enemies.append([enemy.pos, enemy.type_name, float(enemy.health)/maxi(1,enemy.max_health),
+			enemy.ward_hp + enemy.shields,enemy.stealthed and enemy.revealed_until < last_sample,link])
+	for tower: Tower in gs.towers:
+		towers.append([tower.pos,tower.ttype,tower.effective_range(),tower.can_see_stealth()])
+	frames.append({"ms":last_sample,"integrity":gs.lives,"enemies":enemies,"towers":towers})
+	if frames.size()>LIMIT:
+		frames.pop_front()
+
+func finish(gs: GameState) -> void:
+	if started_wave == 0:
+		return
+	sample(gs,true)
+	outcome = {"wave":started_wave,"map":gs.map_id,"leaks":gs.leaks.duplicate(true),"credits":gs.gold,
+		"kills":gs.stat_enemies_killed-opening_kills,"earned":gs.stat_gold_earned-opening_credits,
+		"seed":gs.run_seed,"mode":gs.mode,"kind":gs.exercise,"cleared":gs.stat_waves_survived>=started_wave}
+	started_wave = 0
+
+func queue(record: Dictionary, kind: String) -> bool:
+	if kind not in ["Practice","Daily","Challenge"]:
+		return false
+	var gs := Snapshot.decode(record)
+	if gs == null:
+		return false
+	var ready := gs.wave_ready and gs.game_state == "playing"
+	gs.dispose()
+	if not ready:
+		return false
+	origin = record.duplicate(true)
+	pending = kind
+	return true
+
+func take() -> GameState:
+	var gs := Snapshot.decode(origin)
+	if gs != null and not pending.is_empty():
+		gs.exercise = pending
+		gs.changes_left = -1 if pending == "Practice" else 3
+		pending = ""
+		return gs
+	if gs != null:
+		gs.dispose()
+	return null
+
+static func daily(date: String) -> Dictionary:
+	var day := int(date.replace("-",""))
+	var id := posmod(day,Maps.MAPS.size())
+	var cfg := {"rng_seed":day,"run_id":"daily-"+date,"mode":"standard"}
+	var gs := GameState.new(Maps.MAPS[id].path,cfg,id)
+	# Use the same authored wave advancement and spawner as a normal run.
+	for i in range(4+posmod(day,5)):
+		gs._prepare_next_wave()
+		gs.apply_action({"type":"wave_shop_skip"},0)
+	gs.stat_waves_survived = gs.wave-1
+	gs.gold = 550 + int(Maps.MAPS[id].get("deployment_bonus",0))
+	gs.lives = 1
+	gs.starting_capacity = 1
+	var record := Snapshot.encode(gs)
+	gs.dispose()
+	return record

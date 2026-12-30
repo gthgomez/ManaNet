@@ -298,6 +298,16 @@ def check_battle_menu():
     click("pause")
     wait("h.resume && h.quit")
     capture("pause")
+    paused_at = hud()["sim_ms"]
+    click("scan")
+    wait("h.filter && h.back")
+    click("filter")
+    wait("h.filter.text === 'Detection'")
+    capture("tactical")
+    click("back")
+    wait("h.resume && !h.filter")
+    if hud()["sim_ms"] != paused_at:
+        raise RuntimeError("Time advanced in Tactical View")
     before = hud()["mode"]["text"]
     click("mode")
     wait(f"h.mode.text !== {json.dumps(before)}")
@@ -341,6 +351,16 @@ def browse_menus():
     """Use only player inputs and the read-only HUD, with a fresh browser profile."""
     wait("h.play", 90)
     capture("home")
+    click("city")
+    wait("h.recordsTab && h.page === 0")
+    capture("districts")
+    click("recordsTab")
+    wait("h.page === 1")
+    click("trialsTab")
+    wait("h.page === 2")
+    capture("challenges")
+    click("back")
+    wait("h.archive")
     click("archive")
     wait("h.intel")
     if "0 / 30" not in hud()["intel"]["text"]:
@@ -712,6 +732,13 @@ def play():
             if args.undefended:
                 if "GAME OVER" not in hud()["result"]["text"].upper():
                     raise RuntimeError("Expected defeat without towers")
+                click("review")
+                wait("h.practice && !h.practice.disabled && h.scrub")
+                capture("breach")
+                click("scrub")
+                wait("h.scrub.text === 'Pause'")
+                click("back")
+                wait("h.retry && !h.scrub")
                 click("retry")
                 wait("h.start && h.wave", 60)
                 if not re.search(rf"\b1\s*/\s*{goal}\b", hud()["wave"]["text"]):

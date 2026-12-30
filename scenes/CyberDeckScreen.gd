@@ -71,6 +71,7 @@ func _ready() -> void:
 	_status_timer.timeout.connect(_restore_help)
 	add_child(_status_timer)
 	_build_catalogue()
+	_content.draw.connect(_draw_circuits)
 	_show_tab("shop")
 	resized.connect(_apply_layout)
 	_apply_layout()
@@ -200,6 +201,7 @@ func _portrait(kind: String, key: String) -> TextureRect:
 func _card(group: String, key: String, title: String, description: String, kind: String,
 		cost: int, prior := "") -> Dictionary:
 	var panel := PanelContainer.new()
+	panel.resized.connect(_content.queue_redraw)
 	panel.mouse_filter = Control.MOUSE_FILTER_PASS
 	panel.add_theme_stylebox_override("panel",UI.plate(UI.SURFACE,Color("344d69"),1,10))
 	_content.add_child(panel)
@@ -217,6 +219,10 @@ func _card(group: String, key: String, title: String, description: String, kind:
 	var heading := UI.label(title,18,UI.ICE,true,true)
 	copy.add_child(heading)
 	copy.add_child(UI.label(description,14,UI.BODY,false,true))
+	var stats: Label
+	if kind != "" and group in ["shop","variants"]:
+		stats = UI.label("",13,UI.MINT,true,true)
+		copy.add_child(stats)
 	var controls := VBoxContainer.new()
 	controls.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_child(controls)
@@ -227,7 +233,7 @@ func _card(group: String, key: String, title: String, description: String, kind:
 	action.name = key
 	controls.add_child(action)
 	var card := {"panel":panel,"icon":icon,"copy":copy,"group":group,"title":heading,"kind":kind,
-		"controls":controls,"caption":caption,"action":action,"cost":cost,"prior":prior}
+		"controls":controls,"caption":caption,"action":action,"cost":cost,"prior":prior,"stats":stats}
 	_cards[key] = card
 	return card
 
@@ -249,20 +255,49 @@ func _meter(parent: VBoxContainer, text: String, value: int, goal: int, color: C
 	bar.add_theme_stylebox_override("fill",UI.plate(color,color,0,0,2))
 	row.add_child(bar)
 
+func _draw_circuits() -> void:
+	var owned: Array = Progression.get_profile().unlocked
+	for card in _cards.values():
+		if card.group != _active_tab or card.prior.is_empty():
+			continue
+		var a: Control = _cards[card.prior].panel
+		var b: Control = card.panel
+		var p := Vector2(22,a.position.y+a.size.y)
+		var q := Vector2(22,b.position.y)
+		var tint := UI.MINT if card.prior in owned else UI.EDGE
+		_content.draw_polyline(PackedVector2Array([p,Vector2(5,p.y+2),Vector2(5,q.y-2),q]),tint,2.)
+		_content.draw_circle((p+q)*.5,3.,tint)
+
 func _refresh() -> void:
+	_content.queue_redraw()
 	var profile := Progression.get_profile()
 	var bank := Progression.get_banked_rp()
 	_rp_lbl.text = str(bank)
 	var active: Button = _tab_btns[_active_tab]
 	var order := [active]
+	var build: GameState
+	if _active_tab in ["shop","variants"]:
+		build = GameState.new([],Progression.get_run_config())
+		preload("res://ui/controllers/RunSetup.gd").apply_variant_stats(build)
 	for key in _cards:
 		var card: Dictionary = _cards[key]
 		if card.group != _active_tab:
 			continue
+		if card.stats != null:
+			if card.group == "variants":
+				for variant in Progression.TOWER_VARIANTS:
+					if variant.variant_key == key:
+						build._variant_deltas[card.kind] = variant
+						break
+			var preview := build.preview_tower(card.kind)
+			card.stats.text = "%d damage   /   %d range   /   %.2f s" % [
+				preview.get_effective_damage(0),roundi(preview.effective_range()),preview.effective_cooldown()*.001]
 		var owned: bool = key in profile.unlocked
 		var btn: Button = card.action
 		var caption: Label = card.caption
 		caption.text = BrandCopy.shards_cost(card.cost)
+		if card.cost > 0 and not owned and card.cost <= bank:
+			caption.text += "  ·  %d left" % (bank-card.cost)
 		var style := "quiet"
 		var enabled := false
 		if key == "start_choice" or key == "unlock_geomancer":
@@ -295,6 +330,8 @@ func _refresh() -> void:
 			UI.style(btn,style,12 if size.x < 540 else 15)
 		if enabled:
 			order.append(btn)
+	if build != null:
+		build.dispose()
 	FocusManager.setup_dpad_neighbors(order)
 	_back_btn.focus_neighbor_bottom = active.get_path()
 	for tab in _tab_btns.values():

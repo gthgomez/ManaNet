@@ -23,7 +23,45 @@ var _mute_btn := CheckButton.new()
 var _mute_pill := PanelContainer.new()
 var _retry: Button
 var _archive := UI.button("Threat Archive", _open_archive, "nav", 15)
+var _operations := UI.button("City grid", _open_grid, "on", 15)
+var _resume: Button
 var _library: PanelContainer
+var _billboard := 0.
+var _messages: Array[String] = []
+
+func _open_grid() -> void:
+	UI.go(self,"res://scenes/Operations.tscn")
+
+func _process(delta: float) -> void:
+	_billboard += delta
+	if _billboard >= 6. and _messages.size()>1:
+		_billboard = 0.
+		_messages.append(_messages.pop_front())
+		_sentinel.text = _messages[0]
+
+func _resume_checkpoint() -> void:
+	var record := Progression.checkpoint()
+	if record.is_empty() or Progression.has_pending_run():
+		return
+	var chapter := str(record.checkpoint).ends_with("/won")
+	if chapter:
+		# Reopen the saved choice without recording another win or paying it twice.
+		var gs := Progression.Snapshot.decode(record)
+		if gs == null:
+			return
+		Progression.pending_end_stats = {"won":true,"run_id":gs.run_id,"mode":gs.mode,
+			"map_id":gs.map_id,"waves":gs.wave,"goal":gs.goal,"perfect_waves":gs.stat_perfect_waves,
+			"lives":gs.lives,"towers_placed":gs.stat_towers_placed,"enemies_killed":gs.stat_enemies_killed,
+			"gold_earned":gs.stat_gold_earned,"credits_left":gs.gold,"reopened":true}
+		gs.dispose()
+		Progression.pending_map_id = int(record.map)
+		Progression.pending_mode = record.mode
+		UI.go(self,"res://scenes/EndScreen.tscn")
+		return
+	Progression.pending_map_id = int(record.map)
+	Progression.pending_mode = record.mode
+	Progression.pending_resume = "next"
+	UI.go(self,"res://scenes/GameScreen.tscn")
 var _close: Button
 var _summary: Label
 
@@ -53,6 +91,7 @@ func _ready() -> void:
 	_base_btn.pressed.connect(UI.go.bind(self, "res://scenes/CyberDeckScreen.tscn"))
 	_settings_btn.pressed.connect(UI.go.bind(self, "res://scenes/SettingsScreen.tscn"))
 	add_child(_archive)
+	add_child(_operations)
 	add_child(_rp_pill)
 	_mute_pill.add_theme_stylebox_override("panel", UI.plate(Color("0c192bef"), UI.EDGE))
 	_mute_btn.text = "Sound"
@@ -65,7 +104,26 @@ func _ready() -> void:
 	_mute_pill.add_child(_mute_btn)
 	add_child(_mute_pill)
 	_refresh_history()
-	var order := [_mute_btn,_archive,_play_btn,_base_btn,_settings_btn]
+	var order := [_mute_btn,_archive,_operations,_play_btn,_base_btn,_settings_btn]
+	var saved := Progression.checkpoint()
+	var online := 0
+	for district in preload("res://ui/widgets/CityNetwork.gd").districts(Progression.get_profile()):
+		online += int(district.saved > 0)
+	_messages.assign([BrandCopy.sentinel_status_line(),"%d / 4 DISTRICTS ONLINE" % online])
+	set_process(not Progression.get_settings().reduce_motion)
+	if not saved.is_empty() and not Progression.has_pending_run():
+		var title := "Resume wave %d" % saved.wave
+		if str(saved.checkpoint).ends_with("/won"):
+			title = "Victory saved  ·  Wave %d" % saved.wave
+		_resume = UI.button(title, _resume_checkpoint,"gold",17)
+		_resume.tooltip_text = "%s  ·  %s" % [Maps.MAPS[int(saved.map)].name,str(saved.mode).capitalize()]
+		_sentinel.text = _resume.tooltip_text
+		_messages.append(_resume.tooltip_text)
+		_actions.add_child(_resume)
+		_actions.move_child(_resume,0)
+		order.insert(3,_resume)
+		_play_btn.text = "New game"
+		UI.style(_play_btn,"nav",20)
 	if Progression.has_pending_run():
 		_retry = UI.button(BrandCopy.SAVE_RETRY, _retry_save, "warn")
 		_retry.name = "RetrySaveBtn"
@@ -77,7 +135,7 @@ func _ready() -> void:
 	FocusManager.set_neighbor(_mute_btn,"right",_play_btn)
 	resized.connect(_apply_layout)
 	_apply_layout()
-	FocusManager.register_initial_focus(_play_btn)
+	FocusManager.register_initial_focus(_resume if _resume else _play_btn)
 
 func _toggle_sound(enabled: bool) -> void:
 	if not Progression.set_setting("audio_muted", not enabled):
@@ -91,6 +149,9 @@ func _retry_save() -> void:
 		return
 	_retry.text = BrandCopy.SAVE_OK
 	_retry.disabled = true
+	if not Progression.checkpoint().is_empty():
+		UI.go(self, "res://scenes/MenuScreen.tscn")
+		return
 	_refresh_history()
 	_play_btn.grab_focus()
 
@@ -131,18 +192,21 @@ func _apply_layout() -> void:
 	var bw := minf(available,clampf(w*.32,250,430))
 	var gap := 6 if small else 12
 	var action_h := 48 if small else 53
-	var play_h := 50 if small else 70
-	var actions_h := play_h+(action_h+gap)*(2+int(_retry != null))
+	var play_h := action_h if _resume else (50 if small else 70)
+	if _resume:
+		_resume.custom_minimum_size.y = action_h
+	var actions_h := play_h+(action_h+gap)*(2+int(_retry != null)+int(_resume != null))
 	var footer := 0 if small else 68
 	var y := minf(h*.47,h-actions_h-footer-Layout.bottom_margin(size,self))
 	_actions.add_theme_constant_override("separation",gap)
 	_play_btn.custom_minimum_size.y = play_h
-	_play_btn.add_theme_font_size_override("font_size",25 if small else 34)
+	_play_btn.add_theme_font_size_override("font_size",18 if _resume else (25 if small else 34))
 	for btn in [_base_btn, _settings_btn]:
 		btn.custom_minimum_size.y = action_h
 		btn.add_theme_font_size_override("font_size",17 if small else 20)
 	_center(_actions,y,bw,actions_h)
-	_center(_logo,maxf(top+48,y*.39),logo_w,minf(logo_w/8.,minf(y-top-53,y*.31)))
+	_logo.visible = y > top+74
+	_center(_logo,maxf(top+53,y*.39),logo_w,maxf(0.,minf(logo_w/8.,minf(y-top-58,y*.31))))
 	_tagline.visible = not small and not narrow and y > 215
 	_tagline.add_theme_font_size_override("font_size",clampi(int(w*.014),12,18))
 	_center(_tagline,y*.69,w,28)
@@ -157,9 +221,15 @@ func _apply_layout() -> void:
 	UI.compact_balance(_rp_pill,narrow)
 	var pw := 94.0 if narrow else 154.0
 	Layout.apply_rect(_rp_pill,Rect2(w-margin-pw,top,pw,48))
-	var aw := minf(188., available - pw - 130.)
+	var block := minf(370.,available-pw-126.)
+	var aw := floorf((block-5.)*.5)
+	_operations.text = "City grid" if aw >= 110 else "City"
+	for button in [_archive,_operations]:
+		button.add_theme_font_size_override("font_size",12 if aw < 95 else 15)
 	_archive.text = "Threat Archive" if aw >= 158 else "Intel"
-	Layout.apply_rect(_archive, Rect2(margin+118+(available-118-pw-aw)*.5,top,aw,48))
+	var start := margin+118+(available-118-pw-block)*.5
+	Layout.apply_rect(_archive, Rect2(start,top,aw,48))
+	Layout.apply_rect(_operations, Rect2(start+aw+5,top,aw,48))
 	Layout.apply_rect(_mute_pill,Rect2(margin,top,118,48))
 
 const Intel := preload("res://simulation/core/WaveDirector.gd")
@@ -190,6 +260,7 @@ func _open_archive() -> void:
 	_actions.hide()
 	_mute_pill.hide()
 	_archive.hide()
+	_operations.hide()
 	_library = PanelContainer.new()
 	var frame_style := UI.plate(Color("0c192b"), UI.EDGE)
 	frame_style.set_content_margin_all(12)
@@ -224,6 +295,7 @@ func _open_archive() -> void:
 					list.add_child(UI.label("Endless  ·  %s  ·  %s (%s)  ·  Best %d" % [Maps.MAPS[map_id].name, mode.capitalize(), route, records[key]], 15, UI.SUN, true, true))
 	var actors := preload("res://rendering/arcana/Units.gd").new()
 	var added := {}
+	var known_index := list.get_child_count()
 	for index in Intel.FORMATIONS.size():
 		var ids: PackedStringArray = Intel.FORMATIONS[index].split(" ")
 		if Intel.BOSSES.has(index+1):
@@ -236,16 +308,20 @@ func _open_archive() -> void:
 			var row := HBoxContainer.new()
 			row.focus_mode = Control.FOCUS_ALL
 			list.add_child(row)
-			var portrait := TextureRect.new()
+			if known.has(id):
+				list.move_child(row,known_index)
+				known_index += 1
+			var portrait := preload("res://ui/widgets/ThreatDemo.gd").new()
 			portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			portrait.custom_minimum_size = Vector2(80,84)
 			var frame := AtlasTexture.new()
 			var visual := actors.resolve_actor(id)
 			frame.atlas = load("res://assets/arcana/%s.png" % visual)
-			var side := 384 if id.begins_with("Boss") else 256
+			var side := 384 if visual.begins_with("Boss") else 256
 			frame.region = Rect2(0,0,side,side)
 			portrait.texture = frame
+			portrait.play(id,known.has(id))
 			row.add_child(portrait)
 			var copy := VBoxContainer.new()
 			copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -256,7 +332,7 @@ func _open_archive() -> void:
 				continue
 			copy.add_child(UI.label("%s  ·  Wave %d  ·  %d defeated" % [data[0],index+1,known[id]],16,UI.ICE,true,true))
 			copy.add_child(UI.label(data[7] if data.size()>7 else NOTES[id],15,UI.BODY,false,true))
-			copy.add_child(UI.label(data[1],15,UI.MINT,true,true))
+			copy.add_child(UI.label("Counter  /  " + str(data[1]),15,UI.MINT,true,true))
 	_close.grab_focus()
 
 func _close_archive() -> void:
@@ -265,6 +341,7 @@ func _close_archive() -> void:
 	_actions.show()
 	_mute_pill.show()
 	_archive.show()
+	_operations.show()
 	_archive.grab_focus()
 
 func _unhandled_input(event: InputEvent) -> void:

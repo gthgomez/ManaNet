@@ -238,6 +238,14 @@ func _check_game_screen(label: String, w: int, h: int, supported: bool) -> void:
 				"%s: tower panel never covers the wave button" % label)
 			_check(not panel_rect.intersects(Rect2(gs._shop_scroll.position, gs._shop_scroll.size)),
 				"%s: tower panel never covers the shop strip" % label)
+		if gs._compact_tower_panel:
+			for btn: Button in gs._path_upg_btns:
+				var usable := btn.size.x - btn.get_theme_stylebox("normal").get_minimum_size().x
+				var font := btn.get_theme_font("font")
+				var px := btn.get_theme_font_size("font_size")
+				for line in btn.text.split("\n"):
+					var width := font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x
+					_check(width <= usable, "%s: upgrade line '%s' fits (%.0f/%.0f)" % [label,line,width,usable])
 		for btn in [gs._base_upg_btn, gs._sell_btn, gs._target_btn]:
 			_check(btn.get_global_rect().size.y >= MIN_TOUCH - 1.0,
 				"%s: tower panel control '%s' is touch-sized (%.0fpx)"

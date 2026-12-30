@@ -21,6 +21,46 @@ var _reward_lbl: Label = null
 var _next_btn: Button
 
 var _endless_btn: Button
+var _review: Control
+var _lab_btn: Button
+var _exercise := ""
+
+func _inspect() -> void:
+	if _review != null or Progression.lab.frames.is_empty():
+		return
+	_panel.hide()
+	var review := preload("res://ui/controllers/BreachReview.gd").new()
+	_review = review
+	add_child(review)
+	review.open(_dismiss_review)
+
+func _dismiss_review() -> void:
+	if _review == null or _review.has_meta("leaving"):
+		return
+	_review.queue_free()
+	_review = null
+	_panel.show()
+	_lab_btn.grab_focus()
+
+func _routes(goal: int) -> void:
+	var path := HBoxContainer.new()
+	path.add_theme_constant_override("separation",5)
+	_stats_box.add_child(path)
+	for value in GameState.Director.CHAPTERS:
+		var done: bool = value <= goal
+		var node := UI.label("%d%s" % [value, " clear" if done else ""],15,UI.MINT if done else UI.DIM,true)
+		node.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		node.size_flags_horizontal = SIZE_EXPAND_FILL
+		node.add_theme_stylebox_override("normal", UI.plate(Color("12323b") if done else UI.INK,UI.MINT if done else UI.EDGE,1,6))
+		path.add_child(node)
+		if value == goal and not Progression.get_settings().reduce_motion:
+			node.modulate.a = .25
+			node.create_tween().tween_property(node,"modulate:a",1.,.65)
+	var message := "Keep this defense and difficulty. Endless pays 6 Shards per five clears. Generated waves start at 61."
+	if _next_btn:
+		message = "Continue at wave %d with your defenders, Credits, Integrity and lasting Patches. " % (goal+1) + message
+	_stats_box.add_child(UI.label(message,14,UI.BODY,false,true))
+	_stats_box.add_child(UI.label("Return later keeps this checkpoint until another save replaces it.",14,UI.MINT,false,true))
 
 func _next_chapter(destination := "next") -> void:
 	var saved := Progression.checkpoint()
@@ -44,6 +84,7 @@ func _ready() -> void:
 	_apply_layout()
 
 	var stats: Dictionary = Progression.pending_end_stats
+	_exercise = stats.get("lab","")
 	var won: bool          = stats.get("won", get_meta("won", false))
 	var rp_earned: int     = stats.get("rp_earned", get_meta("rp_earned", 0))
 	var waves: int         = stats.get("waves", get_meta("waves", 0))
@@ -59,8 +100,15 @@ func _ready() -> void:
 	var banked_rp: int = profile.get("banked_rp", 0)
 	var save_failed: bool = bool(stats.get("save_failed", false)) or Progression.has_pending_run()
 
+	if not save_failed and not Progression.lab.frames.is_empty() and not stats.get("reopened",false) and not won:
+		deck_btn.hide()
+		_lab_btn = UI.button("Breach Lab",_inspect,"gold",14)
+		$Panel/VBox/BtnRow.add_child(_lab_btn)
+		UI.style(_retry_btn,"nav",14)
 	if won and stats.has("run_id"):
 		deck_btn.hide()
+		UI.style(_retry_btn,"quiet",14)
+		_menu_btn.text = "Return later" if not save_failed else "Main Menu"
 		_endless_btn = UI.button("Endless", _next_chapter.bind("endless"), "nav", 14)
 		_endless_btn.tooltip_text = "Keep your defense. Earn 6 Shards per five waves."
 		_endless_btn.disabled = save_failed
@@ -91,22 +139,39 @@ func _ready() -> void:
 	else:
 		_sub_lbl.text = "%s   ·   Survived %d of %d waves" % [map_name, waves, goal]
 
+	if not _exercise.is_empty():
+		_title_lbl.text = "WAVE HELD" if won else "BREACH"
+		_sub_lbl.text = "%s  ·  %s  ·  Wave %d" % [_exercise,map_name,goal]
+		_retry_btn.text = "Retry wave"
+		deck_btn.hide()
+	elif won and stats.has("run_id") and not save_failed:
+		_sub_lbl.text = "%s  ·  Chapter %d secured" % [map_name,goal]
+		_routes(goal)
 	if not save_failed:
-		# Fixed reward line: visible even when the stats region scrolls on a
-		# 320px-tall result screen.
 		_reward_lbl = UI.label("", 17, UI.SUN, true)
 		_reward_lbl.text = _BRAND.end_stat_shards(rp_earned, banked_rp)
+		if not _exercise.is_empty():
+			_reward_lbl.text = "No rewards  ·  Campaign unchanged"
+		elif stats.get("reopened",false):
+			_reward_lbl.text = "%d Shards banked" % banked_rp
+		elif won and stats.has("run_id"):
+			_reward_lbl.text = "Saved  ·  " + _reward_lbl.text
 		_reward_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		$Panel/VBox.add_child(_reward_lbl)
 		$Panel/VBox.move_child(_reward_lbl, _sub_lbl.get_index() + 1)
 
-	_add_stat("Defenders Built",   str(towers),                         Color.WHITE)
+	if not won and not Progression.lab.outcome.is_empty() and not Progression.lab.outcome.leaks.is_empty():
+		var leak: Dictionary = Progression.lab.outcome.leaks.back()
+		var unit: Array = GameState.Director.ROSTER.get(leak.kind,[leak.kind,"Watch the exit"])
+		_stats_box.add_child(UI.label("Last leak  /  %s  ·  %d HP  ·  %s" % [unit[0],leak.hp,unit[1]],14,UI.ROSE,true,true))
+	_add_stat("Defenders Built" if _exercise.is_empty() else "Defenders",   str(towers),                         Color.WHITE)
 	_add_stat("Intrusions Cleared", str(kills),                         Color.WHITE)
 	_add_stat("%s Earned" % _BRAND.CURRENCY_RUN, str(gold),             Color(1.0, 0.82, 0.2))
 	if stats.has("credits_left"):
 		_add_stat("Unspent Credits", str(stats["credits_left"]), UI.SUN)
 	_add_stat("%s Remaining" % _BRAND.CORE_RESOURCE, str(lives),        Color.WHITE)
-	_add_stat("Perfect Waves",     "%d / %d" % [perfect_waves, waves],  Color(0.2, 0.8, 1.0))
+	if _exercise.is_empty():
+		_add_stat("Perfect Waves", "%d / %d" % [perfect_waves, waves], Color(0.2, 0.8, 1.0))
 
 	var newly_unlocked: Array = stats.get("newly_unlocked_variants", [])
 	var milestone_deltas: Array = stats.get("milestone_deltas", [])
@@ -131,7 +196,14 @@ func _ready() -> void:
 	# Stats rows are built above; re-run layout so compact font sizes apply and
 	# the scroll region is measured with real content.
 	_apply_layout()
-	FocusManager.register_initial_focus($Panel/VBox/RetrySaveBtn if save_failed else _retry_btn)
+	var first := _retry_btn
+	if _next_btn:
+		first = _next_btn
+	elif _endless_btn:
+		first = _endless_btn
+	elif _lab_btn:
+		first = _lab_btn
+	FocusManager.register_initial_focus($Panel/VBox/RetrySaveBtn if save_failed else first)
 
 func _add_milestone_row(delta: Dictionary) -> void:
 	var row := HBoxContainer.new()
@@ -240,22 +312,19 @@ func _on_retry_save() -> void:
 	if not result.get("persisted", false):
 		_sub_lbl.text = "Still not saved. Your earlier profile is unchanged."
 		return
-	_sub_lbl.text = _BRAND.SAVE_OK
-	_sub_lbl.add_theme_color_override("font_color", UI.MINT)
 	Progression.pending_end_stats["save_failed"] = false
 	Progression.pending_end_stats["persisted"] = true
-	if _endless_btn:
-		_endless_btn.disabled = false
-	if _next_btn:
-		_next_btn.disabled = false
+	Progression.pending_end_stats["rp_earned"] = result.get("rp",0)
 	if retry_save is Button:
-		retry_save.text = _BRAND.SAVE_OK
 		retry_save.disabled = true
-		UI.style(_retry_btn, "gold")
-		_retry_btn.grab_focus()
-		_apply_layout()
+	# Rebuild the normal result controls, including replay and saved chapter routes.
+	_fade_to("res://scenes/EndScreen.tscn")
 
 func _on_retry() -> void:
+	if not _exercise.is_empty():
+		if Progression.lab.queue(Progression.lab.origin,_exercise):
+			_fade_to("res://scenes/GameScreen.tscn")
+		return
 	var map_id: int = Progression.pending_end_stats.get("map_id", get_meta("map_id", 0))
 	Progression.pending_map_id = map_id
 	_fade_to("res://scenes/GameScreen.tscn")
@@ -268,7 +337,10 @@ func _on_menu() -> void:
 
 func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
-		_on_menu()
+		if _review != null:
+			_dismiss_review()
+		else:
+			_on_menu()
 		get_viewport().set_input_as_handled()
 
 func _fade_to(path: String) -> void:

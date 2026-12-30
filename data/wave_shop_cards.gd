@@ -7,7 +7,7 @@ const CARDS: Array = [
 	{
 		"id":    "windfall",
 		"label": "Windfall",
-		"desc":  "Credits scaled to wave: +45c (waves 1–5), +70c (6–10), +95c (11–15).",
+		"desc":  "Receive Credits immediately based on this wave.",
 		"tag":   "economy",
 		"icon":  "💰",
 	},
@@ -49,7 +49,7 @@ const CARDS: Array = [
 	{
 		"id":    "gold_wave",
 		"label": "Prospector",
-		"desc":  "+3 Credits per kill this wave.",
+		"desc":  "Increase eligible kill rewards this wave before scaling.",
 		"tag":   "economy",
 		"icon":  "⛏",
 	},
@@ -102,7 +102,7 @@ const MILESTONE_CARDS: Array = [
 	{
 		"id":    "bounty_contract",
 		"label": "Bounty Contract",
-		"desc":  "+2 Credits per kill permanently. Stacks each milestone.",
+		"desc":  "Increase eligible kill rewards for the run before scaling.",
 		"tag":   "permanent",
 		"icon":  "⛏",
 	},
