@@ -133,7 +133,7 @@ static func effect_value(tower, special: String) -> String:
 		"shatter": return "%d ms" % tower.freeze_duration_ms()
 		"rewind": return "%d%%" % roundi(100 * tower.teleport_chance())
 		"flare": return "%d ms" % tower.flare_duration_ms()
-		"disrupt": return "%d ms" % tower.disrupt_duration_ms()
+		"disrupt": return "%.1f s" % (tower.disrupt_duration_ms() / 1000.0)
 	return ""
 
 const EFFECT_NAMES := {
@@ -153,6 +153,8 @@ static func change(tower, path: String) -> String:
 	var projected = tower.preview_copy()
 	projected.tracker.path_levels[path] = level + 1
 	var after := effect_value(projected, special)
+	if special == "disrupt" and level == 0:
+		return "Interrupt abilities for " + after
 	if current == after:
 		return "Damage %d → %d" % [tower.get_effective_damage(0), projected.get_effective_damage(0)]
 	var suffix := ""

@@ -61,6 +61,13 @@ const PROJECTILE_SPRITE_PATHS: Dictionary = {
 # References set by GameScreen after scene is ready
 var district := preload("res://rendering/arcana/District.gd").new()
 var units := preload("res://rendering/arcana/Units.gd").new()
+const Lane := preload("res://rendering/LaneGuide.gd")
+var _ghost: Tower
+
+func placement_tower(kind: String) -> Tower:
+	if _ghost == null or _ghost.ttype != kind or _ghost.game_state != game_state or _ghost.perm_range_mult != game_state._perm_range_mult:
+		_ghost = game_state.preview_tower(kind)
+	return _ghost
 var arcana := false
 var game_state: GameState = null
 var view_state: Object = null
@@ -489,7 +496,17 @@ func _draw() -> void:
 		_draw_background(shake)
 		_CORP_SCENERY.draw_playfield_decor(self,shake,now_ms,not motion)
 		_draw_path(shake)
+	if game_state.endless:
+		Lane.endless(self, game_state.wave, motion)
 	_draw_range_circle(now_ms, shake)
+	if view_state and view_state.lanes and view_state.selected_tower_id >= 0:
+		var selected := game_state.get_tower_by_id(view_state.selected_tower_id)
+		if selected:
+			Lane.trace(self, game_state.path, selected.pos, selected, false)
+			if view_state.projected_range > selected.effective_range():
+				draw_arc(selected.pos,view_state.projected_range,0,TAU,96,Lane.SUN,2.5,true)
+				for span in Lane.spans(game_state.path, selected.pos, view_state.projected_range):
+					draw_dashed_line(span[0],span[1],Lane.SUN,2.5,9.)
 	if arcana:
 		units.draw(self,game_state,shake,motion,_enemy_base_color)
 	else:
@@ -497,7 +514,8 @@ func _draw() -> void:
 		_draw_portals(now_ms, shake)
 	_draw_projectile_trails(shake)
 	_draw_effects(now_ms, shake)
-	_draw_particles(now_ms, shake)
+	if view_state == null or view_state.particles:
+		_draw_particles(now_ms, shake)
 	if view_state and view_state.placement_active and view_state.placement_tower_type != "":
 		draw_placement_ghost(
 			view_state.placement_ghost_pos,
@@ -663,6 +681,8 @@ func _draw_text_effects(canvas: CanvasItem, now_ms: int, shake: Vector2) -> void
 	if game_state == null:
 		return
 	for effect in game_state.effects:
+		if effect.kind == "dmg_num" and view_state and not view_state.numbers:
+			continue
 		if not effect.kind in TEXT_EFFECT_KINDS:
 			continue
 		_draw_text_effect(canvas, effect, now_ms, shake)
@@ -998,6 +1018,12 @@ func _draw_overlay_on(canvas: CanvasItem) -> void:
 	_draw_boss_telegraphs(canvas, shake, sim_ms, wall_ms)
 	_draw_health_bars(canvas, shake)
 	_draw_tower_badges(canvas, sim_ms, shake)
+	if view_state and not view_state.mastered.is_empty():
+		for tower: Tower in game_state.towers:
+			if view_state.mastered.has(tower.ttype):
+				var p := tower.pos + shake + Vector2(0,10)
+				canvas.draw_polyline(PackedVector2Array([p+Vector2(-12,0),p+Vector2(0,5),p+Vector2(12,0)]),Lane.PULSE,3.)
+				canvas.draw_circle(p+Vector2(0,5),3.,Lane.SUN)
 	# Combat call-outs last so they are never occluded by sprites or bars.
 	_draw_text_effects(canvas, wall_ms, shake)
 
@@ -1038,8 +1064,11 @@ func _draw_text_centered(text: String, pos: Vector2, color: Color, size: int, ca
 
 func draw_placement_ghost(pos: Vector2, tower_type: String, valid: bool, now_ms: int) -> void:
 	var col: Color = _TT.TOWER_TYPES[tower_type]["color"] if tower_type in _TT.TOWER_TYPES else Color.WHITE
+	var preview := placement_tower(tower_type)
+	if valid and view_state.lanes:
+		Lane.trace(self, game_state.path, pos, preview, not view_state.reduce_motion)
 	if arcana and units.textures.has(tower_type):
-		units.ghost(self,tower_type,pos,float(_TT.TOWER_TYPES[tower_type].get("range",110.)),valid)
+		units.ghost(self,tower_type,pos,preview.effective_range(),valid)
 		return
 	var ghost_color: Color = col if valid else _THEME.RED
 	var pulse := (sin(float(now_ms) * 0.008) + 1.0) * 0.5
@@ -1054,7 +1083,7 @@ func draw_placement_ghost(pos: Vector2, tower_type: String, valid: bool, now_ms:
 	if game_state:
 		var dummy_range: float = 110.0
 		if tower_type in _TT.TOWER_TYPES:
-			dummy_range = _TT.TOWER_TYPES[tower_type].get("range", 110.0)
+			dummy_range = preview.effective_range()
 
 		var r_col := col if valid else _THEME.RED
 		r_col.a = 0.25 + pulse * 0.1

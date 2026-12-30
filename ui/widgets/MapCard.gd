@@ -20,15 +20,17 @@ func _init(map: Dictionary, launch: Callable) -> void:
 	body.mouse_filter = Control.MOUSE_FILTER_PASS
 	add_child(body)
 	var rank: int = map.difficulty
+	var district: Dictionary = preload("res://ui/widgets/CityNetwork.gd").districts(Progression.get_profile())[map.id]
 	_recommended = map.id == 2
 	thumb = Art.new(map)
 	set_meta("thumb",thumb)
 	title = UI.label(str(map.name).to_upper(),23,UI.ICE,true)
-	subtitle = UI.label(map.subtitle,12,UI.DIM)
+	subtitle = UI.label("ONLINE  /  BEST %d" % district.best if district.saved > 0 else map.subtitle,12,UI.MINT if district.saved > 0 else UI.DIM)
 	UI.font(subtitle,false,1)
 	description = UI.label(map.desc,15,UI.BODY,false,true)
 	description.clip_text = true
-	difficulty = UI.label(RANK[rank],13,TONE[rank],true)
+	difficulty = UI.label(["CURVES","SWITCHES","LOOPS","SHORT"][map.id],12,TONE[rank],true)
+	difficulty.tooltip_text = "Route difficulty · " + RANK[rank]
 	difficulty.add_theme_stylebox_override("normal",UI.plate(Color(TONE[rank],.10),Color(TONE[rank],.65),1,3,9))
 	play = UI.button("PLAY",launch,"gold",22)
 	play.accessibility_name = "Play %s" % map.name

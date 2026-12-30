@@ -110,7 +110,9 @@ func _ready() -> void:
 	_apply_layout()
 	# A delayed grab can undo a player's first scroll on a slow launch.
 	# These buttons already belong to the tree and the first card is at x=0.
-	_play_btns.front().grab_focus()
+	var requested := ORDER.find(Progression.focus_sector)
+	Progression.focus_sector = -1
+	_play_btns[maxi(requested,0)].grab_focus()
 
 func _apply_layout() -> void:
 	if not _next:

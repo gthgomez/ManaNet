@@ -7,6 +7,9 @@ const Layout := preload("res://ui/layout/ResponsiveLayout.gd")
 const GROUPS := {
 	"Gameplay": [
 		["default_speed","Starting speed","Choose the pace of the first wave.",["1×","2×","3×"],[1.,2.,3.]],
+		["boss_slowdown","Boss slowdown","Switch to 1× for a boss wave. Restore your pace on clear."],
+		["lane_preview","Lane preview","Highlight reachable stretches while building."],
+		["mastery_style","Mastery crests","Light up defenders that have earned a variant."],
 		["default_target_mode","Target priority","New defenders aim at this enemy first.",["First","Strongest","Closest"],["first","strong","close"]],
 		["fast_promotion_enabled","Fast Promotion","Double-tap a branch to promote without opening a confirmation."],
 		["pause_on_tower_info","Pause for details","Pause combat while you read upgrade details."],
@@ -14,6 +17,8 @@ const GROUPS := {
 	],
 	"Controls": [
 		["placement_mode","Placement style","Choose how you put defenders on the map.",["Drag & release","Tap to drop"],["drag","drop"]],
+		["left_handed","Left-handed layout","Mirror the defender tray and favor the left side for upgrades."],
+		["hud_scale","HUD size","Scale battle controls and labels to fit the screen.",["Compact","Standard","Large"],[0.9,1.0,1.15]],
 		["continuous_placement","Repeat placement","Keep the same defender selected after you build."],
 		["confirm_placement_enabled","Confirm placement","Review a placement before spending Credits."],
 		["confirm_sell","Confirm sale","Ask again before selling a defender."],
@@ -26,6 +31,8 @@ const GROUPS := {
 		["sfx_enabled","Sound effects","Play menu clicks and battle sounds when sound is on."],
 		["sfx_volume_db","Effect volume","Set the volume of menu and battle sounds.",["−24 dB","−12 dB","−6 dB","Full"],[-24.,-12.,-6.,0.]],
 		["haptics_enabled","Vibration","Feel heavy impacts and Integrity loss on Android."],
+		["particles","Particles","Show sparks and debris during combat."],
+		["damage_numbers","Damage numbers","Show floating combat text."],
 		["reduce_motion","Reduce motion","Skip menu transitions and reduce camera movement in combat."],
 	],
 }

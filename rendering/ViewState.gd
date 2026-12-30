@@ -42,6 +42,11 @@ var show_onboarding: bool = false
 # Speed / pause button state (mirrors what GameState exposes, cached here for HUD)
 var displayed_speed: float = 1.0
 var reduce_motion: bool = false
+var particles := true
+var numbers := true
+var lanes := true
+var projected_range := 0.0
+var mastered := {}
 
 func configure_from_settings(settings: Dictionary) -> void:
 	placement_mode = str(settings.get("placement_mode", "drag"))
@@ -49,6 +54,9 @@ func configure_from_settings(settings: Dictionary) -> void:
 		placement_mode = "drag"
 	confirm_placement_enabled = bool(settings.get("confirm_placement_enabled", false))
 	reduce_motion = bool(settings.get("reduce_motion", false))
+	particles = settings.get("particles", true)
+	numbers = settings.get("damage_numbers", true)
+	lanes = settings.get("lane_preview", true)
 
 func start_screen_shake(now_ms: int, amplitude: float = 6.0, duration_ms: int = 380) -> void:
 	if reduce_motion:
