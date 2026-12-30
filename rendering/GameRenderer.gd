@@ -1018,6 +1018,12 @@ func _draw_overlay_on(canvas: CanvasItem) -> void:
 	_draw_boss_telegraphs(canvas, shake, sim_ms, wall_ms)
 	_draw_health_bars(canvas, shake)
 	_draw_tower_badges(canvas, sim_ms, shake)
+	if game_state and game_state.mana_network_enabled and not game_state.network_links.is_empty():
+		for link in game_state.network_links:
+			var a: Vector2 = link.pos_a + shake
+			var b: Vector2 = link.pos_b + shake
+			canvas.draw_line(a, b, Color(0.25, 0.94, 0.86, 0.42), 3.0, true)
+			canvas.draw_line(a, b, Color(0.88, 1.0, 1.0, 0.72), 1.0, true)
 	if view_state and not view_state.mastered.is_empty():
 		for tower: Tower in game_state.towers:
 			if view_state.mastered.has(tower.ttype):

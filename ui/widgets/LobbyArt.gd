@@ -29,11 +29,12 @@ func _grid_lights() -> void:
 	# The outer façades belong to the four districts. More successful
 	# chapters power additional floors. Expert turns on the skyline.
 	var expert := _sectors.any(func(s): return s.saved >= 60)
-	for i in _sectors.size():
+	var facades := [.045, .185, .815, .955]
+	for i in mini(_sectors.size(), facades.size()):
 		var sector: Dictionary = _sectors[i]
 		var lit: bool = expert or sector.saved > 0
 		var hue := Color("ffce6c") if expert else Color("64f5d0")
-		var origin := Vector2(size.x * [.045,.185,.815,.955][i],size.y*(.52+.07*(i%2)))
+		var origin := Vector2(size.x * facades[i], size.y * (.52 + .07 * (i % 2)))
 		var step := clampf(size.y/105.,3.,9.)
 		var levels := 17 if expert else 4+int(sector.saved/5)
 		for floor_id in levels:

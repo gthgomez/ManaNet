@@ -54,6 +54,53 @@ const MAPS: Array = [
 			Vector2(940, 291),
 		],
 	},
+	{
+		"id": 4,
+		"name": "Neon Harbor",
+		"subtitle": "WATERFRONT PIERS",
+		"desc": "Rain-slick piers form wide turns. Anchor area defenders at the central dock.",
+		"difficulty": 2,
+		"path": [
+			Vector2(-40, 150), Vector2(210, 150), Vector2(210, 440), Vector2(430, 440),
+			Vector2(430, 220), Vector2(670, 220), Vector2(670, 460), Vector2(940, 460),
+		],
+	},
+	{
+		"id": 5,
+		"name": "Crystal Foundry",
+		"subtitle": "ARCANA REFINERY",
+		"desc": "Conduits loop back past the smelter core. Focus firepower inside the inner ring.",
+		"difficulty": 2,
+		"path": [
+			Vector2(-40, 420), Vector2(260, 420), Vector2(260, 130), Vector2(620, 130),
+			Vector2(620, 360), Vector2(420, 360), Vector2(420, 240), Vector2(760, 240),
+			Vector2(760, 470), Vector2(940, 470),
+		],
+	},
+	{
+		"id": 6,
+		"name": "Blackout District",
+		"subtitle": "DAMAGED SUBGRID",
+		"desc": "Narrow service bends hide incoming threats. Overlap stealth detection early.",
+		"difficulty": 3,
+		"path": [
+			Vector2(-40, 200), Vector2(180, 200), Vector2(180, 490), Vector2(360, 490),
+			Vector2(360, 110), Vector2(540, 110), Vector2(540, 490), Vector2(720, 490),
+			Vector2(720, 180), Vector2(940, 180),
+		],
+	},
+	{
+		"id": 7,
+		"name": "Skybridge",
+		"deployment_bonus": 150,
+		"subtitle": "ELEVATED TRANSIT",
+		"desc": "High-altitude bridge spans demand fast interception along the central deck.",
+		"difficulty": 3,
+		"path": [
+			Vector2(-40, 130), Vector2(300, 130), Vector2(450, 280), Vector2(300, 430),
+			Vector2(600, 430), Vector2(760, 280), Vector2(940, 280),
+		],
+	},
 ]
 
 const WIDTH: int = 900

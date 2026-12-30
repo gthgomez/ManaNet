@@ -257,6 +257,19 @@ const LIBRARY := [
 const REST := ["Enemy SwarmMinion Enemy Dashling Enemy", "Dashling Enemy Enemy SwarmMinion Enemy"]
 const ELITES := ["BossDragon", "BossTime", "BossEmperor", "BossBrood", "BossNull", "BossSingularity"]
 const SUPPORT := ["Restorer","Nullcaster","Chronophage","WardWeaver","ManaLeech","BroodEngine"]
+const INSTABILITIES := [
+	{"id": "mana_storm", "name": "Mana Storm", "desc": "Dense corrupted packs push the grid harder."},
+	{"id": "ghost_signal", "name": "Ghost Signal", "desc": "Stealth units surge through the lane — verify detection."},
+	{"id": "overclock", "name": "Overclock", "desc": "Enemies accelerate under unstable network current."},
+	{"id": "corrupted_economy", "name": "Corrupted Economy", "desc": "High-value elites replace standard escort waves."},
+	{"id": "fracture", "name": "Fracture", "desc": "Mixed boss-tier pressure tests every defender role."},
+]
+
+static func instability_for_wave(wave: int) -> Dictionary:
+	if wave <= 60:
+		return {}
+	var block := int((wave - 61) / 10)
+	return INSTABILITIES[posmod(block, INSTABILITIES.size())]
 
 static func pressure(wave: int) -> float:
 	return pow(1.08, clampi((wave - 61) / 5, 0, 60)) if wave > 60 else 1.0
