@@ -93,7 +93,12 @@ func _scrub(index: float) -> void:
 			flags.append("veiled")
 		if leak.supported:
 			flags.append("recent support")
-		caption.text = "%s escaped  ·  %d HP%s\n%s" % [unit[0],leak.hp,("  ·  "+", ".join(flags)) if not flags.is_empty() else "",unit[1]]
+		var advice := str(unit[1])
+		if leak.veiled:
+			advice += " · Add Rail/Cryo/Tesla detection"
+		elif int(lab.outcome.get("credits", 0)) >= 80:
+			advice += " · %dc unspent Credits" % int(lab.outcome.get("credits", 0))
+		caption.text = "%s escaped  ·  %d HP%s\n%s" % [unit[0],leak.hp,("  ·  "+", ".join(flags)) if not flags.is_empty() else "",advice]
 	board.queue_redraw()
 
 func _paint() -> void:

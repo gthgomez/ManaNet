@@ -166,12 +166,26 @@ func _ready() -> void:
 		_stats_box.add_child(UI.label("Last leak  /  %s  ·  %d HP  ·  %s" % [unit[0],leak.hp,unit[1]],14,UI.ROSE,true,true))
 	_add_stat("Defenders Built" if _exercise.is_empty() else "Defenders",   str(towers),                         Color.WHITE)
 	_add_stat("Intrusions Cleared", str(kills),                         Color.WHITE)
-	_add_stat("%s Earned" % _BRAND.CURRENCY_RUN, str(gold),             Color(1.0, 0.82, 0.2))
+	if stats.has("economy") and stats["economy"] is Dictionary:
+		var eco: Dictionary = stats["economy"]
+		_add_stat("Starting %s" % _BRAND.CURRENCY_RUN, str(int(eco.get("starting", 0))), UI.BODY)
+		_add_stat("Earned (Combat/Wave/Patch)", "%d (%d / %d / %d)" % [
+			int(eco.get("earned", 0)), int(eco.get("combat", 0)),
+			int(eco.get("wave_bonus", 0)), int(eco.get("patch", 0))
+		], Color(1.0, 0.82, 0.2))
+		_add_stat("Spent / Refunded", "%d / %d" % [int(eco.get("spent", 0)), int(eco.get("refunded", 0))], UI.ICE)
+	else:
+		_add_stat("%s Pool" % _BRAND.CURRENCY_RUN, str(gold), Color(1.0, 0.82, 0.2))
 	if stats.has("credits_left"):
 		_add_stat("Unspent Credits", str(stats["credits_left"]), UI.SUN)
 	_add_stat("%s Remaining" % _BRAND.CORE_RESOURCE, str(lives),        Color.WHITE)
 	if _exercise.is_empty():
 		_add_stat("Perfect Waves", "%d / %d" % [perfect_waves, waves], Color(0.2, 0.8, 1.0))
+	if _exercise.is_empty() and not save_failed:
+		var nxt := preload("res://ui/MapExplorerData.gd").next_unlock_summary(profile)
+		if int(nxt.get("cost", 0)) > 0:
+			var nxt_txt := "READY" if bool(nxt.ready) else "%d / %d Shards" % [int(nxt.banked), int(nxt.cost)]
+			_add_stat("Next: %s" % str(nxt.label), nxt_txt, UI.MINT if bool(nxt.ready) else UI.DIM)
 
 	var newly_unlocked: Array = stats.get("newly_unlocked_variants", [])
 	var milestone_deltas: Array = stats.get("milestone_deltas", [])

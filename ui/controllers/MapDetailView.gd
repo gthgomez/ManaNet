@@ -482,8 +482,8 @@ func _refresh_all() -> void:
 		var btn: Button = _diff_btns[mode]
 		var s := Data.starting_summary(map_id, mode, cfg)
 		var earned := bool(medals.get(mode, false))
-		var status: String = "✓ " + str(Data.DIFFICULTY_RANK[mode]) if earned else ("Best W%d" % int(best_by_mode.get(mode, 0)) if int(best_by_mode.get(mode, 0)) > 0 else "Unplayed")
-		btn.text = "%s  ·  %dW\n%d HP · %s" % [Data.DIFFICULTY_LABEL[mode], s.waves, s.lives, status]
+		var status: String = str(Data.DIFFICULTY_RANK[mode]) + " Won" if earned else ("Best W%d" % int(best_by_mode.get(mode, 0)) if int(best_by_mode.get(mode, 0)) > 0 else "Unplayed")
+		btn.text = "%s  ·  %dW\n%d INT · %s" % [Data.DIFFICULTY_LABEL[mode], s.waves, s.lives, status]
 		btn.tooltip_text = "%s: %s" % [Data.DIFFICULTY_LABEL[mode], Data.DIFFICULTY_DESC[mode]]
 		btn.accessibility_name = "%s difficulty, %d waves, %d integrity, %s" % [Data.DIFFICULTY_LABEL[mode], s.waves, s.lives, status]
 		var accent: Color = DIFFICULTY_TONE.get(mode, UI.CYAN)
@@ -498,6 +498,9 @@ func _refresh_all() -> void:
 
 	# Progressive disclosure detail for selected difficulty
 	var sel := Data.starting_summary(map_id, selected_mode, cfg)
+	var final_boss_id := str(Director.BOSSES.get(int(sel.waves), ""))
+	var final_boss_name := str(Director.ROSTER.get(final_boss_id, [final_boss_id])[0]) if final_boss_id != "" else ""
+	var int_note := " (override)" if sel.lives_override else ((" (-%d mod)" % sel.lives_penalty) if sel.lives_penalty > 0 else "")
 	var detail_lines := PackedStringArray([
 		"%s (%s medal) — %s" % [Data.DIFFICULTY_LABEL[selected_mode], Data.DIFFICULTY_RANK[selected_mode], Data.DIFFICULTY_DESC[selected_mode]],
 		"Start: %dc Credits (%dc base%s%s)  ·  %d Integrity%s  ·  %d waves  ·  %.1fx Shards" % [
@@ -505,16 +508,22 @@ func _refresh_all() -> void:
 			(" +%dc map" % sel.deployment_bonus) if sel.deployment_bonus > 0 else "",
 			(" %+dc perks/mods" % sel.extra_gold) if sel.extra_gold != 0 else "",
 			sel.lives,
-			" (override)" if sel.lives_override else "",
+			int_note,
 			sel.waves, sel.rp_mult,
 		],
 	])
+	if final_boss_name != "":
+		detail_lines.append("Final boss (Wave %d): %s" % [int(sel.waves), final_boss_name])
 	if sel.sell_disabled:
 		detail_lines.append("Modifier rule: selling disabled.")
 	if not (sel.disabled_towers as Array).is_empty():
-		detail_lines.append("Disabled towers: " + ", ".join(sel.disabled_towers).capitalize())
+		var dis_names := PackedStringArray()
+		for dt in sel.disabled_towers:
+			dis_names.append(str(Data.Towers.TOWER_TYPES.get(dt, {}).get("name", str(dt).capitalize())))
+		detail_lines.append("Disabled defenders: " + ", ".join(dis_names))
 	if sel.starting_tower != "":
-		detail_lines.append("Starting perk: free %s" % sel.starting_tower.capitalize())
+		var st_name := str(Data.Towers.TOWER_TYPES.get(sel.starting_tower, {}).get("name", sel.starting_tower.capitalize()))
+		detail_lines.append("Starting perk: free %s" % st_name)
 	_detail_lbl.text = "\n".join(detail_lines)
 
 	# Endless mode state (reflects actual simulation unlock rules)

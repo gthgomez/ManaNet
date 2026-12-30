@@ -109,21 +109,32 @@ func _ready() -> void:
 	var online := 0
 	for district in preload("res://ui/widgets/CityNetwork.gd").districts(Progression.get_profile()):
 		online += int(district.saved > 0)
-	_messages.assign([BrandCopy.sentinel_status_line(),"%d / 4 DISTRICTS ONLINE" % online])
+	var next_unlock := preload("res://ui/MapExplorerData.gd").next_unlock_summary(Progression.get_profile())
+	var greeting := "SENTINEL-07 READY — SELECT A DISTRICT" if Progression.get_profile().get("run_history", []).is_empty() else BrandCopy.sentinel_status_line()
+	_messages.assign([greeting, "%d / %d DISTRICTS ONLINE" % [online, Maps.MAPS.size()]])
+	if int(next_unlock.get("cost", 0)) > 0:
+		var unlock_msg := "READY: %s" % next_unlock.label if bool(next_unlock.ready) else "NEXT: %s (%d/%d)" % [next_unlock.label, int(next_unlock.banked), int(next_unlock.cost)]
+		_messages.append(unlock_msg)
+	_sentinel.text = _messages[0]
 	set_process(not Progression.get_settings().reduce_motion)
 	if not saved.is_empty() and not Progression.has_pending_run():
 		var title := "Continue  ·  %s W%d" % [Maps.MAPS[int(saved.map)].name, saved.wave]
 		if str(saved.checkpoint).ends_with("/won"):
 			title = "Continue Victory  ·  W%d" % saved.wave
-		_resume = UI.button(title, _resume_checkpoint,"gold",16)
-		_resume.tooltip_text = "%s  ·  %s  ·  Wave %d" % [Maps.MAPS[int(saved.map)].name,str(saved.mode).capitalize(), int(saved.wave)]
-		_sentinel.text = _resume.tooltip_text
-		_messages.append(_resume.tooltip_text)
+		var saved_gs := Progression.Snapshot.decode(saved)
+		var saved_meta := "%s  ·  %s  ·  Wave %d" % [Maps.MAPS[int(saved.map)].name, str(saved.mode).capitalize(), int(saved.wave)]
+		if saved_gs != null:
+			saved_meta += "  ·  %d INT  ·  %d Credits" % [saved_gs.lives, saved_gs.gold]
+			saved_gs.dispose()
+		_resume = UI.button(title, _resume_checkpoint, "gold", 16)
+		_resume.tooltip_text = saved_meta
+		_sentinel.text = saved_meta
+		_messages.push_front(saved_meta)
 		_actions.add_child(_resume)
-		_actions.move_child(_resume,0)
-		order.insert(3,_resume)
+		_actions.move_child(_resume, 0)
+		order.insert(3, _resume)
 		_play_btn.text = "Map Explorer"
-		UI.style(_play_btn,"nav",20)
+		UI.style(_play_btn, "nav", 20)
 	if Progression.has_pending_run():
 		_retry = UI.button(BrandCopy.SAVE_RETRY, _retry_save, "warn")
 		_retry.name = "RetrySaveBtn"
@@ -158,8 +169,9 @@ func _retry_save() -> void:
 func _refresh_history() -> void:
 	_rp_pill_label.text = str(Progression.get_banked_rp())
 	var history: Array = Progression.get_profile().get("run_history", [])
-	_context.text = "%d maps   ·   %d to %d waves" % [Maps.MAPS.size(), Intel.CHAPTERS.front(), Intel.CHAPTERS.back()]
-	_record.text = ""
+	_context.text = "%d districts   ·   %d to %d waves" % [Maps.MAPS.size(), Intel.CHAPTERS.front(), Intel.CHAPTERS.back()]
+	var next_unlock := preload("res://ui/MapExplorerData.gd").next_unlock_summary(Progression.get_profile())
+	_record.text = ("Next unlock: %s (%d/%d Shards)" % [next_unlock.label, int(next_unlock.banked), int(next_unlock.cost)]) if int(next_unlock.get("cost", 0)) > 0 else "All Cyber-Deck unlocks owned"
 	if history.is_empty():
 		return
 	var best := 0

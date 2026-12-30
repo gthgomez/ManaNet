@@ -2619,6 +2619,7 @@ func _on_run_ended() -> void:
 		"towers_placed":           game_state.stat_towers_placed,
 		"enemies_killed":          game_state.stat_enemies_killed,
 		"gold_earned":             game_state.stat_gold_earned,
+		"economy":                 game_state.economy_summary(),
 		"credits_left":            game_state.gold,
 		"newly_unlocked_variants": run_result.get("newly_unlocked_variants", []) if run_result is Dictionary else [],
 		"milestone_deltas":        run_result.get("milestone_deltas", []) if run_result is Dictionary else [],

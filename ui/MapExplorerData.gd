@@ -5,6 +5,7 @@ extends RefCounted
 ## Never duplicates gameplay constants or modifies the campaign save schema.
 
 const Maps := preload("res://data/maps.gd")
+const Towers := preload("res://data/tower_types.gd")
 const Director := preload("res://simulation/core/WaveDirector.gd")
 const TowerGuide := preload("res://ui/TowerGuide.gd")
 
@@ -50,10 +51,24 @@ const MAP_ROLES := {
 	3: ["lightning", "frost", "cannon"],
 }
 const MAP_TAGS := {
-	0: "Multi-Bend Corridor",
-	1: "Double Switchback",
-	2: "Concentric Loop",
-	3: "Short Approach",
+	0: "Tactical · Tight bends",
+	1: "Tactical · Parallel lanes",
+	2: "Forgiving · Long route",
+	3: "Demanding · Short route",
+	4: "Tactical · Harbor piers",
+	5: "Tactical · Foundry surges",
+	6: "Demanding · Blackout grid",
+	7: "Demanding · Dual approach",
+}
+const MAP_RECOMMEND_REASON := {
+	0: "Balanced bends reward long sightlines and cross-lane fire.",
+	1: "Double switchbacks let one defender hit the same wave twice.",
+	2: "Best first district: long overlapping loops give time to react.",
+	3: "Short run with bonus starting Credits — build your core early.",
+	4: "Waterfront corridors reward area coverage at every dock bend.",
+	5: "Refinery loops favor concentrated fire around the central core.",
+	6: "Narrow conduits punish blind spots — bring stealth detection.",
+	7: "Elevated twin lanes demand fast interception and wide coverage.",
 }
 const MAP_ORDER := [2, 1, 0, 3]
 
@@ -268,6 +283,49 @@ static func recommended_intel(map_id: int) -> Array[String]:
 	var lines: Array[String] = []
 	for ttype in roles:
 		var note := str(TowerGuide.NOTES.get(ttype, ""))
+		var display := str(Towers.TOWER_TYPES.get(ttype, {}).get("name", ttype.capitalize()))
 		if note != "":
-			lines.append("%s — %s" % [ttype.capitalize(), note])
+			lines.append("%s — %s" % [display, note])
 	return lines
+
+## Dynamic ordered list of maps derived from data/maps.gd so adding districts
+## never breaks gallery ordering or requires manual duplication.
+static func ordered_map_ids() -> Array:
+	var out: Array = []
+	for id in MAP_ORDER:
+		if id >= 0 and id < Maps.MAPS.size():
+			out.append(id)
+	for id in Maps.MAPS.size():
+		if id not in out:
+			out.append(id)
+	return out
+
+## Concise "next meaningful unlock" summary for the Main Menu Command Center.
+static func next_unlock_summary(profile: Dictionary) -> Dictionary:
+	var banked := int(profile.get("banked_rp", 0))
+	var unlocked: Array = profile.get("unlocked", [])
+	var prog_data := preload("res://autoloads/Progression.gd")
+	var candidates: Array = []
+	for entry in prog_data.STARTING_TOWER_CHAIN:
+		if entry[0] not in unlocked:
+			candidates.append({"label": str(entry[3]), "cost": int(entry[1]), "category": "Starter"})
+			break
+	for entry in prog_data.CONVENIENCE_UPGRADES:
+		if entry[0] not in unlocked:
+			candidates.append({"label": str(entry[2]), "cost": int(entry[1]), "category": "Upgrade"})
+	for entry in prog_data.MAP_MODIFIERS:
+		if entry[0] not in unlocked:
+			candidates.append({"label": str(entry[2]), "cost": int(entry[1]), "category": "Challenge"})
+	if candidates.is_empty():
+		return {"label": "All Cyber-Deck unlocks owned", "cost": 0, "banked": banked, "ready": false, "progress": 1.0}
+	candidates.sort_custom(func(a, b): return a.cost < b.cost)
+	var pick: Dictionary = candidates[0]
+	var cost: int = maxi(1, int(pick.cost))
+	return {
+		"label": str(pick.label),
+		"cost": int(pick.cost),
+		"category": str(pick.category),
+		"banked": banked,
+		"ready": banked >= int(pick.cost),
+		"progress": clampf(float(banked) / float(cost), 0.0, 1.0),
+	}
