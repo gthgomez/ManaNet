@@ -22,7 +22,7 @@ const SYNERGIES: Dictionary = {
 	"archer+lightning": {
 		"id": "overcharge",
 		"name": "Overcharge",
-		"desc": "Plasma Repeater gains +10% damage while linked to Tesla Spire.",
+		"desc": "Plasma Repeater gains +10% damage while linked to Tesla Spire; every 4th landed hit deals +15% surge damage.",
 	},
 	"cannon+mage": {
 		"id": "arc_residue",

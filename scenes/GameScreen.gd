@@ -1984,8 +1984,9 @@ func _placement_hint_text() -> String:
 	if bool(check[0]):
 		if view_state.lanes:
 			var preview: Tower = renderer.placement_tower(tower_type)
-			var percent := Lane.reach(game_state.path,view_state.placement_ghost_pos,preview.effective_range())
-			return "%s  ·  %d%% route  ·  %s" % [Lane.role(preview),percent,"Release" if view_state.placement_mode == "drag" else "Tap"]
+			var percent := Lane.reach(game_state.path,view_state.placement_ghost_pos,preview.effective_range_at(view_state.placement_ghost_pos))
+			var adv := _PLACEMENT_HINTS.advice_line(game_state, view_state.placement_ghost_pos, tower_type)
+			return "%s  ·  %d%% route%s  ·  %s" % [Lane.role(preview),percent,(" · " + adv) if adv != "" else "","Release" if view_state.placement_mode == "drag" else "Tap"]
 		if view_state.placement_mode == "drag":
 			return "VALID PLACEMENT - RELEASE TO BUILD"
 		return "VALID PLACEMENT - TAP TO BUILD"

@@ -83,6 +83,24 @@ var network_trigger_count: int = 0
 var active_protocols: Array = []
 var energy_debt_paid_block: int = -1
 var _in_bonus_hit: bool = false
+var _mana_storm_last_cycle: int = -1
+
+const MANA_STORM_PERIOD_MS: int = 14000
+const MANA_STORM_WARN_START_MS: int = 8000
+const MANA_STORM_DISTURB_START_MS: int = 10000
+
+func is_mana_storm_disturbed(sim_ms: int = -1) -> bool:
+	if str(active_instability().get("id", "")) != "mana_storm":
+		return false
+	var t := sim_now() if sim_ms < 0 else sim_ms
+	return posmod(t, MANA_STORM_PERIOD_MS) >= MANA_STORM_DISTURB_START_MS
+
+func is_mana_storm_warning(sim_ms: int = -1) -> bool:
+	if str(active_instability().get("id", "")) != "mana_storm":
+		return false
+	var t := sim_now() if sim_ms < 0 else sim_ms
+	var phase := posmod(t, MANA_STORM_PERIOD_MS)
+	return phase >= MANA_STORM_WARN_START_MS and phase < MANA_STORM_DISTURB_START_MS
 
 func recompute_network_links() -> void:
 	if not mana_network_enabled:
@@ -1193,11 +1211,13 @@ func spawn_enemy(now_ms: int) -> void:
 			"Overclocked": enemy.speed *= 1.15
 	var wave_hp_mult: float    = _current_enemy_hp_multiplier()
 	var wave_speed_mult: float = _current_enemy_speed_multiplier()
+	var dist_speed_mult: float = DistrictMech.enemy_speed_multiplier(map_id)
+	var inst_speed_mult: float = float(active_instability().get("speed_mult", 1.0))
 	enemy.health     = maxi(1, int(round(float(enemy.health) * wave_hp_mult * _enemy_hp_mult)))
 	if spawned_boss and wave <= 15:
 		enemy.health = int(round(enemy.health * (1.0 + 0.5 * _late_wave_pressure())))
 	enemy.max_health = enemy.health
-	enemy.speed = minf(4.6, enemy.speed * wave_speed_mult * _enemy_speed_mult * _ws_next_spawn_speed_mult)
+	enemy.speed = minf(4.6, enemy.speed * wave_speed_mult * _enemy_speed_mult * _ws_next_spawn_speed_mult * dist_speed_mult * inst_speed_mult)
 
 	if _ws_frost_vanguard_remaining > 0:
 		enemy.chilled_until = maxi(enemy.chilled_until, now_ms + 3000)
@@ -1263,6 +1283,10 @@ func apply_hit(tower: Tower, target: Enemy, damage: int, now_ms: int) -> void:
 		add_effect("ring", target.pos, now_ms, 320, -1, target.radius + 10, Color(0.5, 0.75, 1.0))
 		_add_particle_burst(target.pos, "spark", Color(0.6, 0.85, 1.0), 14, now_ms)
 		return
+
+	# Dedicated primary landed-hit counter (independent from Veteran Archer volley_counter).
+	if not _in_bonus_hit:
+		tower.hit_counter += 1
 
 	_add_particle_burst(target.pos, "spark", Color(1.0, 0.902, 0.588), 6, now_ms)
 	_add_particle_burst(target.pos, "smoke", Color(0.392, 0.392, 0.471), 3, now_ms)
@@ -1350,7 +1374,7 @@ func apply_hit(tower: Tower, target: Enemy, damage: int, now_ms: int) -> void:
 	var _arc_residue_saved_armor: float = -1.0
 	var _t_syns: Array[String] = []
 	var _chilled: bool = target.chilled_until > now_ms
-	if mana_network_enabled and not network_links.is_empty():
+	if mana_network_enabled and not network_links.is_empty() and not is_mana_storm_disturbed(now_ms):
 		_t_syns = ManaNet.synergies_for_tower(network_links, tower.id)
 		if not _t_syns.is_empty():
 			var syn_scale := Protocols.synergy_scale(active_protocols)
@@ -1359,8 +1383,8 @@ func apply_hit(tower: Tower, target: Enemy, damage: int, now_ms: int) -> void:
 				var scaled_bonus := (net_mult - 1.0) * syn_scale
 				damage = maxi(1, int(round(float(damage) * (1.0 + scaled_bonus))))
 				network_trigger_count += 1
-			# Overcharge periodic surge: every 4th hit from a linked Plasma Repeater
-			if tower.ttype == "archer" and "overcharge" in _t_syns and (tower.volley_counter % 4 == 0):
+			# Overcharge periodic surge: every 4th landed hit from a linked Plasma Repeater
+			if tower.ttype == "archer" and "overcharge" in _t_syns and tower.hit_counter > 0 and (tower.hit_counter % 4 == 0):
 				damage = maxi(1, int(round(float(damage) * (1.0 + 0.15 * syn_scale))))
 				add_effect("ring", target.pos, now_ms, 260, -1, target.radius + 10, Color(0.32, 0.90, 1.0))
 				network_trigger_count += 1
@@ -1393,14 +1417,16 @@ func apply_hit(tower: Tower, target: Enemy, damage: int, now_ms: int) -> void:
 	var num_color: Color = tower.variant_tint if tower.variant_tint.a > 0.0 else tower.color
 	add_effect("dmg_num", target.pos, now_ms, 700, -1, 0, num_color, str(damage), 0.038)
 	add_effect("hit", target.pos, now_ms, 220, -1, 15, tower.color)
-	# Bounded secondary synergy & protocol effects (never recurse).
+	# Bounded secondary synergy & protocol effects (never recurse or double-dip modifiers).
 	if not _in_bonus_hit:
 		_in_bonus_hit = true
 		if _chilled and tower.ttype == "lightning" and "conductive_chill" in _t_syns:
 			for other: Enemy in enemies:
 				if other != target and other.health > 0 and other.chilled_until > now_ms and target.pos.distance_to(other.pos) <= 95.0:
 					add_effect("arc", target.pos, now_ms, 180, -1, 0, Color(0.45, 0.92, 1.0))
-					apply_hit(tower, other, maxi(1, int(round(float(damage) * 0.40))), now_ms)
+					var arc_dmg := maxi(1, int(round(float(damage) * 0.40)))
+					_apply_secondary_damage(tower, other, arc_dmg)
+					add_effect("dmg_num", other.pos + Vector2(0, -8), now_ms, 520, -1, 0, Color(0.45, 0.92, 1.0), str(arc_dmg), 0.035)
 					network_trigger_count += 1
 					break
 		if _chilled and tower.ttype == "cannon" and "thermal_shock" in _t_syns:
@@ -1409,14 +1435,21 @@ func apply_hit(tower: Tower, target: Enemy, damage: int, now_ms: int) -> void:
 			add_effect("ring", target.pos, now_ms, 380, -1, 72, Color(0.55, 0.90, 1.0))
 			for other: Enemy in enemies:
 				if other != target and other.health > 0 and target.pos.distance_to(other.pos) <= 72.0:
-					apply_hit(tower, other, maxi(1, int(round(float(damage) * 0.25))), now_ms)
+					var sh_dmg := maxi(1, int(round(float(damage) * 0.25)))
+					_apply_secondary_damage(tower, other, sh_dmg)
+					add_effect("dmg_num", other.pos + Vector2(0, -8), now_ms, 500, -1, 0, Color(0.55, 0.90, 1.0), str(sh_dmg), 0.032)
 		if has_protocol("ricochet_matrix") and not killed:
 			for other: Enemy in enemies:
 				if other != target and other.health > 0 and target.pos.distance_to(other.pos) <= 110.0:
-					apply_hit(tower, other, maxi(1, int(round(float(damage) * 0.45))), now_ms)
+					var ric_dmg := maxi(1, int(round(float(damage) * 0.45)))
+					_apply_secondary_damage(tower, other, ric_dmg)
+					add_effect("dmg_num", other.pos + Vector2(0, -8), now_ms, 520, -1, 0, tower.color.lightened(0.25), str(ric_dmg), 0.035)
 					break
-		if has_protocol("echo_strike") and (tower.volley_counter % 5 == 0) and not killed and target.health > 0:
-			apply_hit(tower, target, maxi(1, int(round(float(damage) * 0.50))), now_ms)
+		if has_protocol("echo_strike") and tower.hit_counter > 0 and (tower.hit_counter % 5 == 0) and not killed and target.health > 0:
+			var echo_dmg := maxi(1, int(round(float(damage) * 0.50)))
+			_apply_secondary_damage(tower, target, echo_dmg)
+			add_effect("ring", target.pos, now_ms, 280, -1, target.radius + 14, Color(1.0, 0.85, 0.35))
+			add_effect("dmg_num", target.pos + Vector2(0, -16), now_ms, 620, -1, 0, Color(1.0, 0.85, 0.35), "ECHO %d" % echo_dmg, 0.04)
 		_in_bonus_hit = false
 
 	# Mage Alchemy & Arcanist Leak
@@ -1602,6 +1635,14 @@ func _advance_combat(now_ms: int, sim_dt_ms: float) -> void:
 	_sim_ms += sim_dt_ms
 	var sim_ms: int = sim_now()
 
+	# Mana Storm instability warning telegraph (once per disturbance cycle)
+	if is_mana_storm_warning(sim_ms):
+		var cycle := int(sim_ms / MANA_STORM_PERIOD_MS)
+		if cycle != _mana_storm_last_cycle:
+			_mana_storm_last_cycle = cycle
+			add_effect("banner", Vector2(_MAPS.WIDTH / 2.0, 62), now_ms, 1400, -1, 24,
+				Color(1.0, 0.72, 0.24), "MANA STORM: LINKS DISRUPTING IN 2s")
+
 	# Step 1: spawn
 	if enemies_spawned < get_wave_spawn_total() and sim_ms >= next_spawn_ms and enemies.size() < Director.LIMIT:
 		spawn_enemy(sim_ms)
@@ -1740,6 +1781,9 @@ func _advance_combat(now_ms: int, sim_dt_ms: float) -> void:
 		reward += _ws_kill_reward_bonus + _perm_kill_bonus
 
 		reward = scaled_kill_payout(reward)
+		var inst_reward_mult: float = float(active_instability().get("reward_mult", 1.0))
+		if not is_equal_approx(inst_reward_mult, 1.0):
+			reward = maxi(1, int(round(float(reward) * inst_reward_mult)))
 		if enemy.summoned:
 			reward = 0
 		gold += reward

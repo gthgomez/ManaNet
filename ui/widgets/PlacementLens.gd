@@ -28,7 +28,8 @@ func _ready() -> void:
 	add_child(label)
 
 func refresh(gs: GameState, center: Vector2, preview: Tower, zoom: float) -> bool:
-	var key := [gs, center, preview, gs.gold, gs.towers.size(), preview.effective_range(), zoom]
+	var reach: float = preview.effective_range_at(center) if preview.has_method("effective_range_at") else preview.effective_range()
+	var key := [gs, center, preview, gs.gold, gs.towers.size(), reach, zoom]
 	if signature == key:
 		return valid
 	signature = key
@@ -42,11 +43,11 @@ func refresh(gs: GameState, center: Vector2, preview: Tower, zoom: float) -> boo
 	if valid:
 		var zones := 0
 		var end := Vector2.INF
-		for piece in Lane.spans(gs.path,at,preview.effective_range()):
+		for piece in Lane.spans(gs.path,at,reach):
 			if not end.is_equal_approx(piece[0]):
 				zones += 1
 			end = piece[1]
-		detail = "%d%% route · %d %s\n%s" % [Lane.reach(gs.path,at,preview.effective_range()),zones,"zone" if zones == 1 else "zones",Lane.role(preview)]
+		detail = "%d%% route · %d %s\n%s" % [Lane.reach(gs.path,at,reach),zones,"zone" if zones == 1 else "zones",Lane.role(preview)]
 	label.text = "%dc · %dc left\n%s\nDrag to fine-tune" % [price,gs.gold-price,detail]
 	image.queue_redraw()
 	queue_redraw()

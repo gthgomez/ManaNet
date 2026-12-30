@@ -475,25 +475,43 @@ func _draw_mana_network(now_ms: int, shake: Vector2, motion: bool) -> void:
 			draw_circle(np, 95.0, Color(0.95, 0.78, 0.28, 0.06 * npulse))
 			draw_arc(np, 95.0, 0.0, TAU, 36, Color(0.95, 0.78, 0.28, 0.35 * npulse), 1.5, true)
 			draw_circle(np, 8.0, Color(1.0, 0.86, 0.36, 0.85))
-	if dist_mech.is_surge_active(game_state.map_id, now_ms):
+	if dist_mech.is_surge_active(game_state.map_id, game_state.sim_now()):
 		draw_rect(Rect2(shake, Vector2(900, 600)), Color(0.32, 0.90, 1.0, 0.04))
+	var d_mech := dist_mech.mechanic_id(game_state.map_id)
+	if d_mech == "harbor_piers":
+		var dc: Vector2 = dist_mech.HARBOR_DOCK_CENTER + shake
+		var dr: float = dist_mech.HARBOR_DOCK_RADIUS
+		draw_circle(dc, dr, Color(0.28, 0.88, 1.0, 0.05))
+		draw_arc(dc, dr, 0.0, TAU, 48, Color(0.35, 0.92, 1.0, 0.42), 2.0, true)
+	elif d_mech == "blackout_grid":
+		draw_rect(Rect2(shake, Vector2(900, 600)), Color(0.02, 0.04, 0.08, 0.16))
+		for t in game_state.towers:
+			if t.can_see_stealth():
+				var dp: Vector2 = t.pos + shake
+				draw_circle(dp, t.base_effective_range(), Color(0.45, 0.94, 1.0, 0.05))
+				draw_arc(dp, t.base_effective_range(), 0.0, TAU, 36, Color(0.45, 0.94, 1.0, 0.30), 1.4, true)
 	if not game_state.mana_network_enabled:
 		return
 	var mana_net := preload("res://simulation/core/ManaNetwork.gd")
+	var storm_off := game_state.is_mana_storm_disturbed(game_state.sim_now())
 	var pulse := (0.65 + 0.35 * sin(float(now_ms) * 0.005)) if motion else 0.85
 	for link in game_state.network_links:
 		var a: Vector2 = (link.pos_a as Vector2) + shake
 		var b: Vector2 = (link.pos_b as Vector2) + shake
 		var syn := str(link.synergy)
 		var col := Color(0.32, 0.90, 1.0, 0.55 * pulse)
-		if syn == "thermal_shock":
+		if storm_off:
+			col = Color(1.0, 0.45, 0.25, 0.48 * pulse)
+		elif syn == "thermal_shock":
 			col = Color(1.0, 0.65, 0.28, 0.60 * pulse)
 		elif syn == "arc_residue":
 			col = Color(0.76, 0.52, 1.0, 0.60 * pulse)
 		elif syn == "overcharge":
 			col = Color(1.0, 0.88, 0.34, 0.60 * pulse)
 		draw_line(a, b, Color(col.r, col.g, col.b, col.a * 0.35), 6.0, true)
-		if motion:
+		if storm_off:
+			draw_dashed_line(a, b, col, 2.0, 5.0)
+		elif motion:
 			draw_line(a, b, col, 2.0, true)
 			var t := fposmod(float(now_ms) * 0.0012, 1.0)
 			draw_circle(a.lerp(b, t), 3.0, Color(1.0, 1.0, 1.0, 0.85))
@@ -1152,10 +1170,11 @@ func _draw_text_centered(text: String, pos: Vector2, color: Color, size: int, ca
 func draw_placement_ghost(pos: Vector2, tower_type: String, valid: bool, now_ms: int) -> void:
 	var col: Color = _TT.TOWER_TYPES[tower_type]["color"] if tower_type in _TT.TOWER_TYPES else Color.WHITE
 	var preview := placement_tower(tower_type)
+	preview.pos = pos
 	if valid and view_state.lanes:
 		Lane.trace(self, game_state.path, pos, preview, not view_state.reduce_motion)
 	if arcana and units.textures.has(tower_type):
-		units.ghost(self,tower_type,pos,preview.effective_range(),valid)
+		units.ghost(self,tower_type,pos,preview.effective_range_at(pos),valid)
 		return
 	var ghost_color: Color = col if valid else _THEME.RED
 	var pulse := (sin(float(now_ms) * 0.008) + 1.0) * 0.5
@@ -1170,7 +1189,7 @@ func draw_placement_ghost(pos: Vector2, tower_type: String, valid: bool, now_ms:
 	if game_state:
 		var dummy_range: float = 110.0
 		if tower_type in _TT.TOWER_TYPES:
-			dummy_range = preview.effective_range()
+			dummy_range = preview.effective_range_at(pos)
 
 		var r_col := col if valid else _THEME.RED
 		r_col.a = 0.25 + pulse * 0.1

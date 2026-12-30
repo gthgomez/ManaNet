@@ -44,7 +44,8 @@ static func role(t: Tower) -> String:
 
 static func trace(canvas: CanvasItem, path: Array, at: Vector2, t: Tower, motion: bool) -> void:
 	var color := ICE if t.ttype == "frost" else (SUN if t.splash_radius() > 0 else MINT)
-	for pair in spans(path, at, t.effective_range()):
+	var reach: float = t.effective_range_at(at) if t.has_method("effective_range_at") else t.effective_range()
+	for pair in spans(path, at, reach):
 		var a: Vector2 = pair[0]
 		var b: Vector2 = pair[1]
 		canvas.draw_line(a, b, Color("071a28"), 10.0, true)
@@ -66,7 +67,7 @@ static func trace(canvas: CanvasItem, path: Array, at: Vector2, t: Tower, motion
 		var d := fposmod(progress, 175.)
 		while d < length:
 			var p := a + dir*d
-			var lit := at.distance_to(p) <= t.effective_range()
+			var lit := at.distance_to(p) <= reach
 			canvas.draw_circle(p, 8, Color("041324"), true)
 			canvas.draw_circle(p, 6, Color.WHITE if lit else Color("778197"), lit, -1 if lit else 2)
 			canvas.draw_line(p, p+dir*12, color if lit else Color("778197"), 2.)

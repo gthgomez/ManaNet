@@ -68,6 +68,7 @@ var last_target_id: int = -1
 var last_target_ref: Object = null
 var target_hit_count: int = 0
 var volley_counter: int = 0   # Veteran Archer — tracks shots for every-5th volley
+var hit_counter: int = 0      # Dedicated landed primary-hit counter (Overcharge / Echo Strike)
 
 # Back-reference set by GameState after construction so shoot() can call add_effect/apply_hit
 var game_state: Object = null
@@ -121,13 +122,24 @@ func path_upgrade_cost(path: String) -> int:
 # Stat computations
 # ---------------------------------------------------------------------------
 
-func effective_range() -> float:
+const _DISTRICT_MECH := preload("res://simulation/core/DistrictMechanics.gd")
+
+func base_effective_range() -> float:
 	var bonus: float = 1.0 + 0.08 * float(level - 1)
 	if ttype == "sniper" and tracker.path_levels["Middle"] > 0:
 		bonus += 0.04 * float(tracker.path_levels["Middle"])
 	if ttype == "lightning" and tracker.path_levels["Top"] > 0:
 		bonus += 0.02 * float(tracker.path_levels["Top"])
 	return base_range * bonus * range_mult_bonus * perm_range_mult
+
+func effective_range_at(sample_pos: Vector2) -> float:
+	var r := base_effective_range()
+	if game_state != null:
+		r *= _DISTRICT_MECH.range_multiplier(game_state.map_id, sample_pos, can_see_stealth(), game_state.towers)
+	return r
+
+func effective_range() -> float:
+	return effective_range_at(pos)
 
 func effective_cooldown() -> int:
 	var cd: float = float(base_cooldown) * pow(0.92, float(level - 1))
@@ -203,7 +215,9 @@ func preview_copy() -> Tower:
 	copy.perm_cd_mult = perm_cd_mult
 	copy.perm_range_mult = perm_range_mult
 	copy.target_hit_count = target_hit_count
+	copy.hit_counter = hit_counter
 	copy.burst_until = burst_until
+	copy.game_state = game_state
 	copy.tracker.path_levels = tracker.path_levels.duplicate()
 	copy.tracker.primary_path = tracker.primary_path
 	copy.tracker.secondary_path = tracker.secondary_path

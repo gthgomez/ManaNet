@@ -192,17 +192,17 @@ func _test_endless_instabilities() -> void:
 			has_stealth = true
 	_check(has_stealth, "ghost_signal injects FastScout stealth group into wave 71")
 	var frac_groups := Director.generate(42, 0, "expert", 101) # block 4 -> fracture
-	var has_brute := false
-	for g in frac_groups:
-		if str(g.id) == "HeavyBrute":
-			has_brute = true
-	_check(has_brute, "fracture injects HeavyBrute elite group into wave 101")
-	var econ_groups := Director.generate(42, 0, "expert", 91) # block 3 -> corrupted_economy
 	var has_tank := false
-	for g in econ_groups:
+	for g in frac_groups:
 		if str(g.id) == "ArmoredTank":
 			has_tank = true
-	_check(has_tank, "corrupted_economy injects ArmoredTank group into wave 91")
+	_check(has_tank, "fracture injects ArmoredTank escort group into wave 101")
+	var econ_groups := Director.generate(42, 0, "expert", 91) # block 3 -> corrupted_economy
+	var has_brute := false
+	for g in econ_groups:
+		if str(g.id) == "HeavyBrute":
+			has_brute = true
+	_check(has_brute, "corrupted_economy injects HeavyBrute elite group into wave 91")
 	# Energy Debt grants +120 Credits once per block on wave start
 	var debt_gs := GameState.new(Maps.MAPS[0].path, {"mode": "expert", "rng_seed": 42}, 0)
 	debt_gs.endless = true

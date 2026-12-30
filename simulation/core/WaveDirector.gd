@@ -317,13 +317,13 @@ static func generate(run_seed: int, map_id: int, mode: String, wave: int) -> Arr
 		start += 2 * maxi(180, roundi(360 * inst_interval_mult))
 		left -= 2 * int(ROSTER["FastScout"][2])
 	elif not rest and inst_id == "corrupted_economy" and left >= 12:
-		groups.append(group("ArmoredTank", start, maxi(220, roundi(440 * inst_interval_mult)), 2, false, []))
+		groups.append(group("HeavyBrute", start, maxi(220, roundi(440 * inst_interval_mult)), 2, false, []))
 		start += 2 * maxi(220, roundi(440 * inst_interval_mult))
-		left -= 2 * int(ROSTER["ArmoredTank"][2])
-	elif not rest and inst_id == "fracture" and left >= 12:
-		groups.append(group("HeavyBrute", start, maxi(240, roundi(460 * inst_interval_mult)), 2, false, []))
-		start += 2 * maxi(240, roundi(460 * inst_interval_mult))
 		left -= 2 * int(ROSTER["HeavyBrute"][2])
+	elif not rest and inst_id == "fracture" and left >= 12:
+		groups.append(group("ArmoredTank", start, maxi(240, roundi(460 * inst_interval_mult)), 2, false, []))
+		start += 2 * maxi(240, roundi(460 * inst_interval_mult))
+		left -= 2 * int(ROSTER["ArmoredTank"][2])
 	var tagged := false
 	var ids := pattern.split(" ")
 	for i in ids.size():
