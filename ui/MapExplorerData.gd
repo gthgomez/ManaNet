@@ -234,35 +234,10 @@ static func route_metrics(map_def: Dictionary) -> Dictionary:
 	}
 
 ## Authoritative starting resources for a map + mode + active run_config.
+## Delegates directly to GameState.resolve_starting_conditions so preview
+## values cannot diverge from the actual run.
 static func starting_summary(map_id: int, mode: String, cfg: Dictionary) -> Dictionary:
-	var map_def: Dictionary = Maps.MAPS[map_id]
-	var extra_gold := int(cfg.get("extra_gold", 0))
-	var deploy_bonus := int(map_def.get("deployment_bonus", 0))
-	var start_gold := maxi(0, 300 + extra_gold + deploy_bonus)
-	var lives_override := int(cfg.get("starting_lives_override", -1))
-	var extra_lives := int(cfg.get("extra_lives", 0))
-	var base_lives := int(Director.LIVES.get(mode, 10))
-	var start_lives := lives_override if lives_override >= 0 else (base_lives + extra_lives)
-	var goal_waves := int(Director.GOALS.get(mode, 15))
-	var rp_mult := float(cfg.get("rp_mult", 1.0))
-	return {
-		"gold": start_gold,
-		"base_gold": 300,
-		"deployment_bonus": deploy_bonus,
-		"extra_gold": extra_gold,
-		"lives": start_lives,
-		"base_lives": base_lives,
-		"lives_override": lives_override >= 0,
-		"waves": goal_waves,
-		"rp_mult": rp_mult,
-		"enemy_hp_mult": float(cfg.get("hp_mult_enemies", 1.0)),
-		"enemy_speed_mult": float(cfg.get("speed_mult_enemies", 1.0)),
-		"kill_reward_mult": float(cfg.get("kill_reward_mult", 1.0)),
-		"wave_bonus_mult": float(cfg.get("wave_bonus_mult", 1.0)),
-		"sell_disabled": bool(cfg.get("sell_disabled", false)),
-		"disabled_towers": cfg.get("disabled_towers", []),
-		"starting_tower": str(cfg.get("starting_tower_type", "")),
-	}
+	return GameState.resolve_starting_conditions(map_id, mode, cfg)
 
 ## Saved-run descriptor derived from Progression.checkpoint(), or {} if none.
 static func checkpoint_info(saved: Dictionary) -> Dictionary:

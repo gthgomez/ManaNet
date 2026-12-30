@@ -477,7 +477,7 @@ func _refresh_all() -> void:
 		parts.append("%dW/%d runs" % [int(_progress.wins), int(_progress.runs)])
 	_stats_lbl.text = " · ".join(parts)
 
-	# Difficulty cards
+	# Difficulty cards with distinct ManaNet accents per tier
 	for mode in Data.DIFFICULTY_ORDER:
 		var btn: Button = _diff_btns[mode]
 		var s := Data.starting_summary(map_id, mode, cfg)
@@ -486,7 +486,15 @@ func _refresh_all() -> void:
 		btn.text = "%s  ·  %dW\n%d HP · %s" % [Data.DIFFICULTY_LABEL[mode], s.waves, s.lives, status]
 		btn.tooltip_text = "%s: %s" % [Data.DIFFICULTY_LABEL[mode], Data.DIFFICULTY_DESC[mode]]
 		btn.accessibility_name = "%s difficulty, %d waves, %d integrity, %s" % [Data.DIFFICULTY_LABEL[mode], s.waves, s.lives, status]
-		UI.style(btn, "selected" if mode == selected_mode else "nav", 12)
+		var accent: Color = DIFFICULTY_TONE.get(mode, UI.CYAN)
+		var is_sel: bool = mode == selected_mode
+		var fsize := 11 if size.y < 390 else 12
+		UI.style(btn, "selected" if is_sel else "nav", fsize)
+		var bg := Color(accent, 0.20) if is_sel else Color("0d1c30")
+		var border := accent if is_sel else Color(accent, 0.55)
+		btn.add_theme_stylebox_override("normal", UI.plate(bg, border, 2 if is_sel else 1, 6, 8))
+		btn.add_theme_stylebox_override("hover", UI.plate(Color(accent, 0.24), accent, 2, 6, 8))
+		btn.add_theme_stylebox_override("focus", UI.plate(Color(accent, 0.24), accent, 2, 6, 8))
 
 	# Progressive disclosure detail for selected difficulty
 	var sel := Data.starting_summary(map_id, selected_mode, cfg)
@@ -578,6 +586,7 @@ func _cancel_overwrite() -> void:
 	_start_btn.grab_focus()
 
 func _confirm_overwrite() -> void:
+	_confirming_overwrite = false
 	Data.remember_selection(map_id, selected_mode)
 	if _on_start.is_valid():
 		_on_start.call(map_id, selected_mode)
