@@ -545,6 +545,7 @@ func _draw() -> void:
 	else:
 		_draw_tower_base_glow(shake)
 		_draw_portals(now_ms, shake)
+	_draw_tower_evolution(shake, now_ms, motion)
 	_draw_mana_network(now_ms, shake, motion)
 	_draw_projectile_trails(shake)
 	_draw_effects(now_ms, shake)
@@ -682,6 +683,38 @@ func _draw_range_circle(now_ms: int, shake: Vector2) -> void:
 ## placed tower was nearly invisible at its ~48px draw size. This paints a soft
 ## faction-coloured pad beneath each tower's base, giving the silhouette a
 ## readable edge without altering or replacing the shipped art.
+func _draw_tower_evolution(shake: Vector2, now_ms: int, motion: bool) -> void:
+	if game_state == null:
+		return
+	for tower in game_state.towers:
+		var tier := 0
+		if tower.tracker != null:
+			for lvl in tower.tracker.path_levels.values():
+				tier = maxi(tier, int(lvl))
+		if tier < 2:
+			continue
+		var c: Vector2 = tower.pos + shake
+		var r: float = float(tower.radius) + 6.0
+		var tint: Color = tower.variant_tint if tower.variant_tint.a > 0.0 else tower.color
+		if tier >= 5:
+			var gold := Color(1.0, 0.84, 0.34, 0.90)
+			var pulse := (1.0 + 0.08 * sin(float(now_ms) * 0.004)) if motion else 1.0
+			draw_arc(c, (r + 5.0) * pulse, 0.0, TAU, 32, Color(gold.r, gold.g, gold.b, 0.30), 4.0, true)
+			draw_arc(c, r + 3.0, 0.0, TAU, 32, gold, 2.0, true)
+			for i in range(4):
+				var ang := float(i) * (TAU * 0.25) + (float(now_ms) * 0.0008 if motion else 0.0)
+				var p1 := c + Vector2(cos(ang), sin(ang)) * (r + 1.0)
+				var p2 := c + Vector2(cos(ang), sin(ang)) * (r + 9.0)
+				draw_line(p1, p2, gold, 2.2, true)
+		elif tier >= 4:
+			draw_arc(c, r + 2.0, 0.0, TAU, 28, Color(tint.r, tint.g, tint.b, 0.85), 2.2, true)
+			draw_arc(c, r + 5.0, -0.5, 0.5, 10, Color(1.0, 0.92, 0.55, 0.80), 2.0, true)
+			draw_arc(c, r + 5.0, PI - 0.5, PI + 0.5, 10, Color(1.0, 0.92, 0.55, 0.80), 2.0, true)
+		elif tier >= 3:
+			draw_arc(c, r + 1.5, 0.0, TAU, 24, Color(tint.r, tint.g, tint.b, 0.65), 1.8, true)
+		else:
+			draw_dashed_line(c + Vector2(-r, r + 1.0), c + Vector2(r, r + 1.0), Color(tint.r, tint.g, tint.b, 0.55), 1.8, 5.0)
+
 func _draw_tower_base_glow(shake: Vector2) -> void:
 	if game_state == null:
 		return
