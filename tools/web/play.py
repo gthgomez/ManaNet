@@ -427,7 +427,7 @@ def browse_menus():
     wait("h.map0.x < 0")
     click("prevMaps")
     wait("h.map0.x > 0 && h.prevMaps.disabled")
-    for _ in range(8):
+    for _ in range(12):
         if hud()["map3"]["x"] > 0 and hud()["map3"]["x"] < hud()["width"]:
             break
         if hud()["nextMaps"]["disabled"]:
