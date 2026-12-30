@@ -169,7 +169,7 @@ func _share() -> void:
 		input.text = Code.export_code(lab.boundary)
 		input.grab_focus()
 		input.select_all()
-		caption.text = "Copy this code. Open City grid → Challenges to play with three changes."
+		caption.text = "Copy this code. Open Challenges in City grid to play with three changes."
 		if DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD):
 			DisplayServer.clipboard_set(input.text)
 	else:

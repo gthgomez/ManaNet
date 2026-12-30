@@ -149,6 +149,9 @@ func _retry_save() -> void:
 		return
 	_retry.text = BrandCopy.SAVE_OK
 	_retry.disabled = true
+	if not Progression.checkpoint().is_empty():
+		UI.go(self, "res://scenes/MenuScreen.tscn")
+		return
 	_refresh_history()
 	_play_btn.grab_focus()
 

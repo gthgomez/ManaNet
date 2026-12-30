@@ -126,8 +126,28 @@ func _test_exercises() -> void:
 	var gs: GameState = game.game_state
 	_check(gs.map_id == daily.map and gs.wave == daily.wave and gs.lives == 1 and gs.starting_capacity == 1 and gs.exercise == "Daily" and gs.changes_left == 3, "daily opens correct exercise")
 	_check(not Progression.store_checkpoint(gs) and Progression.record_run(gs,gs.map_id).rp == 0, "practice cannot commit a checkpoint or a payout")
+	# An unpaid second path must not prevent a loss from being replayed.
+	gs.gold = 1000
+	for y in range(70,440,50):
+		var pos := Vector2(180,y)
+		if gs.can_place_tower(pos,"sniper")[0]:
+			game._dispatch({"type":"place_tower","tower_type":"sniper","pos":pos},0)
+			break
+	game.view_state.selected_tower_id = 0
+	game._on_path_upgrade_pressed("Top")
+	game._on_path_upgrade_pressed("Middle")
+	_check(gs.towers[0].tracker.has_pending_promotion() and Snapshot.encode(gs).is_empty(),
+		"an unpaid secondary path still blocks raw snapshots")
+	var balance := gs.gold
+	var moves := gs.changes_left
+	game._on_close_panel_pressed()
+	_check(not gs.towers[0].tracker.has_pending_promotion() and not game.view_state.promotion_pending,
+		"dismissing a defender releases the unpaid preview")
+	game.view_state.selected_tower_id = 0
+	game._on_path_upgrade_pressed("Middle")
 	game._dispatch({"type":"start_wave"},Time.get_ticks_msec())
-	_check(not lab.boundary.is_empty(), "real Start Wave captures the pre-wave board")
+	_check(not lab.boundary.is_empty() and gs.gold == balance and gs.changes_left == moves and gs.towers[0].tracker.secondary_path == "",
+		"wave start captures the paid build without charging for a preview")
 	for step in range(130):
 		gs._sim_ms += 101.
 		lab.sample(gs)
@@ -147,6 +167,10 @@ func _test_exercises() -> void:
 		_check(review.detecting,"replay toggles detection coverage")
 		await _click_control(review.play)
 		_check(review.playing and review.seek.value < review.seek.max_value, "half speed replay starts")
+		review.set_meta("leaving",true)
+		result._dismiss_review()
+		_check(result._review == review and not review.is_queued_for_deletion(),"Back cannot cancel a queued Practice transition")
+		review.remove_meta("leaving")
 		await _click_control(review.exit_btn)
 		_check(result._review == null and result._panel.visible,"closing replay returns to the same result")
 	await _unmount(result)
@@ -335,8 +359,17 @@ func _test_game_screen_clicks() -> void:
 		await _click_control(schematic.mode)
 		await _click_control(schematic.controls.get_child(2))
 		_check(schematic.layer == 1 and schematic.selected == tower, "inspect a defender in detection mode")
+		var reach := roundi(tower.effective_range())
+		_check(schematic.summary.text.contains("%d range" % reach) and game._tower_stats_label.text.ends_with("RANGE %d" % reach),
+			"the HUD and Tactical View report range in the same units")
 		await _click_control(schematic.back)
 		_check(gs.paused and game.hud_layer.visible and gs.sim_now() == frozen, "tactics returns to true pause")
+		await _click_control(game._scan_btn)
+		game.notification(NOTIFICATION_WM_GO_BACK_REQUEST)
+		await get_tree().process_frame
+		_check(game._tactical == null and gs.paused and game.hud_layer.visible and gs.sim_now() == frozen,
+			"system Back exits Tactical View without resuming combat")
+
 	await _click_control(game._resume_btn)
 	_check(not gs.paused, "clicking Resume resumes the simulation")
 
@@ -470,11 +503,17 @@ func _test_settings_and_deck_clicks() -> void:
 	await _click_control(equip)
 	_check(Progression.get_variant_for_type("archer").get("variant_key","") == "archer_veteran" and equip.text == "Unequip",
 		"earned variant equips and updates its own control")
+	await _click_control(deck._tab_btns["shop"])
+	var card: Label = deck._cards.start_archer.stats
+	_check(card.text == deck._cards.archer_veteran.stats.text, "starter preview follows newly equipped variant")
+	var equipped_text := card.text
+	await _click_control(deck._tab_btns["variants"])
 	await _click_control(equip)
 	_check(Progression.get_variant_for_type("archer").is_empty(), "variant unequips")
 	deck._scroll.scroll_vertical = 174
 	await get_tree().process_frame
 	await _click_control(deck._tab_btns["shop"])
+	_check(card.text != equipped_text, "starter preview resets when variant is removed")
 	await _click_control(deck._tab_btns["variants"])
 	_check(deck._scroll.scroll_vertical == 174, "each Cyber-Deck tab remembers where you were")
 	await _unmount(deck)

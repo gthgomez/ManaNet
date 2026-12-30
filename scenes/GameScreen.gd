@@ -1509,6 +1509,7 @@ func _process(_delta: float) -> void:
 		game_state.set_speed(_before_boss)
 		_before_boss = 0.
 	if game_state.wave_shop_pending and not _prev_wave_shop_pending:
+		_discard_promotion_preview()
 		JuiceManager.play(JuiceManager.SFX.WAVE_CLEAR)
 		if game_state.stat_waves_survived % 5 == 0:
 			if not Progression.store_checkpoint(game_state):
@@ -1615,6 +1616,8 @@ func _update_hud(now_ms: int) -> void:
 		_juice_label(_gold_label)
 
 	var sel: Tower = game_state.get_tower_by_id(view_state.selected_tower_id) if view_state.selected_tower_id >= 0 else null
+	if view_state.promotion_pending and sel == null:
+		_discard_promotion_preview()
 	var fast_promotion: bool = Progression.get_settings().get("fast_promotion_enabled", false)
 	var promo_visible: bool = view_state.promotion_pending and sel != null and not fast_promotion
 	var details_visible: bool = _details.is_open()
@@ -2019,7 +2022,9 @@ func _notification(what: int) -> void:
 		get_viewport().set_input_as_handled()
 
 func _handle_back(now_ms: int) -> void:
-	# Layered dismiss, innermost surface first.
+	if _tactical != null:
+		_close_tactical()
+		return
 	if _details.is_open():
 		_details.close(game_state)
 		return
@@ -2037,15 +2042,14 @@ func _handle_back(now_ms: int) -> void:
 		view_state.exit_placement()
 		_dpad_return_focus()
 	elif view_state.selected_tower_id >= 0:
-		view_state.deselect_tower()
-		_dpad_return_focus()
+		_on_close_panel_pressed()
 	elif game_state.game_state == "playing" and not game_state.paused:
 		_on_pause_pressed()
 
 func _input(event: InputEvent) -> void:
 	if _tactical != null:
 		if event.is_action_pressed("ui_cancel"):
-			_close_tactical()
+			_handle_back(Time.get_ticks_msec())
 			get_viewport().set_input_as_handled()
 		return
 	# Let the title's GUI capture handle this gesture, including a release off the panel.
@@ -2143,6 +2147,7 @@ func _dispatch(action: Dictionary, now_ms: int) -> void:
 		view_state.show_toast(_PLACEMENT_HINTS.format_ui_reason(str(action.get("reason", "Cannot place here"))), now_ms, 1200)
 		return
 	if action.get("type") == "start_wave" and game_state.wave_ready:
+		_discard_promotion_preview()
 		Progression.lab.begin(game_state)
 	var result := game_state.apply_action(action, now_ms)
 	_handle_action_result(result, action, now_ms)
@@ -2267,6 +2272,7 @@ func _on_quit_pressed() -> void:
 	_leave_run_to_menu()
 
 func _save_and_exit() -> void:
+	_discard_promotion_preview()
 	if Progression.store_checkpoint(game_state):
 		_leave_run_to_menu()
 	else:
@@ -2403,7 +2409,16 @@ func _on_cancel_placement_pressed() -> void:
 	view_state.clear_pending_placement()
 	view_state.show_toast("Placement cancelled.", Time.get_ticks_msec(), 700)
 
+# A promotion preview is unpaid UI state. Clear it in both owners before a
+# snapshot so strict checkpoint validation can still reject unresolved builds.
+func _discard_promotion_preview() -> void:
+	for tower: Tower in game_state.towers:
+		if tower.tracker.has_pending_promotion():
+			game_state.apply_action({"type":"cancel_promotion","tower_id":tower.id}, Time.get_ticks_msec())
+	view_state.promotion_pending = false
+
 func _on_close_panel_pressed() -> void:
+	_discard_promotion_preview()
 	view_state.deselect_tower()
 	_dpad_return_focus()
 
@@ -2510,6 +2525,7 @@ func _update_virtual_cursor(now_ms: int) -> void:
 
 func _on_run_ended() -> void:
 	set_process(false)
+	_discard_promotion_preview()
 	Progression.lab.finish(game_state)
 	if not game_state.exercise.is_empty():
 		var result: Dictionary = Progression.lab.outcome

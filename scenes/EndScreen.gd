@@ -35,6 +35,8 @@ func _inspect() -> void:
 	review.open(_dismiss_review)
 
 func _dismiss_review() -> void:
+	if _review == null or _review.has_meta("leaving"):
+		return
 	_review.queue_free()
 	_review = null
 	_panel.show()
@@ -46,7 +48,7 @@ func _routes(goal: int) -> void:
 	_stats_box.add_child(path)
 	for value in GameState.Director.CHAPTERS:
 		var done: bool = value <= goal
-		var node := UI.label("%d%s" % [value, " ✓" if done else ""],15,UI.MINT if done else UI.DIM,true)
+		var node := UI.label("%d%s" % [value, " clear" if done else ""],15,UI.MINT if done else UI.DIM,true)
 		node.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		node.size_flags_horizontal = SIZE_EXPAND_FILL
 		node.add_theme_stylebox_override("normal", UI.plate(Color("12323b") if done else UI.INK,UI.MINT if done else UI.EDGE,1,6))
@@ -310,22 +312,13 @@ func _on_retry_save() -> void:
 	if not result.get("persisted", false):
 		_sub_lbl.text = "Still not saved. Your earlier profile is unchanged."
 		return
-	_sub_lbl.text = _BRAND.SAVE_OK
-	_sub_lbl.add_theme_color_override("font_color", UI.MINT)
 	Progression.pending_end_stats["save_failed"] = false
 	Progression.pending_end_stats["persisted"] = true
-	if _endless_btn:
-		_endless_btn.disabled = false
-	if _next_btn:
-		_next_btn.disabled = false
-	if _endless_btn:
-		_menu_btn.text = "Return later"
+	Progression.pending_end_stats["rp_earned"] = result.get("rp",0)
 	if retry_save is Button:
-		retry_save.text = _BRAND.SAVE_OK
 		retry_save.disabled = true
-		UI.style(_retry_btn, "gold")
-		_retry_btn.grab_focus()
-		_apply_layout()
+	# Rebuild the normal result controls, including replay and saved chapter routes.
+	_fade_to("res://scenes/EndScreen.tscn")
 
 func _on_retry() -> void:
 	if not _exercise.is_empty():
