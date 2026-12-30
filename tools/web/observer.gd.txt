@@ -53,13 +53,32 @@ func _process(delta: float) -> void:
 			show_control(out, "trialsTab", scene.tabs.get_child(3))
 			out.page = scene.active
 		"MapSelectScreen":
-			show_control(out, "runMode", scene._mode_button)
 			show_control(out, "checkpoint", scene._resume)
 			show_control(out, "nextMaps", scene._next)
 			show_control(out, "prevMaps", scene._previous)
 			show_control(out, "mapRange", scene._count)
+			show_control(out, "quickPlay", scene._quick_play_btn)
+			for fkey in scene._filter_btns:
+				show_control(out, "filter_%s" % fkey, scene._filter_btns[fkey])
 			for i in scene._play_btns.size():
 				show_control(out, "map%d" % i, scene._play_btns[i])
+			if is_instance_valid(scene._detail) and scene._detail.is_visible_in_tree():
+				var d = scene._detail
+				out.detail = true
+				show_control(out, "detailTitle", d._title_lbl)
+				show_control(out, "detailBack", d._back_btn)
+				show_control(out, "detailStart", d._start_btn)
+				show_control(out, "detailResume", d._resume_btn)
+				show_control(out, "detailConfirmCancel", d._confirm_cancel_btn)
+				show_control(out, "detailConfirmGo", d._confirm_go_btn)
+				show_control(out, "detailSummary", d._summary_lbl)
+				show_control(out, "detailInfo", d._detail_lbl)
+				show_control(out, "detailFavorite", d._fav_btn)
+				show_control(out, "detailOverlay", d._overlay_btn)
+				show_control(out, "detailIntelToggle", d._intel_toggle)
+				show_control(out, "detailCodex", d._codex_btn)
+				for mode in d._diff_btns:
+					show_control(out, "diff_%s" % mode, d._diff_btns[mode])
 		"CyberDeckScreen":
 			show_control(out, "back", scene._back_btn)
 			for key in scene._tab_btns:
