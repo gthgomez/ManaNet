@@ -269,6 +269,7 @@ func _legacy_desktop_save_path() -> String:
 
 # Transient: map id chosen on MapSelectScreen, read by GameScreen on load
 var pending_map_id: int = 0
+var focus_sector := -1
 var pending_mode := "beginner"
 var pending_resume := ""
 const Snapshot := preload("res://simulation/core/RunSnapshot.gd")
@@ -300,6 +301,8 @@ func _blocks(gs: GameState) -> int:
 	return maxi(0, gs.stat_waves_survived - gs.entry_goal) / 5 if gs.endless else 0
 
 func store_checkpoint(gs: GameState) -> bool:
+	if not gs.exercise.is_empty():
+		return false
 	if has_pending_run() or writes_blocked():
 		return false
 	var record := Snapshot.encode(gs)
@@ -385,6 +388,7 @@ func _commit_campaign(campaign: Dictionary) -> void:
 	records[campaign.key] = maxi(int(records.get(campaign.key, 0)), int(campaign.waves))
 	_profile.records = records
 var pending_end_stats: Dictionary = {}
+var lab := preload("res://simulation/core/BreachLab.gd").new()
 
 # ---------------------------------------------------------------------------
 # Lifecycle
@@ -417,6 +421,13 @@ func _default_settings() -> Dictionary:
 		"sfx_volume_db":             0.0,
 		"haptics_enabled":           true,
 		"reduce_motion":             false,
+		"left_handed":               false,
+		"hud_scale":                 1.0,
+		"boss_slowdown":             false,
+		"particles":                 true,
+		"damage_numbers":            true,
+		"lane_preview":              true,
+		"mastery_style":             true,
 	}
 
 func _default_profile() -> Dictionary:
@@ -681,7 +692,11 @@ func _normalize_settings(settings: Dictionary) -> void:
 		settings["default_speed"] = 1.0
 	if not str(settings.get("default_target_mode", "first")) in ["first", "last", "strong", "weak", "close"]:
 		settings["default_target_mode"] = "first"
-	if not str(settings.get("placement_mode", "drag")) in ["drag", "tap"]:
+	if settings.hud_scale not in [0.9, 1.0, 1.15]:
+		settings.hud_scale = 1.0
+	if settings.placement_mode == "tap":
+		settings.placement_mode = "drop"
+	if not str(settings.get("placement_mode", "drag")) in ["drag", "drop"]:
 		settings["placement_mode"] = "drag"
 
 func _variant_exists(variant_key: String) -> bool:
@@ -939,6 +954,8 @@ func _run_fingerprint(gs: Object, map_id: int, abandoned: bool) -> String:
 	]
 
 func record_run(gs: Object, map_id: int, abandoned: bool = false) -> Dictionary:
+	if gs is GameState and not gs.exercise.is_empty():
+		return {"success":false,"persisted":false,"save_failed":false,"rp":0,"reason":"practice"}
 	if _profile.is_empty() or not _initialized:
 		initialize()
 	var fingerprint := _run_fingerprint(gs, map_id, abandoned)
@@ -1024,7 +1041,12 @@ func record_run(gs: Object, map_id: int, abandoned: bool = false) -> Dictionary:
 		_profile["tower_kill_counts"][ttype] = \
 			_profile["tower_kill_counts"].get(ttype, 0) + kill_delta[ttype]
 
+	var lineup := {}
+	if gs is GameState:
+		for tower: Tower in gs.towers:
+			lineup[tower.ttype] = int(lineup.get(tower.ttype,0))+1
 	var entry: Dictionary = {
+		"lineup": lineup,
 		"run_id": run_id,
 		"route": campaign.get("key", ""),
 		"seed": str(gs.run_seed) if gs is GameState else "",
@@ -1370,8 +1392,7 @@ func reset_settings() -> void:
 # Run-start config  (mirrors get_run_config in progression.py)
 # ---------------------------------------------------------------------------
 
-func get_run_config() -> Dictionary:
-	var unlocked: Array = _profile.get("unlocked", [])
+func _base_config() -> Dictionary:
 	var cfg: Dictionary = {
 		"starting_tower_type":     "",
 		"extra_gold":              0,
@@ -1389,9 +1410,24 @@ func get_run_config() -> Dictionary:
 		"tower_range_mults":       {},
 		"tower_cooldown_mults":    {},
 		"tower_splash_mults":      {},
-		"default_speed":           float(get_settings().get("default_speed", 1.0)),
-		"default_target_mode":     str(get_settings().get("default_target_mode", "first")),
+		"default_speed":           1.0,
+		"default_target_mode":     "first",
 	}
+	return cfg
+
+func exercise_config(modifiers: Array) -> Dictionary:
+	var cfg := _base_config()
+	cfg.modifier_ids = modifiers.duplicate()
+	cfg.modifier_id = "" if modifiers.is_empty() else modifiers.front()
+	for id in modifiers:
+		_apply_modifier_to_config(id,cfg)
+	return cfg
+
+func get_run_config() -> Dictionary:
+	var unlocked: Array = _profile.get("unlocked", [])
+	var cfg := _base_config()
+	cfg.default_speed = float(get_settings().get("default_speed", 1.0))
+	cfg.default_target_mode = str(get_settings().get("default_target_mode", "first"))
 
 	# Starting tower
 	var st: String = _profile.get("active_starting_tower", "")

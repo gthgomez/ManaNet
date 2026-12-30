@@ -12,6 +12,7 @@ var _fail_count: int = 0
 
 func _init() -> void:
 	print("--- SIMULATION REGRESSION CHECKS ---")
+	_test_command_tools()
 	_test_endless()
 	_test_expert()
 	_test_late_pressure()
@@ -1225,6 +1226,33 @@ func _test_expert() -> void:
 	for child in pending:
 		_check(child.summoned and child.modifiers.is_empty(), "No recursive modifiers")
 	state.dispose()
+
+func _test_command_tools() -> void:
+	var gs := GameStateScript.new(_MAPS.MAPS[2].path, {"rng_seed": 310, "tower_range_mults":{"sniper":1.25}}, 2)
+	gs.gold = 742
+	gs.wave = 42
+	var offer := gs.patch_preview("windfall")
+	_check(offer.balance == 837 and gs.gold == 742, "Windfall quotes spendable Credits without a purchase")
+	gs._apply_wave_shop_card("windfall",0)
+	_check(gs.gold == offer.balance, "Windfall preview matches actual payout")
+	var earnings := gs.patch_preview("gold_wave")
+	_check(earnings.low == 0 and earnings.high == 1, "Prospector preview includes late scaling and cap")
+	gs.wave = 10
+	_check(gs.patch_preview("gold_wave").low == 3 and gs.windfall_amount() == 70, "early wave offers preserved")
+	gs._ws_cost_discount = .75
+	var pos := Vector2(406,267)
+	var result := gs.apply_action({"type":"place_tower","tower_type":"sniper","pos":pos},0)
+	_check(result.success and gs.can_undo_placement(), "fresh placement can be reversed")
+	if result.success:
+		var tower: Tower = gs.towers.back()
+		var preview := gs.preview_tower("sniper")
+		_check(preview.effective_range() == tower.effective_range() and preview.effective_range() > preview.base_range, "placement uses run range")
+		_check(gs.apply_action({"type":"undo_placement"},0).success and gs.gold == 837 and gs.stat_towers_placed == 0 and gs.stat_tower_use_by_type.sniper == 0, "undo returns discounted price and reverses mastery")
+		_check(not gs.apply_action({"type":"undo_placement"},0).success, "cannot duplicate an undo refund")
+		gs.apply_action({"type":"place_tower","tower_type":"sniper","pos":pos},0)
+		gs.start_wave()
+		_check(not gs.can_undo_placement(), "wave start seals previous placement")
+	gs.dispose()
 
 func _test_endless() -> void:
 	const D := preload("res://simulation/core/WaveDirector.gd")
