@@ -49,6 +49,10 @@ const MAP_ROLES := {
 	1: ["cannon", "frost", "lightning"],
 	2: ["archer", "mage", "sniper"],
 	3: ["lightning", "frost", "cannon"],
+	4: ["cannon", "frost", "archer"],
+	5: ["mage", "lightning", "cannon"],
+	6: ["sniper", "frost", "lightning"],
+	7: ["archer", "sniper", "lightning"],
 }
 const MAP_TAGS := {
 	0: "Tactical · Tight bends",

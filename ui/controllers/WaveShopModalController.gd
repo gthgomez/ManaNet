@@ -64,10 +64,13 @@ func show_shop(wave: int, offers: Array, _now_ms: int, host: Node, boss_name := 
 	var boss := not boss_name.is_empty() or _BRAND.BOSS_NAMES.has(wave)
 	_heading.text = _BRAND.wave_shop_header(wave, boss) if boss_name.is_empty() else "BOSS INCOMING  /  %d  /  %s" % [wave, boss_name.to_upper()]
 	_heading.add_theme_color_override("font_color", UI.SUN if boss else UI.ICE)
-	_hint.text = _BRAND.wave_briefing(wave)
+	_hint.text = _BRAND.boss_briefing(wave) if boss else _BRAND.wave_briefing(wave)
 	if state != null:
-		var unit: Array = GameState.Director.ROSTER[state.featured()]
-		_hint.text = "%s  /  %s  ·  %d Credits" % [unit[0], unit[1], state.gold]
+		if boss:
+			_hint.text = "%s  ·  %d Credits" % [_BRAND.boss_briefing(wave), state.gold]
+		else:
+			var unit: Array = GameState.Director.ROSTER[state.featured()]
+			_hint.text = "%s  /  %s  ·  %d Credits" % [unit[0], unit[1], state.gold]
 	_skip_btn.text = _BRAND.skip_bonus_start_wave(wave)
 	for offer in offers:
 		var option: Dictionary = offer.duplicate()
