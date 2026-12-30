@@ -26,6 +26,51 @@ protect your Cyber-Deck. Beginner, Standard, Hard and Expert end at waves
 or enter seeded Endless. Resume from a checkpoint, retire with a record,
 and use the Threat Archive to review enemies and modifiers.
 
+## Commanding the grid
+
+- Open **City grid** on the home screen to see district progress. Select a
+  district to focus its map card. **Records** shows recent runs, the most
+  deployed defender and lineups recorded since this update.
+- Drag a defender over a bend. The bright segments show how much of the
+  entire route is in range, counting repeat passes. This measures distance.
+  Damage, lineups and enemy speed still matter. A dashed line indicates
+  stealth detection. A gold outline previews base upgrade reach.
+- During a build phase use **Pause → Undo placement** or **Ctrl+Z** to
+  recover the actual purchase cost. Upgrading, selling, starting combat
+  or restoring a checkpoint ends the undo window.
+- Open **Pause → Tactical View** to inspect ranges, stealth detection,
+  targeting priority, recent support links and interrupts. Tap a unit
+  or use **Next unit**. Back returns to pause.
+- Under **Settings** you can mirror the tray, scale the HUD, reduce effects,
+  switch off mastery crests, or slow boss waves automatically. Drag the
+  name in a defender sheet to move it.
+- A saved chapter can be reopened from home. Next chapter keeps the
+  current difficulty, build, Credits, Integrity and permanent Patches.
+  Endless pays 6 Shards per five additional clears. Generated encounters
+  begin at wave 61. Starting a new checkpoint replaces the previous one.
+
+## Breach Lab and challenges
+
+After defeat, open **Breach Lab** to scrub the final seconds at half speed.
+The replay samples positions in simulation time and shows the actual leaks,
+shields, support and detector coverage. **Practice** reloads that wave's
+starting board for a one-wave experiment. In-wave purchases and input
+timing can change the outcome. The replay is held in memory until the next
+run or reload.
+
+Use **Share** to copy a challenge code. Another player can paste it under
+**City grid → Challenges** and try to save the same defense with three
+changes. A purchase, sale, upgrade or retarget costs one move. The code
+includes the layout, seed, difficulty, modifiers and combat parameters.
+It excludes account data, profile history and run identifiers. Codes are
+versioned and checked for copying errors. They are editable puzzles and
+carry no competitive verification.
+
+The daily defense rotates at midnight UTC. Everyone starts the same dated
+scenario with one Integrity, three changes and a fixed loadout. Practice,
+shared challenges and daily defenses award no Shards, checkpoint writes,
+milestones or campaign records.
+
 This capture shows the opening
 wave only; it does not claim a full-game clear or Android-device verification.
 
