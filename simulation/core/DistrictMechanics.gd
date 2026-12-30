@@ -30,7 +30,7 @@ static func mechanic_summary(map_id: int) -> String:
 		"skybridge_deck":
 			return "Elevated Deck: +150c deployment bonus; enemies move 8% faster."
 		"undergrid_tunnel":
-			return "Undergrid: narrow central tunnel rewards tight bend traps."
+			return "Undergrid: central tunnel conceals unrevealed threats — place detectors at exits."
 		"amp_nodes":
 			return "Amp Nodes: defenders near sacred nodes deal +20% damage."
 		"fractured_core":
@@ -44,6 +44,17 @@ static func is_surge_active(map_id: int, sim_ms: int) -> bool:
 	if mech != "foundry_surge" and mech != "singularity_gate":
 		return false
 	return posmod(sim_ms, SURGE_PERIOD_MS) < SURGE_DURATION_MS
+
+static func surge_progress(map_id: int, sim_ms: int) -> float:
+	var mech := mechanic_id(map_id)
+	if mech != "foundry_surge" and mech != "singularity_gate":
+		return 0.0
+	return float(posmod(sim_ms, SURGE_PERIOD_MS)) / float(SURGE_PERIOD_MS)
+
+const UNDERGRID_TUNNEL_RECT := Rect2(340.0, 140.0, 220.0, 320.0)
+
+static func in_undergrid_tunnel(map_id: int, pos: Vector2) -> bool:
+	return mechanic_id(map_id) == "undergrid_tunnel" and UNDERGRID_TUNNEL_RECT.has_point(pos)
 
 static func near_amp_node(map_id: int, pos: Vector2) -> bool:
 	var nodes: Array = AMP_NODES.get(map_id, [])

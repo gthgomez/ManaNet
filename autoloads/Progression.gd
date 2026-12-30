@@ -444,7 +444,7 @@ func _default_settings() -> Dictionary:
 	return defaults
 
 func _default_profile() -> Dictionary:
-	var ttypes: Array = ["archer", "mage", "cannon", "sniper", "frost", "lightning"]
+	var ttypes: Array = preload("res://data/tower_types.gd").TOWER_TYPES_LIST
 	var use_counts: Dictionary = {}
 	var kill_counts: Dictionary = {}
 	var active_variants: Dictionary = {}

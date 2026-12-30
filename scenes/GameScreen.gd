@@ -115,6 +115,8 @@ var _dock_panel: PanelContainer = null
 var _speed_strip: HBoxContainer = null
 var _shop_bar: HBoxContainer = null
 var _shop_scroll: ScrollContainer = null
+var _shop_cat_btn: Button = null
+var _shop_category: String = "core"
 var _modifier_badge: Label = null
 var _active_modifier_id: String = ""
 const Lens := preload("res://ui/widgets/PlacementLens.gd")
@@ -621,6 +623,12 @@ func _build_hud() -> void:
 	_shop_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_shop_scroll.add_child(_shop_bar)
 
+	_shop_cat_btn = UI.button("Core 1/2", _toggle_shop_category, "selected", 11)
+	_shop_cat_btn.custom_minimum_size = Vector2(72.0, 32.0)
+	_shop_cat_btn.tooltip_text = "Switch between Core (6) and Tech (6) defenders"
+	_shop_cat_btn.z_index = _Z_SHOP_BAR + 1
+	hud_layer.add_child(_shop_cat_btn)
+
 	for ttype in _TT.TOWER_TYPES_LIST:
 		var info: Dictionary = _TT.TOWER_TYPES[ttype]
 		var sbtn := Button.new()
@@ -634,7 +642,7 @@ func _build_hud() -> void:
 		var shop_vbox := Control.new()
 		shop_vbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		shop_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var icon := _DECK.stencil(_DECK.HEADS[ttype])
+		var icon := _DECK.tower_icon(ttype)
 		if renderer.arcana and renderer.units.textures.has(ttype):
 			var art := AtlasTexture.new()
 			art.atlas = renderer.units.textures[ttype]
@@ -1217,8 +1225,11 @@ func _apply_responsive_layout() -> void:
 	if renderer.arcana:
 		renderer.district.walls.size = viewport
 
-	# Shop strip: fit within viewport; horizontal scroll when 6 towers exceed width
-	var tower_count: int = max(1, _shop_btns.size())
+	# Shop strip: fit 6 visible category cards cleanly even at 568x320.
+	var active_types: Array = _TT.CORE_TYPES_LIST if _shop_category == "core" else _TT.TECH_TYPES_LIST
+	for ttype in _shop_btns.keys():
+		(_shop_btns[ttype] as Button).visible = ttype in active_types
+	var tower_count: int = max(1, active_types.size())
 	var gap_count: int = max(0, tower_count - 1)
 	var shop_sep := 8. if viewport.x>=960. else 4.
 	var docked := viewport.x>=790. and viewport.y>=460.
@@ -1264,6 +1275,12 @@ func _apply_responsive_layout() -> void:
 		wave_x = margin_l
 	_LAYOUT.apply_rect(_wave_btn,Rect2(Vector2(wave_x,wave_y),wave_size))
 	_LAYOUT.apply_rect(_dock_caption,Rect2(wave_x,shop_y+6.,wave_size.x,shop_h-19.))
+	if _shop_cat_btn != null:
+		var cat_w := 74.0
+		var cat_h := 34.0
+		var cat_x := viewport.x - margin_r - cat_w
+		var cat_y := shop_y - cat_h - 6.0
+		_LAYOUT.apply_rect(_shop_cat_btn, Rect2(Vector2(cat_x, cat_y), Vector2(cat_w, cat_h)))
 	if _wave_progress_bar != null:
 		_LAYOUT.apply_rect(_wave_progress_bar,Rect2(wave_x,shop_y+shop_h-6. if docked else shop_y-11.,wave_size.x,4.))
 
@@ -1790,6 +1807,8 @@ func _update_hud(now_ms: int) -> void:
 		_shop_scroll.visible = not blocking_menu_visible and not _compact_tower_panel
 		_dock_panel.visible = _shop_scroll.visible
 		_command_panel.visible = _dock_panel.visible and vp_now.x>=790. and vp_now.y>=460.
+		if _shop_cat_btn != null:
+			_shop_cat_btn.visible = _shop_scroll.visible
 	elif _shop_bar != null:
 		_shop_bar.visible = not blocking_menu_visible
 	if _speed_strip != null:
@@ -1835,7 +1854,7 @@ func _update_hud(now_ms: int) -> void:
 		var pnames := ["Top","Middle","Bottom"]
 		if _portrait_key != sel.ttype:
 			_portrait_key = sel.ttype
-			(_tower_portrait.texture as AtlasTexture).region = _DECK.HEADS[sel.ttype]
+			_DECK.apply_tower_icon(_tower_portrait, sel.ttype)
 		_tower_name_label.text = "%s\nLv. %d" % [sel.tower_name, sel.level]
 		_tower_name_label.tooltip_text = sel.tower_name + "  ·  Drag to move. Swipe up for details. Hold a path to inspect."
 		_tower_stats_label.text = _BRAND.tower_stats(sel.get_effective_damage(game_state.sim_now()),
@@ -2508,6 +2527,16 @@ func _on_sell_pressed() -> void:
 		_sell_confirm_tower_id = view_state.selected_tower_id
 		_sell_confirm_start_ms = Time.get_ticks_msec()
 		view_state.show_toast("Tap Sell again to confirm.", _sell_confirm_start_ms, 1200)
+
+func _toggle_shop_category() -> void:
+	_shop_category = "tech" if _shop_category == "core" else "core"
+	if _shop_cat_btn != null:
+		_shop_cat_btn.text = "Core 1/2" if _shop_category == "core" else "Tech 2/2"
+		UI.style(_shop_cat_btn, "selected" if _shop_category == "core" else "on", 11)
+	_apply_responsive_layout()
+	if _shop_scroll != null:
+		_shop_scroll.scroll_horizontal = 0
+	_hud_rects_ready = false
 
 func _shop_cost(ttype: String) -> int:
 	return game_state._tower_purchase_cost(ttype)

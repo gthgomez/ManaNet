@@ -31,7 +31,14 @@ const TOWER_SPRITE_PATHS: Dictionary = {
 	"sniper": "res://assets/sprites/production/towers/rail_ballista.svg",
 	"frost": "res://assets/sprites/production/towers/cryo_obelisk.svg",
 	"lightning": "res://assets/sprites/production/towers/tesla_spire.svg",
+	"conduit": "res://assets/sprites/production/towers/mana_conduit.svg",
+	"prism": "res://assets/sprites/production/towers/prism_array.svg",
+	"foundry": "res://assets/sprites/production/towers/drone_foundry.svg",
+	"entropy": "res://assets/sprites/production/towers/entropy_well.svg",
+	"chrono": "res://assets/sprites/production/towers/chrono_anchor.svg",
+	"firewall": "res://assets/sprites/production/towers/firewall_generator.svg",
 }
+const _CORE_ARCANA_TOWERS: Array = ["archer", "mage", "cannon", "sniper", "frost", "lightning"]
 const ENEMY_SPRITE_PATHS: Dictionary = {
 	"Enemy": "res://assets/sprites/production/enemies/intrusion.svg",
 	"FastScout": "res://assets/sprites/production/enemies/fast_scout.svg",
@@ -122,8 +129,13 @@ var _map_bg_textures: Dictionary = {}
 # Lifecycle
 # ---------------------------------------------------------------------------
 
+var _tech_textures: Dictionary = {}
+
 func _ready() -> void:
-	arcana = units.provision(TOWER_SPRITE_PATHS.keys()+ENEMY_SPRITE_PATHS.keys())
+	arcana = units.provision(_CORE_ARCANA_TOWERS+ENEMY_SPRITE_PATHS.keys())
+	for k in TOWER_SPRITE_PATHS:
+		if k not in _CORE_ARCANA_TOWERS and ResourceLoader.exists(TOWER_SPRITE_PATHS[k]):
+			_tech_textures[k] = load(TOWER_SPRITE_PATHS[k])
 	z_index = 0
 	if _THEME.shader_effects_enabled():
 		_tower_cutout_material = ShaderMaterial.new()
@@ -491,6 +503,27 @@ func _draw_mana_network(now_ms: int, shake: Vector2, motion: bool) -> void:
 				var dp: Vector2 = t.pos + shake
 				draw_circle(dp, t.base_effective_range(), Color(0.45, 0.94, 1.0, 0.05))
 				draw_arc(dp, t.base_effective_range(), 0.0, TAU, 36, Color(0.45, 0.94, 1.0, 0.30), 1.4, true)
+	elif d_mech == "undergrid_tunnel":
+		var tr := Rect2(dist_mech.UNDERGRID_TUNNEL_RECT.position + shake, dist_mech.UNDERGRID_TUNNEL_RECT.size)
+		draw_rect(tr, Color(0.03, 0.06, 0.12, 0.42))
+		draw_rect(tr, Color(0.42, 0.62, 0.92, 0.45), false, 2.0)
+		_draw_text_centered("TUNNEL · VEILED", Vector2(tr.get_center().x, tr.position.y + 14.0), Color(0.70, 0.85, 1.0, 0.82), 11, self)
+	elif d_mech == "skybridge_deck":
+		draw_dashed_line(Vector2(0, 110) + shake, Vector2(900, 110) + shake, Color(0.65, 0.90, 1.0, 0.25), 2.0, 12.0)
+		draw_dashed_line(Vector2(0, 460) + shake, Vector2(900, 460) + shake, Color(0.65, 0.90, 1.0, 0.25), 2.0, 12.0)
+	elif d_mech == "fractured_core":
+		var fc := Vector2(430, 320) + shake
+		var fp := (0.65 + 0.35 * sin(float(now_ms) * 0.004)) if motion else 0.8
+		draw_arc(fc, 68.0, 0.0, TAU, 24, Color(1.0, 0.58, 0.22, 0.38 * fp), 2.2, true)
+	elif d_mech == "singularity_gate":
+		var gate_pt := Vector2(880, 300) + shake
+		var gp := (0.7 + 0.3 * sin(float(now_ms) * 0.005)) if motion else 0.85
+		draw_arc(gate_pt, 46.0, 0.0, TAU, 36, Color(0.85, 0.45, 1.0, 0.45 * gp), 3.0, true)
+		draw_arc(gate_pt, 62.0, 0.0, TAU, 36, Color(0.35, 0.92, 1.0, 0.32 * gp), 2.0, true)
+	if d_mech == "foundry_surge" or d_mech == "singularity_gate":
+		var sp := dist_mech.surge_progress(game_state.map_id, game_state.sim_now())
+		var s_col := Color(0.32, 0.95, 1.0, 0.85) if dist_mech.is_surge_active(game_state.map_id, game_state.sim_now()) else Color(0.95, 0.72, 0.28, 0.55)
+		draw_arc(Vector2(450, 300) + shake, 28.0, -PI * 0.5, -PI * 0.5 + TAU * sp, 24, s_col, 2.5, true)
 	if not game_state.mana_network_enabled:
 		return
 	var mana_net := preload("res://simulation/core/ManaNetwork.gd")
@@ -577,6 +610,7 @@ func _draw() -> void:
 	else:
 		_draw_tower_base_glow(shake)
 		_draw_portals(now_ms, shake)
+	_draw_tech_defenders(shake, now_ms, motion)
 	_draw_tower_evolution(shake, now_ms, motion)
 	_draw_mana_network(now_ms, shake, motion)
 	_draw_projectile_trails(shake)
@@ -717,6 +751,26 @@ func _draw_range_circle(now_ms: int, shake: Vector2) -> void:
 ## placed tower was nearly invisible at its ~48px draw size. This paints a soft
 ## faction-coloured pad beneath each tower's base, giving the silhouette a
 ## readable edge without altering or replacing the shipped art.
+func _draw_tech_defenders(shake: Vector2, now_ms: int, motion: bool) -> void:
+	if game_state == null:
+		return
+	for tower in game_state.towers:
+		if units.textures.has(tower.ttype) and arcana:
+			continue
+		if not _tech_textures.has(tower.ttype):
+			continue
+		var p: Vector2 = tower.pos + shake
+		var pulse := (0.72 + 0.28 * sin(float(now_ms) * 0.004 + p.x)) if motion else 0.85
+		var tint: Color = tower.color
+		draw_circle(p, float(tower.radius) * 1.15, Color(0.02, 0.04, 0.09, 0.65))
+		draw_arc(p, float(tower.radius) + 2.0, 0.0, TAU, 28, Color(tint.r, tint.g, tint.b, 0.55 * pulse), 2.0, true)
+		if tower.ttype == "conduit":
+			draw_arc(p, 135.0, 0.0, TAU, 48, Color(tint.r, tint.g, tint.b, 0.14 * pulse), 1.2, true)
+		var tex: Texture2D = _tech_textures[tower.ttype]
+		var sz := 48.0 if now_ms >= tower.muzzle_flash_until else 52.0
+		draw_texture_rect(tex, Rect2(p - Vector2(sz * 0.5, sz * 0.5), Vector2(sz, sz)), false,
+			Color(1.3, 1.3, 1.3) if tower.game_state != null and tower.game_state.sim_now() < tower.muzzle_flash_until else Color.WHITE)
+
 func _draw_tower_evolution(shake: Vector2, now_ms: int, motion: bool) -> void:
 	if game_state == null:
 		return
@@ -1178,6 +1232,13 @@ func draw_placement_ghost(pos: Vector2, tower_type: String, valid: bool, now_ms:
 		Lane.trace(self, game_state.path, pos, preview, not view_state.reduce_motion)
 	if arcana and units.textures.has(tower_type):
 		units.ghost(self,tower_type,pos,preview.effective_range_at(pos),valid)
+		return
+	if not units.textures.has(tower_type) and _tech_textures.has(tower_type):
+		var col_t: Color = preview.color if valid else _THEME.RED
+		draw_circle(pos, preview.effective_range_at(pos), Color(col_t.r, col_t.g, col_t.b, 0.06))
+		draw_arc(pos, preview.effective_range_at(pos), 0.0, TAU, 48, Color(col_t.r, col_t.g, col_t.b, 0.45), 1.5, true)
+		var gtex: Texture2D = _tech_textures[tower_type]
+		draw_texture_rect(gtex, Rect2(pos - Vector2(24, 24), Vector2(48, 48)), false, Color(1, 1, 1, 0.78) if valid else Color(1, 0.4, 0.4, 0.65))
 		return
 	var ghost_color: Color = col if valid else _THEME.RED
 	var pulse := (sin(float(now_ms) * 0.008) + 1.0) * 0.5

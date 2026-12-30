@@ -37,7 +37,9 @@ static func reach(path: Array, at: Vector2, radius: float) -> int:
 
 static func role(t: Tower) -> String:
 	var name: String = {"archer":"Rapid fire", "mage":"Arcane", "cannon":"Heavy shell",
-		"lightning":"Chain", "sniper":"Long range", "frost":"Slow"}.get(t.ttype, "")
+		"lightning":"Chain", "sniper":"Long range", "frost":"Slow",
+		"conduit":"Relay + haste", "prism":"Beam + split", "foundry":"Homing drones",
+		"entropy":"Vortex + expose", "chrono":"Rewind + stasis", "firewall":"Burn + wall"}.get(t.ttype, "")
 	if t.splash_radius() > 0:
 		name += " + splash"
 	return name + (" + detect" if t.can_see_stealth() else "")

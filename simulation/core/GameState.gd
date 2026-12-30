@@ -1318,7 +1318,8 @@ func apply_hit(tower: Tower, target: Enemy, damage: int, now_ms: int) -> void:
 	# current one is still live*. Once it has expired its multiplier must be
 	# discarded, otherwise a weaker follow-up application would silently revive
 	# the old, stronger value past its own expiry.
-	if tower.ttype == "mage":
+	# Mage/Entropy Vulnerability Exploit — debuff the target so ALL towers deal bonus dmg.
+	if tower.ttype == "mage" or tower.ttype == "entropy":
 		var leak: float = tower.mana_leak_bonus()
 		if leak > 1.0:
 			if target.vulnerable_until <= now_ms:
@@ -1566,6 +1567,82 @@ func apply_hit(tower: Tower, target: Enemy, damage: int, now_ms: int) -> void:
 					_apply_secondary_damage(tower, e, maxi(1, int(float(damage) * 0.35)))
 			add_effect("ring", target.pos, now_ms, 180, -1, storm_r, Color(0.8, 1.0, 0.0))
 
+	# Prism Array — refracts beam across nearby enemies, reveals stealth & marks targets
+	if tower.ttype == "prism":
+		var splits := tower.prism_splits()
+		var bounced := 0
+		for e in enemies:
+			if e == target or e.health <= 0:
+				continue
+			if target.pos.distance_to(e.pos) <= 105.0:
+				add_effect("sniper_shot", target.pos, now_ms, 110, -1, 12, tower.color, "", 0.0, e.pos)
+				_apply_secondary_damage(tower, e, maxi(1, int(round(float(damage) * 0.50))))
+				bounced += 1
+				if bounced >= splits:
+					break
+		var p_flare := tower.flare_duration_ms()
+		if p_flare > 0:
+			tower.reveals += 1
+			target.revealed_until = maxi(target.revealed_until, now_ms + p_flare)
+			target.marked_until = maxi(target.marked_until, now_ms + 2800)
+		if target.type_name == "PrismGuardian":
+			target.resist_until = 0
+
+	# Conduit / Foundry / Firewall armor ignore
+	if tower.ttype in ["conduit", "foundry", "firewall"] and tower.armor_ignore() > 0.0:
+		target.armor = maxf(0.0, target.armor - tower.armor_ignore())
+
+	# Foundry EMP Micro-Pods & Chrono Null Clock
+	if tower.ttype in ["foundry", "chrono"] and tower.disrupt_duration_ms() > 0:
+		tower.interrupts += 1
+		target.disrupt_until = maxi(target.disrupt_until, now_ms + tower.disrupt_duration_ms())
+		target.ward_hp = 0
+		target.shields = maxi(0, target.shields - 10 * maxi(1, tower.tracker.path_levels["Bottom"]))
+		add_effect("ring", target.pos, now_ms, 260, -1, 20, tower.color)
+
+	# Entropy Well — AoE gravity vortex chill + splash
+	if tower.ttype == "entropy":
+		tower.slows += 1
+		var ent_r: int = tower.splash_radius()
+		target.chilled_until = maxi(target.chilled_until, now_ms + tower.chill_duration_ms())
+		for e in enemies:
+			if e == target or e.health <= 0:
+				continue
+			if target.pos.distance_to(e.pos) <= float(ent_r):
+				e.chilled_until = maxi(e.chilled_until, now_ms + tower.chill_duration_ms())
+				_apply_secondary_damage(tower, e, maxi(1, int(round(float(damage) * 0.45))))
+		add_effect("vortex", target.pos, now_ms, 340, -1, ent_r, tower.color)
+
+	# Chrono Anchor — stasis freeze + temporal rewind
+	if tower.ttype == "chrono":
+		var cf_ms := tower.freeze_duration_ms()
+		if cf_ms > 0:
+			tower.stops += 1
+			target.frozen_until = maxi(target.frozen_until, now_ms + cf_ms)
+		if rng.randf() < tower.teleport_chance():
+			if target.rewind_by_distance(0.22, now_ms):
+				add_effect("ice_rewind", target.pos, now_ms, 380, -1, 24, tower.color)
+
+	# Firewall Generator — thermal splash, burn DoT, and brief cinder root
+	if tower.ttype == "firewall":
+		var fw_r: int = tower.splash_radius()
+		for e in enemies:
+			if e == target or e.health <= 0:
+				continue
+			if target.pos.distance_to(e.pos) <= float(fw_r):
+				_apply_secondary_damage(tower, e, maxi(1, int(round(float(damage) * 0.45))))
+		var fw_dps: int = tower.burn_dps(damage)
+		target.burn_source_type = tower.ttype
+		if fw_dps >= target.burn_dps:
+			target.burn_tower_id = tower.id
+		target.burn_dps = maxi(target.burn_dps, fw_dps)
+		target.burn_until = maxi(target.burn_until, now_ms + tower.burn_duration_ms())
+		add_effect("explosion", target.pos, now_ms, 280, -1, fw_r, tower.color)
+		if tower.root_chance() > 0.0 and rng.randf() < tower.root_chance():
+			tower.stops += 1
+			target.rooted_until = maxi(target.rooted_until, now_ms + Tower.ROOT_DURATION_MS)
+			add_effect("banner", target.pos, now_ms, 380, -1, 16, tower.color, "LOCKED")
+
 	# Archer Rooting
 	if tower.ttype == "archer" and tower.root_chance() > 0.0:
 		if rng.randf() < tower.root_chance():
@@ -1698,6 +1775,9 @@ func _advance_combat(now_ms: int, sim_dt_ms: float) -> void:
 
 		_tick_support(enemy, sim_ms)
 		_chapter_ability(enemy, sim_ms, reinforcements)
+		# The Undergrid: central subterranean tunnel conceals unrevealed threats.
+		if DistrictMech.in_undergrid_tunnel(map_id, enemy.pos) and enemy.revealed_until < sim_ms:
+			enemy.stealthed = true
 		var leaked: bool = enemy.move(sim_ms, sim_dt_ms)
 		if leaked:
 			leaked_enemies.append(enemy)

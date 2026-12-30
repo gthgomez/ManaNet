@@ -130,6 +130,8 @@ func base_effective_range() -> float:
 		bonus += 0.04 * float(tracker.path_levels["Middle"])
 	if ttype == "lightning" and tracker.path_levels["Top"] > 0:
 		bonus += 0.02 * float(tracker.path_levels["Top"])
+	if ttype == "conduit" and tracker.path_levels["Top"] > 0:
+		bonus += 0.06 * float(tracker.path_levels["Top"])
 	return base_range * bonus * range_mult_bonus * perm_range_mult
 
 func effective_range_at(sample_pos: Vector2) -> float:
@@ -149,8 +151,27 @@ func effective_cooldown() -> int:
 		cd *= maxf(0.62, 1.0 - 0.08 * float(tracker.path_levels["Middle"]))
 	if ttype == "lightning" and tracker.path_levels["Middle"] > 0:
 		cd *= maxf(0.58, 1.0 - 0.07 * float(tracker.path_levels["Middle"]))
+	if ttype == "foundry" and tracker.path_levels["Middle"] > 0:
+		cd *= maxf(0.68, 1.0 - 0.06 * float(tracker.path_levels["Middle"]))
+	if game_state != null and ttype != "conduit":
+		var best_haste := 1.0
+		for other in game_state.towers:
+			if other != null and other.ttype == "conduit" and pos.distance_to(other.pos) <= 135.0:
+				best_haste = minf(best_haste, other.conduit_haste_mult())
+		cd *= best_haste
 	cd *= cooldown_mult_bonus * perm_cd_mult
 	return maxi(180, int(cd))
+
+func conduit_targets() -> int:
+	var lvl: int = tracker.path_levels["Top"]
+	return 2 + (1 if lvl >= 2 else 0) + (1 if lvl >= 4 else 0)
+
+func conduit_haste_mult() -> float:
+	return maxf(0.72, 0.90 - 0.04 * float(tracker.path_levels["Middle"]))
+
+func prism_splits() -> int:
+	var lvl: int = tracker.path_levels["Top"]
+	return 1 + (1 if lvl >= 1 else 0) + (1 if lvl >= 3 else 0) + (1 if lvl >= 5 else 0)
 
 func get_effective_damage(now_ms: int) -> int:
 	var path_mult: float = 1.0
@@ -174,6 +195,8 @@ func get_effective_damage(now_ms: int) -> int:
 		dmg *= 1.25
 	
 	if ttype == "lightning" and tracker.path_levels["Top"] > 0:
+		dmg *= voltage_multiplier()
+	if ttype == "prism" and tracker.path_levels["Middle"] > 0:
 		dmg *= voltage_multiplier()
 		
 	return maxi(1, int(round(dmg)))
@@ -226,6 +249,8 @@ func preview_copy() -> Tower:
 func root_chance() -> float:
 	if ttype == "archer" and tracker.path_levels["Top"] > 0:
 		return 0.05 + 0.03 * float(tracker.path_levels["Top"])
+	if ttype == "firewall" and tracker.path_levels["Bottom"] > 0:
+		return 0.08 + 0.04 * float(tracker.path_levels["Bottom"])
 	return 0.0
 
 func splash_radius() -> int:
@@ -238,6 +263,10 @@ func splash_radius() -> int:
 		r = 34 + 10 * tracker.path_levels["Bottom"]
 	elif ttype == "frost" and tracker.path_levels["Top"] > 0:
 		r = 38 + 12 * tracker.path_levels["Top"]
+	elif ttype == "entropy":
+		r = 56 + 12 * tracker.path_levels["Top"]
+	elif ttype == "firewall":
+		r = 36 + 12 * tracker.path_levels["Top"]
 	if r > 0:
 		return int(round(float(r) * splash_mult_bonus))
 	return 0
@@ -250,11 +279,15 @@ func transmute_bonus() -> int:
 func mana_leak_bonus() -> float:
 	if ttype == "mage" and tracker.path_levels["Bottom"] > 0:
 		return 1.0 + 0.06 * float(tracker.path_levels["Bottom"])
+	if ttype == "entropy":
+		return 1.12 + 0.04 * float(tracker.path_levels["Bottom"])
 	return 1.0
 
 func multi_shot() -> int:
 	if ttype == "archer" and tracker.path_levels["Middle"] > 0:
 		return 1 + mini(2, tracker.path_levels["Middle"] / 2 + 1)
+	if ttype == "foundry" and tracker.path_levels["Top"] > 0:
+		return 1 + (1 if tracker.path_levels["Top"] >= 1 else 0) + (1 if tracker.path_levels["Top"] >= 3 else 0)
 	return 1
 
 func focus_bonus() -> float:
@@ -266,13 +299,19 @@ func armor_ignore() -> float:
 	var ignore: float = 0.0
 	if ttype == "sniper" and tracker.path_levels["Bottom"] > 0:
 		ignore += minf(0.4, 0.12 * float(tracker.path_levels["Bottom"]))
+	if ttype == "conduit" and tracker.path_levels["Bottom"] > 0:
+		ignore += minf(0.4, 0.08 * float(tracker.path_levels["Bottom"]))
+	if ttype == "foundry" and tracker.path_levels["Middle"] > 0:
+		ignore += minf(0.4, 0.10 * float(tracker.path_levels["Middle"]))
+	if ttype == "firewall" and tracker.path_levels["Middle"] > 0:
+		ignore += minf(0.4, 0.10 * float(tracker.path_levels["Middle"]))
 	if variant_key == "mage_geomancer":
 		ignore += 0.20
 	return ignore
 
 func can_see_stealth() -> bool:
-	if ttype == "sniper" or ttype == "lightning" or ttype == "frost":
-		return true # Tech detection / cryo sensors
+	if ttype in ["sniper", "lightning", "frost", "prism", "chrono"]:
+		return true # Tech detection / cryo sensors / prism & chrono optics
 	if ttype == "archer" and tracker.path_levels["Bottom"] >= 1:
 		return true # Focus detection at the first tier
 	return false
@@ -280,26 +319,38 @@ func can_see_stealth() -> bool:
 func freeze_duration_ms() -> int:
 	if ttype == "frost" and tracker.path_levels["Middle"] >= 2:
 		return 350 + 90 * tracker.path_levels["Middle"]
+	if ttype == "chrono":
+		return 220 + 110 * tracker.path_levels["Top"]
 	return 0
 
 func chill_duration_ms() -> int:
 	if ttype == "frost":
 		return int(round((900.0 + 120.0 * float(tracker.path_levels["Top"])) * chill_mult_bonus))
+	if ttype == "entropy":
+		return int(round((850.0 + 160.0 * float(tracker.path_levels["Middle"])) * chill_mult_bonus))
 	return 0
 
 func flare_duration_ms() -> int:
 	if ttype == "lightning" and tracker.path_levels["Middle"] > 0:
 		return 2200 + 600 * tracker.path_levels["Middle"]
+	if ttype == "prism" and tracker.path_levels["Bottom"] > 0:
+		return 2000 + 500 * tracker.path_levels["Bottom"]
 	return 0
 
 func disrupt_duration_ms() -> int:
 	if ttype == "lightning" and tracker.path_levels["Bottom"] > 0:
 		return 800 + 400 * tracker.path_levels["Bottom"]
+	if ttype == "foundry" and tracker.path_levels["Bottom"] > 0:
+		return 650 + 300 * tracker.path_levels["Bottom"]
+	if ttype == "chrono" and tracker.path_levels["Bottom"] > 0:
+		return 750 + 350 * tracker.path_levels["Bottom"]
 	return 0
 
 func voltage_multiplier() -> float:
 	if ttype == "lightning" and tracker.path_levels["Top"] > 0:
 		return 1.0 + 0.05 * float(target_hit_count)
+	if ttype == "prism" and tracker.path_levels["Middle"] > 0:
+		return 1.0 + 0.06 * float(target_hit_count)
 	return 1.0
 
 func stun_duration_ms() -> int:
@@ -310,6 +361,8 @@ func stun_duration_ms() -> int:
 func teleport_chance() -> float:
 	if ttype == "frost" and tracker.path_levels["Bottom"] >= 1:
 		return 0.05 + 0.04 * float(tracker.path_levels["Bottom"])
+	if ttype == "chrono":
+		return 0.14 + 0.05 * float(tracker.path_levels["Middle"])
 	return 0.0
 
 func fragile_multiplier() -> float:
@@ -325,11 +378,15 @@ func can_shatter() -> bool:
 func burn_dps(base_dmg: int) -> int:
 	if ttype == "mage" and tracker.path_levels["Top"] > 0:
 		return int(float(base_dmg) * (0.4 + 0.15 * float(tracker.path_levels["Top"])))
+	if ttype == "firewall":
+		return maxi(4, int(float(base_dmg) * (0.45 + 0.14 * float(tracker.path_levels["Top"]))))
 	return 0
 
 func burn_duration_ms() -> int:
 	if ttype == "mage" and tracker.path_levels["Top"] > 0:
 		return 2000 + 400 * tracker.path_levels["Top"]
+	if ttype == "firewall":
+		return 2400 + 400 * tracker.path_levels["Top"]
 	return 0
 
 # ---------------------------------------------------------------------------
@@ -415,14 +472,30 @@ func shoot(now_ms: int, enemies: Array, projectiles: Array) -> void:
 		target_hit_count = 0
 
 	var shots: int = multi_shot()
-	for shot_index in range(shots):
-		if ttype == "lightning" or ttype == "sniper":
-			var effect_kind: String = "lightning_bolt" if ttype == "lightning" else "sniper_shot"
-			game_state.add_effect(effect_kind, pos, now_ms, 100, -1, 18, color, "", 0.0, target.pos)
-			game_state.apply_hit(self, target, get_effective_damage(now_ms), now_ms)
-		else:
-			var proj := Projectile.new(pos, target, self, get_effective_damage(now_ms), now_ms, shot_index)
-			projectiles.append(proj)
+	if ttype == "conduit":
+		var hit_limit := conduit_targets()
+		var hit_count := 0
+		var er := effective_range()
+		for e in enemies:
+			if e == null or e.health <= 0 or pos.distance_to(e.pos) > er:
+				continue
+			game_state.add_effect("lightning_bolt", pos, now_ms, 120, -1, 16, color, "", 0.0, e.pos)
+			game_state.apply_hit(self, e, get_effective_damage(now_ms), now_ms)
+			hit_count += 1
+			if hit_count >= hit_limit:
+				break
+	elif ttype == "prism":
+		game_state.add_effect("sniper_shot", pos, now_ms, 130, -1, 16, color, "", 0.0, target.pos)
+		game_state.apply_hit(self, target, get_effective_damage(now_ms), now_ms)
+	else:
+		for shot_index in range(shots):
+			if ttype == "lightning" or ttype == "sniper":
+				var effect_kind: String = "lightning_bolt" if ttype == "lightning" else "sniper_shot"
+				game_state.add_effect(effect_kind, pos, now_ms, 100, -1, 18, color, "", 0.0, target.pos)
+				game_state.apply_hit(self, target, get_effective_damage(now_ms), now_ms)
+			else:
+				var proj := Projectile.new(pos, target, self, get_effective_damage(now_ms), now_ms, shot_index)
+				projectiles.append(proj)
 	volleys += 1
 	last_shot_ms = now_ms
 	muzzle_flash_until = now_ms + 100

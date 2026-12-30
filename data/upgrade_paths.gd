@@ -106,6 +106,108 @@ const UPGRADE_PATHS: Dictionary = {
 			"desc": "EMP surge disrupts enemy abilities and strips shield matrices.\nDisrupt duration: 1.2 s (L1) → 1.6 s (L2) → 2.0 s (L3) → 2.4 s (L4) → 2.8 s (L5). Shield damage: 10 pts per level per hit (L1: 10 → L5: 50).\nDamage multiplier: ×1.10 (L1) → ×1.35 (L5).",
 		},
 	],
+	"conduit": [
+		{
+			"path": "Top", "name": "Grid Relay", "tiers": [1.08, 1.12, 1.16, 1.22, 1.30],
+			"special": "relay",
+			"desc": "Extends relay range and pulses additional enemies inside range.\nRange: +6% per tier. Multi-target hits: 2 → 3 (L2) → 4 (L4).",
+		},
+		{
+			"path": "Middle", "name": "Overdrive Bus", "tiers": [1.05, 1.10, 1.14, 1.18, 1.25],
+			"special": "haste",
+			"desc": "Boosts fire rate of nearby defenders within Mana Network link range.\nAlly haste: 10% base + 4% per tier (capped safely).",
+		},
+		{
+			"path": "Bottom", "name": "Capacitor Drain", "tiers": [1.12, 1.18, 1.25, 1.32, 1.42],
+			"special": "armor",
+			"desc": "Drains enemy firewall armor on hit and powers linked defenders.\nArmor ignore: 8% per tier.",
+		},
+	],
+	"prism": [
+		{
+			"path": "Top", "name": "Tri-Refraction", "tiers": [1.10, 1.15, 1.22, 1.30, 1.40],
+			"special": "refract",
+			"desc": "Refracts the prism beam into extra nearby enemies for 50% damage.\nRefracted targets: 1 base + 1 at L1, L3, L5.",
+		},
+		{
+			"path": "Middle", "name": "Thermal Focus", "tiers": [1.12, 1.18, 1.24, 1.32, 1.44],
+			"special": "voltage",
+			"desc": "Sustained beam lock ramps damage on the same target.\n+6% damage per consecutive hit (max 10 stacks).",
+		},
+		{
+			"path": "Bottom", "name": "Spectral Flare", "tiers": [1.08, 1.14, 1.20, 1.26, 1.35],
+			"special": "flare",
+			"desc": "Marks hit enemies for +15% team damage and reveals stealth.\nReveal duration grows each tier.",
+		},
+	],
+	"foundry": [
+		{
+			"path": "Top", "name": "Swarm Bay", "tiers": [1.08, 1.12, 1.18, 1.24, 1.34],
+			"special": "multi",
+			"desc": "Launches additional autonomous interceptor drones per volley.\nDrones per launch: 1 → 2 (L1) → 3 (L3+).",
+		},
+		{
+			"path": "Middle", "name": "Piercing Frames", "tiers": [1.14, 1.20, 1.26, 1.34, 1.45],
+			"special": "armor",
+			"desc": "Reinforced interceptor darts bypass enemy armor and reload faster.\nArmor ignore: 10% per tier (capped at 40%).",
+		},
+		{
+			"path": "Bottom", "name": "EMP Micro-Pods", "tiers": [1.10, 1.15, 1.20, 1.26, 1.36],
+			"special": "disrupt",
+			"desc": "Drones interrupt support abilities and strip shields on impact.\nEMP disrupt scales with tier.",
+		},
+	],
+	"entropy": [
+		{
+			"path": "Top", "name": "Event Horizon", "tiers": [1.14, 1.20, 1.28, 1.36, 1.48],
+			"special": "aoe",
+			"desc": "Expands gravity vortex pulse dealing splash damage to packs.\nBlast radius: 68 px (L1) → 116 px (L5).",
+		},
+		{
+			"path": "Middle", "name": "Time Drag", "tiers": [1.08, 1.12, 1.18, 1.24, 1.32],
+			"special": "fragile",
+			"desc": "Deepens vortex chill duration and exposes targets inside.\nChill duration extends each tier.",
+		},
+		{
+			"path": "Bottom", "name": "Hull Decay", "tiers": [1.12, 1.18, 1.24, 1.32, 1.42],
+			"special": "mana_leak",
+			"desc": "Weakens enemy integrity so all defenders deal increased damage.\nVulnerability: +12% base + 4% per tier.",
+		},
+	],
+	"chrono": [
+		{
+			"path": "Top", "name": "Stasis Lock", "tiers": [1.08, 1.14, 1.20, 1.26, 1.35],
+			"special": "shatter",
+			"desc": "Locks enemies in brief temporal stasis on hit.\nFreeze duration grows from tier 1 onward.",
+		},
+		{
+			"path": "Middle", "name": "Echo Rewind", "tiers": [1.10, 1.15, 1.22, 1.28, 1.38],
+			"special": "rewind",
+			"desc": "Increases chance to pull ground enemies backward along the route.\nRecall chance scales every tier.",
+		},
+		{
+			"path": "Bottom", "name": "Null Clock", "tiers": [1.10, 1.16, 1.22, 1.28, 1.38],
+			"special": "disrupt",
+			"desc": "Delays enemy ability and support pulses with EMP disruption.\nDisrupt scales with tier.",
+		},
+	],
+	"firewall": [
+		{
+			"path": "Top", "name": "Thermal Wall", "tiers": [1.14, 1.22, 1.30, 1.38, 1.50],
+			"special": "burn",
+			"desc": "Ignites packs with splash damage and high-uptime thermal burn.\nSplash radius and burn DPS scale every tier.",
+		},
+		{
+			"path": "Middle", "name": "Meltdown", "tiers": [1.15, 1.22, 1.30, 1.38, 1.48],
+			"special": "armor",
+			"desc": "Superheated bolts cut through plated firewall armor.\nArmor ignore: 10% per tier (capped at 40%).",
+		},
+		{
+			"path": "Bottom", "name": "Cinder Lock", "tiers": [1.10, 1.15, 1.20, 1.28, 1.36],
+			"special": "root",
+			"desc": "Chance to trap burning targets briefly in place.\nRoot chance scales every tier.",
+		},
+	],
 }
 
 static func get_path_data(ttype: String, path: String) -> Dictionary:
@@ -134,6 +236,9 @@ static func effect_value(tower, special: String) -> String:
 		"rewind": return "%d%%" % roundi(100 * tower.teleport_chance())
 		"flare": return "%d ms" % tower.flare_duration_ms()
 		"disrupt": return "%.1f s" % (tower.disrupt_duration_ms() / 1000.0)
+		"relay": return "%d tgts" % tower.conduit_targets()
+		"haste": return "%d%%" % roundi(100.0 * (1.0 - tower.conduit_haste_mult()))
+		"refract": return "%d splits" % tower.prism_splits()
 	return ""
 
 const EFFECT_NAMES := {
@@ -141,7 +246,8 @@ const EFFECT_NAMES := {
 	"aoe": "Blast", "transmute": "Credits/kill", "mana_leak": "Exposed",
 	"rapid": "Delay", "shock": "Stun", "crit": "Critical", "reveal": "Range",
 	"voltage": "Range", "armor": "Pierce", "fragile": "Chill", "shatter": "Freeze",
-	"rewind": "Recall", "flare": "Reveal", "disrupt": "EMP"
+	"rewind": "Recall", "flare": "Reveal", "disrupt": "EMP",
+	"relay": "Targets", "haste": "Haste", "refract": "Splits"
 }
 
 static func change(tower, path: String, compact := false) -> String:

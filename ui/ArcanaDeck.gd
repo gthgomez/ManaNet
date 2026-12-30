@@ -8,6 +8,41 @@ const HEADS := {
 	"cannon":Rect2(784,814,86,80), "sniper":Rect2(1015,814,85,80),
 	"frost":Rect2(1238,812,81,84), "lightning":Rect2(1464,811,79,84)
 }
+const SVG_ICONS := {
+	"conduit": "res://assets/sprites/production/towers/mana_conduit.svg",
+	"prism": "res://assets/sprites/production/towers/prism_array.svg",
+	"foundry": "res://assets/sprites/production/towers/drone_foundry.svg",
+	"entropy": "res://assets/sprites/production/towers/entropy_well.svg",
+	"chrono": "res://assets/sprites/production/towers/chrono_anchor.svg",
+	"firewall": "res://assets/sprites/production/towers/firewall_generator.svg",
+}
+
+static func tower_icon(ttype: String) -> TextureRect:
+	if HEADS.has(ttype):
+		return stencil(HEADS[ttype])
+	var node := TextureRect.new()
+	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	node.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	node.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	if SVG_ICONS.has(ttype) and ResourceLoader.exists(SVG_ICONS[ttype]):
+		node.texture = load(SVG_ICONS[ttype])
+	return node
+
+static func apply_tower_icon(node: TextureRect, ttype: String) -> void:
+	if HEADS.has(ttype):
+		if not (node.texture is AtlasTexture):
+			var image := AtlasTexture.new()
+			image.atlas = PLATE
+			image.filter_clip = true
+			node.texture = image
+		(node.texture as AtlasTexture).region = HEADS[ttype]
+		if node.material == null:
+			var mat := ShaderMaterial.new()
+			mat.shader = STENCIL
+			node.material = mat
+	elif SVG_ICONS.has(ttype) and ResourceLoader.exists(SVG_ICONS[ttype]):
+		node.texture = load(SVG_ICONS[ttype])
+		node.material = null
 var gold := false
 var active := false
 var dim := false
