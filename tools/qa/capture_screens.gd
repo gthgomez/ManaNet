@@ -97,6 +97,33 @@ func _run() -> void:
 		push_error("capture watchdog timeout: " + scenario)
 		quit(3))
 	match scenario:
+		"map_explorer":
+			var progression := root.get_node("Progression")
+			var profile: Dictionary = progression.get_profile()
+			profile["records"] = {
+				"2/beginner/direct": 15,
+				"2/standard/direct": 30,
+				"2/hard/direct": 45,
+				"2/expert/direct": 60,
+				"2/expert/endless/continued": 75,
+				"1/beginner/direct": 15,
+				"1/standard/direct": 30,
+				"0/beginner/direct": 15,
+			}
+			profile["run_history"] = [
+				{"map_id": 2, "waves": 60, "won": true},
+				{"map_id": 1, "waves": 30, "won": true},
+			]
+			progression.save_profile()
+			await _show(SCREEN_DIR + "MapSelectScreen.tscn")
+			await create_timer(0.4).timeout
+			await _shot("explorer_gallery")
+			scene._open_detail(2, "standard")
+			await create_timer(0.4).timeout
+			await _shot("explorer_detail")
+			scene._detail._toggle_intel()
+			await create_timer(0.25).timeout
+			await _shot("explorer_intel")
 		"tower_studio":
 			await _show(SCREEN_DIR + "MenuScreen.tscn")
 			scene._open_archive()
