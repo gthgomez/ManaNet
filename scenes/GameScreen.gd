@@ -1339,15 +1339,15 @@ func _layout_tower_panel(selected: Tower) -> void:
 	var panel_top: float = top + top_bar_h + 6.0 + _LAYOUT.min_touch_height(false) + 8.0
 
 	if viewport.y < 430.0:
-		# Short landscape: a full-width bottom sheet is the only layout with
-		# room for name, stats, upgrade, three paths, sell and target. It covers
+		# Short landscape: a movable bottom sheet leaves vertical room for
+		# name, upgrade, three paths, sell and target. It covers
 		# the wave/shop strip while open (a close button dismisses it) instead of
 		# hiding the panel and leaving upgrades unreachable.
 		var sheet_top: float = top + top_bar_h + 2.0
 		var sheet_h: float = maxf(140.0, viewport.y - bottom - sheet_top)
 		_compact_tower_panel = true
 		_configure_tower_panel_density(true)
-		var sheet_w: float = minf(440.,maxf(240.0, viewport.x - margin_l - margin_r))
+		var sheet_w: float = minf(484.,maxf(240.0, viewport.x - margin_l - margin_r))
 		var sheet_x := margin_l if _preferences.left_handed else viewport.x - margin_r - sheet_w
 		_LAYOUT.apply_modal(_tower_panel, Rect2(
 			Vector2(sheet_x, sheet_top), Vector2(sheet_w, sheet_h)))
@@ -1731,7 +1731,7 @@ func _update_hud(now_ms: int) -> void:
 			_panel_wave_visible = _wave_btn.visible
 			_layout_tower_panel(sel)
 			for btn in _path_upg_btns:
-				btn.add_theme_font_size_override("font_size", 12 if _tower_panel.size.x < 380.0 else 14)
+				btn.add_theme_font_size_override("font_size", 12 if _compact_tower_panel or _tower_panel.size.x < 380.0 else 14)
 		var pnames := ["Top","Middle","Bottom"]
 		if _portrait_key != sel.ttype:
 			_portrait_key = sel.ttype
@@ -1779,8 +1779,8 @@ func _update_hud(now_ms: int) -> void:
 			if pending:
 				path_status = "Confirm · " + cost
 			if _compact_tower_panel:
-				btn.add_theme_font_size_override("font_size", 11)
-				btn.text = "%s\n%s\n%s" % [data.name, effect, path_status]
+				var compact_effect := _UP.change(sel, path, true).replace("→", "to")
+				btn.text = "%s\n%s\n%s" % [data.name, compact_effect, path_status]
 			else:
 				btn.text = "%s +%d\n%s" % [path, lvl + 1, cost] if reason == "" else "%s\n%s" % [path, reason]
 
