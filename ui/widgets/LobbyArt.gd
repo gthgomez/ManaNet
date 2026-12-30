@@ -26,8 +26,7 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 func _grid_lights() -> void:
-	# The outer façades belong to the four districts. More successful
-	# chapters power additional floors. Expert turns on the skyline.
+	# The four outer façades reflect the core sectors; later chapters light the skyline.
 	var expert := _sectors.any(func(s): return s.saved >= 60)
 	var facades := [.045, .185, .815, .955]
 	for i in mini(_sectors.size(), facades.size()):

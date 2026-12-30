@@ -624,7 +624,6 @@ func _apply_action(action: Dictionary, now_ms: int) -> Dictionary:
 		var placed: Tower = towers.pop_back()
 		_placement_stack.pop_back()
 		gold += placed.spent_gold
-		stat_gold_refunded += placed.spent_gold
 		stat_gold_spent = maxi(0, stat_gold_spent - placed.spent_gold)
 		stat_towers_placed -= 1
 		if stat_tower_use_by_type.has(placed.ttype):
@@ -1319,17 +1318,18 @@ func apply_hit(tower: Tower, target: Enemy, damage: int, now_ms: int) -> void:
 
 	if tower.ttype == "lightning" and target.revealed_until > now_ms:
 		damage = int(round(float(damage) * 1.18))
+	var _arc_residue_saved_armor: float = -1.0
 	if mana_network_enabled and not network_links.is_empty():
 		var t_syns := ManaNet.synergies_for_tower(network_links, tower.id)
 		if not t_syns.is_empty():
-			var chilled: bool = target.slow_until > now_ms or target.freeze_until > now_ms
+			var chilled: bool = target.chilled_until > now_ms
 			var net_mult := ManaNet.damage_multiplier(t_syns, chilled, tower.ttype)
 			if not is_equal_approx(net_mult, 1.0):
 				damage = maxi(1, int(round(float(damage) * net_mult)))
 			var arm_bonus := ManaNet.armor_ignore_bonus(t_syns, tower.ttype)
 			if arm_bonus > 0.0:
+				_arc_residue_saved_armor = target.armor
 				target.armor = maxf(0.0, target.armor - arm_bonus)
-
 	if target.type_name == "PrismGuardian":
 		if target.resist_type == tower.ttype and now_ms < target.resist_until and now_ms >= target.disrupt_until:
 			damage = maxi(1, roundi(damage * .57))
@@ -1339,6 +1339,8 @@ func apply_hit(tower: Tower, target: Enemy, damage: int, now_ms: int) -> void:
 		damage = roundi(damage * 1.35)
 	var before := target.durability()
 	var killed: bool = target.take_damage(damage)
+	if _arc_residue_saved_armor >= 0.0:
+		target.armor = _arc_residue_saved_armor
 	tower.record_damage(before, target)
 	target.last_damage_type = tower.ttype
 	if killed:

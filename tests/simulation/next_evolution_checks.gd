@@ -65,23 +65,26 @@ func _test_economy_accounting() -> void:
 	var place := gs.apply_action({"type": "place_tower", "tower_type": "archer", "pos": pos}, 0)
 	_check(place.get("success", false), "place archer succeeds for economy test")
 	_check(gs.stat_gold_spent == 80, "stat_gold_spent records 80 after placing archer")
-	# Undo placement
+	# Undo placement cleanly reverses spent gold without inflating refunds
 	var undo := gs.apply_action({"type": "undo_placement"}, 0)
 	_check(undo.get("success", false), "undo_placement succeeds")
-	_check(gs.stat_gold_refunded == 80, "stat_gold_refunded records 80 on undo")
+	_check(gs.stat_gold_refunded == 0, "undo_placement leaves stat_gold_refunded at 0")
 	_check(gs.stat_gold_spent == 0, "stat_gold_spent resets to 0 on undo")
+	var eco_undo := gs.economy_summary()
+	_check(int(eco_undo.remaining) == int(eco_undo.starting) + int(eco_undo.earned) - int(eco_undo.spent) + int(eco_undo.refunded), "ledger balances after undo")
 	# Re-place and sell
 	gs.apply_action({"type": "place_tower", "tower_type": "archer", "pos": pos}, 0)
 	var tid: int = gs.towers[0].id
 	var sell := gs.apply_action({"type": "sell_tower", "tower_id": tid}, 0)
 	_check(sell.get("success", false), "sell_tower succeeds")
-	_check(gs.stat_gold_refunded == 80 + int(sell.get("value", 0)), "stat_gold_refunded accumulates sell value")
+	_check(gs.stat_gold_refunded == int(sell.get("value", 0)), "stat_gold_refunded records sell value")
 	# Windfall patch card increments patch income
 	gs._apply_wave_shop_card("windfall", 0)
 	_check(gs.stat_patch_gold > 0, "windfall increments stat_patch_gold")
 	_check(gs.earned_credits() == gs.stat_patch_gold, "earned_credits equals patch income")
 	var eco := gs.economy_summary()
 	_check(int(eco.starting) == 300 and int(eco.earned) == gs.stat_patch_gold, "economy_summary matches fields")
+	_check(int(eco.remaining) == int(eco.starting) + int(eco.earned) - int(eco.spent) + int(eco.refunded), "ledger balances after sell and windfall")
 	gs.dispose()
 
 func _test_mana_network() -> void:
@@ -117,6 +120,23 @@ func _test_mana_network() -> void:
 	_check(frost_degree == ManaNet.MAX_LINKS_PER_TOWER, "ManaNetwork enforces MAX_LINKS_PER_TOWER=2 (got %d)" % frost_degree)
 	net.apply_action({"type": "sell_tower", "tower_id": frost_id}, 0)
 	_check(net.network_links.is_empty(), "selling hub defender clears stale links")
+	# Arc Residue ignores +10% armor for that hit without permanently shredding target.armor
+	var arc_gs := GameState.new(Maps.MAPS[0].path, {"mode": "beginner", "rng_seed": 12, "mana_network_enabled": true}, 0)
+	arc_gs.gold = 2000
+	var mp := arc_gs.apply_action({"type": "place_tower", "tower_type": "mage", "pos": Vector2(120, 220)}, 0)
+	var cp := arc_gs.apply_action({"type": "place_tower", "tower_type": "cannon", "pos": Vector2(180, 220)}, 0)
+	_check(mp.get("success", false) and cp.get("success", false), "arc_residue test placed mage and cannon")
+	var mage_t: Tower = arc_gs.towers[0]
+	var armored := Enemy.ArmoredTank.new(Maps.MAPS[0].path)
+	armored.armor = 0.40
+	armored.shields = 0
+	armored.max_shields = 0
+	armored.health = 500
+	armored.max_health = 500
+	arc_gs.apply_hit(mage_t, armored, 100, 0)
+	_check(is_equal_approx(armored.armor, 0.40), "arc_residue ignores armor for hit without permanent shred (got %.2f)" % armored.armor)
+	_check(armored.health == 430, "arc_residue hit deals 70 dmg through 30%% effective armor (got hp %d)" % armored.health)
+	arc_gs.dispose()
 	net.dispose()
 
 func _test_map_expansion() -> void:
