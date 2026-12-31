@@ -144,3 +144,9 @@ func clear_pending_placement() -> void:
 
 func has_pending_placement() -> bool:
 	return pending_placement_type != ""
+
+func can_preview_links() -> bool:
+	# The pinned position takes precedence over the last moving ghost.
+	if has_pending_placement():
+		return pending_placement_valid
+	return placement_active and not waiting_for_move and placement_ghost_valid

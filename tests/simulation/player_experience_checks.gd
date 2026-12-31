@@ -69,6 +69,11 @@ func _init() -> void:
 		"RunInsights identifies top defender accurately")
 	_check((insight.recommendations as Array).size() >= 2,
 		"RunInsights surfaces unspent Credits and first-leak recommendations")
+	for kind in ["Practice", "Daily", "Challenge", "Sandbox"]:
+		lost_gs.exercise = kind
+		var tips := " ".join(Insights.analyze(lost_gs).recommendations)
+		_check(tips.contains("Retry") and not tips.contains("next wave"),
+			"%s suggests a replay for a single-wave defense" % kind)
 	lost_gs.dispose()
 
 	print("player_experience_checks: %d passed, %d failed" % [_passed, _failed])

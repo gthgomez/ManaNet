@@ -21,7 +21,7 @@ static func analyze(gs: GameState, opening_kills := {}) -> Dictionary:
 	var recs: Array[String] = []
 	if gs.game_state != "won" and gs.exercise.is_empty() and unspent >= 1000 and gs.towers.size() >= 6:
 		recs.append("%d Credits left with %d defenders. Add a second line near the exit before the next boss." % [unspent, gs.towers.size()])
-	elif gs.game_state != "won" and unspent >= 100 and gs.exercise != "Sandbox":
+	elif gs.game_state != "won" and gs.exercise.is_empty() and unspent >= 100:
 		recs.append("%d Credits left. Spend them on a defender or upgrade before the next wave." % unspent)
 	if gs.first_leak > 0 and gs.exercise.is_empty():
 		recs.append("First leak on wave %d. Cover the exit before it starts." % gs.first_leak)

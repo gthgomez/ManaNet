@@ -557,11 +557,9 @@ func _draw_mana_network(now_ms: int, shake: Vector2, motion: bool) -> void:
 				draw_circle(packet, 2.6, Color.WHITE)
 		else:
 			draw_dashed_line(a, b, col, 2.2, 8.0)
-	if not view_state:
+	if not view_state or not view_state.can_preview_links():
 		return
 	var pinned: bool = view_state.has_pending_placement()
-	if not pinned and (not view_state.placement_active or view_state.waiting_for_move):
-		return
 	var gpos: Vector2 = view_state.pending_placement_pos if pinned else view_state.placement_ghost_pos
 	var gtype: String = view_state.pending_placement_type if pinned else view_state.placement_tower_type
 	if gtype == "":

@@ -30,6 +30,20 @@ func _ready() -> void:
 	get_tree().quit(1 if failed else 0)
 
 func _links() -> void:
+	var view := ViewState.new()
+	view.enter_placement("lightning")
+	check(not view.can_preview_links(), "Invalid ghost cannot invent a Link")
+	view.placement_ghost_valid = true
+	check(view.can_preview_links(), "Valid ghost can preview Links")
+	view.set_pending_placement(Vector2(440,240), "lightning", false)
+	check(not view.can_preview_links(), "Invalid pin overrides a valid ghost")
+	view.placement_ghost_valid = false
+	view.set_pending_placement(Vector2(360,240), "lightning", true)
+	check(view.can_preview_links(), "Valid pin overrides a stale ghost")
+	view.clear_pending_placement()
+	view.placement_ghost_valid = true
+	view.waiting_for_move = true
+	check(not view.can_preview_links(), "No second Link until the ghost moves")
 	var towers := [
 		Tower.new(Vector2(100,200), "conduit", 0),
 		Tower.new(Vector2(200,200), "sniper", 1),
