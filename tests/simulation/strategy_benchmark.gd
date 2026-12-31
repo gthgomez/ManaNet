@@ -21,6 +21,9 @@ const TICK_MS: int = 16
 const MAX_TICKS: int = 400_000
 
 const BUILD_ORDERS: Dictionary = {
+	"ballista": ["sniper", "sniper", "frost", "sniper", "sniper", "sniper", "lightning"],
+	"tech": ["prism", "conduit", "entropy", "firewall", "chrono", "foundry", "prism"],
+	"relay": ["archer", "lightning", "frost", "cannon", "entropy", "conduit", "prism", "foundry"],
 	"archer_focus":   ["archer", "archer", "archer", "archer", "frost", "archer", "archer"],
 	"mage_focus":     ["mage", "mage", "frost", "mage", "mage", "archer", "mage"],
 	"cannon_focus":   ["cannon", "cannon", "archer", "cannon", "frost", "cannon"],
@@ -35,6 +38,10 @@ var _fail: int = 0
 func _init() -> void:
 	print("--- STRATEGY BASELINE ---")
 	var results: Array = []
+	if "--districts" in OS.get_cmdline_user_args():
+		_districts()
+		quit(1 if _fail > 0 else 0)
+		return
 	for strategy in BUILD_ORDERS.keys():
 		for map_id in [0, 1, 2]:
 			for seed_value in [4242, 1002]:
@@ -44,6 +51,37 @@ func _init() -> void:
 	print("PASS: %d" % _pass)
 	print("FAIL: %d" % _fail)
 	quit(1 if _fail > 0 else 0)
+
+# Paired comparisons: keep the seed, purchases and order constant while changing
+# either link eligibility or the decision rule. Capture raw JSON for offline review.
+func _districts() -> void:
+	var counter := 0
+	var focus := "--focus" in OS.get_cmdline_user_args()
+	if "--expand" in OS.get_cmdline_user_args():
+		# Isolate the spending ceiling: identical early order and upgrades,
+		# then repeat the order if the first eight defenders are maxed out.
+		for test_seed in [4242, 1002]:
+			var expanded := _play("relay", 3, test_seed, "expert", true, true, true)
+			expanded.erase("waves")
+			print("MATCH ", JSON.stringify(expanded))
+			_check(expanded.state in ["won", "game_over"] and expanded.residual == 0, "expanding strategy ended with a valid ledger")
+		return
+	for id in _MAPS.MAPS.size():
+		if focus and id not in [2, 3]:
+			continue
+		for mode in GameStateScript.Director.GOALS:
+			if focus and mode != "expert":
+				continue
+			for strategy in ["ballista", "tech", "relay"]:
+				for seed_value in [4242, 1002]:
+					for options in [[false, false], [true, false], [true, true]]:
+						var r := _play(strategy, id, seed_value, mode, options[0], options[1])
+						counter += 1
+						r.erase("waves")
+						print("MATCH ", JSON.stringify(r))
+						if r.state not in ["won", "game_over"] or r.residual != 0:
+							_check(false, "Incomplete run or unreconciled economy: %s" % r)
+	_check(counter == (36 if focus else _MAPS.MAPS.size() * 4 * 18), "complete district matrix")
 
 func _check(cond: bool, msg: String) -> void:
 	if cond:
@@ -93,16 +131,22 @@ func _candidates(path: Array) -> Array:
 	return out
 
 func _best_position(gs: GameState, samples: Array, ttype: String) -> Vector2:
-	var tower_range: float = float(_TT.TOWER_TYPES[ttype]["range"])
+	var preview := gs.preview_tower(ttype)
 	var best := Vector2(-1, -1)
 	var best_score := -1.0
 	for p in _candidates(gs.path):
 		if not gs.can_place_tower(p, ttype)[0]:
 			continue
+		var tower_range := preview.effective_range_at(p)
 		var covered: int = 0
 		for sample in samples:
 			if p.distance_to(sample) <= tower_range:
 				covered += 1
+		# Encourage link-friendly positions equally in the paired rulesets.
+		for tower in gs.towers:
+			if tower.pos.distance_to(p) <= GameStateScript.ManaNet.LINK_RANGE and not GameStateScript.ManaNet.describe_pair(ttype, tower.ttype).is_empty():
+				covered += 3
+				break
 		if float(covered) > best_score:
 			best_score = float(covered)
 			best = p
@@ -112,11 +156,14 @@ func _best_position(gs: GameState, samples: Array, ttype: String) -> Vector2:
 # Run
 # ---------------------------------------------------------------------------
 
-func _play(strategy_name: String, map_id: int, seed_value: int) -> Dictionary:
+func _play(strategy_name: String, map_id: int, seed_value: int, mode := "beginner", links := false, smart := false, expand := false) -> Dictionary:
 	var map_data: Dictionary = _MAPS.MAPS[map_id]
-	var gs := GameStateScript.new(map_data["path"], {"rng_seed": seed_value}, map_id)
+	var gs := GameStateScript.new(map_data["path"], {"rng_seed": seed_value, "mode": mode, "mana_network_enabled": links}, map_id)
 	var samples: Array = _path_samples(map_data["path"])
-	var order: Array = BUILD_ORDERS[strategy_name]
+	var order: Array = BUILD_ORDERS[strategy_name].duplicate()
+	if expand:
+		order.append_array(BUILD_ORDERS[strategy_name])
+		order.append_array(BUILD_ORDERS[strategy_name])
 	var buy_index: int = 0
 	var now: int = 0
 	var ticks: int = 0
@@ -133,7 +180,11 @@ func _play(strategy_name: String, map_id: int, seed_value: int) -> Dictionary:
 		if gs.wave_shop_pending:
 			var offers: Array = gs.get_wave_shop_offers()
 			if not offers.is_empty():
-				gs.apply_action({"type": "wave_shop_pick", "card_id": str(offers[0]["id"])}, now)
+				var offer: Dictionary = gs.recommended_patch() if smart else offers[0]
+				if offer.is_empty():
+					gs.apply_action({"type": "wave_shop_skip"}, now)
+				else:
+					gs.apply_action({"type": "wave_shop_pick", "card_id": str(offer.id)}, now)
 			else:
 				gs.apply_action({"type": "wave_shop_skip"}, now)
 		if gs.wave_ready:
@@ -146,7 +197,11 @@ func _play(strategy_name: String, map_id: int, seed_value: int) -> Dictionary:
 		ticks += 1
 
 	var result := {
-		"strategy": strategy_name,
+		"strategy": strategy_name, "expand": expand, "mode": mode, "links": links, "smart": smart,
+		"first_leak": gs.first_leak, "triggers": gs.network_trigger_count, "pairs": gs.network_links.size(),
+		"spent": gs.stat_gold_spent, "refunded": gs.stat_gold_refunded,
+		"residual": gs.stat_gold_earned + gs.stat_gold_refunded - gs.stat_gold_spent - gs.gold,
+		"uses": gs.stat_tower_use_by_type, "credit_sources": gs.economy_summary(),
 		"map": map_data["name"],
 		"map_id": map_id,
 		"seed": seed_value,
@@ -193,7 +248,7 @@ func _build(gs: GameState, samples: Array, order: Array, _buy_index: int, now: i
 				continue
 		if gs.towers.size() < order.size():
 			var ttype: String = order[gs.towers.size()]
-			var cost: int = _TT.TOWER_TYPES[ttype]["cost"]
+			var cost: int = gs._tower_purchase_cost(ttype)
 			if gs.gold >= cost:
 				var p := _best_position(gs, samples, ttype)
 				if p.x >= 0:
