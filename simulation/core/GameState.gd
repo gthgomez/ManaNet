@@ -600,12 +600,12 @@ func can_place_tower(p: Vector2, tower_type: String) -> Array:  # [bool, String]
 		return [false, "Not enough gold"]
 	if p.y > _MAPS.HEIGHT - 115:
 		return [false, "Cannot place on shop area"]
-	if _path_distance(p) <= _MAPS.PATH_RADIUS + _MAPS.TOWER_RADIUS - 4:
+	if _path_distance(p) <= _MAPS.LANE_CLEARANCE:
 		return [false, "Too close to the path"]
 	for t in towers:
 		if p.distance_to(t.pos) <= _MAPS.TOWER_RADIUS * 2 + 4:
 			return [false, "Too close to another tower"]
-	if p.x < 25 or p.x > _MAPS.WIDTH - 25 or p.y < 25 or p.y > _MAPS.HEIGHT - 135:
+	if p != p.clamp(_MAPS.BUILD_MIN, _MAPS.BUILD_MAX):
 		return [false, "Out of bounds"]
 	return [true, "OK"]
 

@@ -312,6 +312,11 @@ func _test_game_screen_clicks() -> void:
 	_check(tower.pos.distance_to(world_pos) < 40.0,
 		"tower lands near the clicked map position (%.1f px)" % tower.pos.distance_to(world_pos))
 
+	_check(game.view_state.waiting_for_move and not game._placement_hint_text().contains("INVALID"),
+		"successful repeat placement leaves a neutral cursor")
+	game.view_state.placement_ghost_pos += Vector2(20, 10)
+	_check(not game.view_state.waiting_for_move, "moving resumes placement validation")
+
 	# Click the tower and upgrade it through the panel button.
 	await _click_control(game._shop_btns["archer"])   # placement on; click tower cancels into selection
 	await _click_at(game._world_to_screen(tower.pos))
@@ -528,6 +533,14 @@ func _test_settings_and_deck_clicks() -> void:
 		_check(Progression.get_run_config().starting_tower_type == "archer", "equipped starter reaches run config")
 		_check(deck._cards.start_choice.action.disabled, "unimplemented choice cannot spend Shards")
 	await _click_control(deck._tab_btns["perks"])
+	await get_tree().process_frame
+	deck._scroll.ensure_control_visible(deck._bonus)
+	await get_tree().process_frame
+	var bonus_before: bool = Progression.get_settings().gold_efficiency_enabled
+	await _click_control(deck._bonus)
+	_check(Progression.get_settings().gold_efficiency_enabled != bonus_before, "Cyber-Deck toggles the spending bonus")
+	await _click_control(deck._bonus)
+	_check(Progression.get_settings().gold_efficiency_enabled == bonus_before, "spending bonus can be restored")
 	_check(deck._cards.unlock_geomancer.action.disabled, "play-earned Geomancer cannot charge Shards")
 	await _click_control(deck._tab_btns["variants"])
 	var equip: Button = deck._cards.archer_veteran.action
@@ -578,11 +591,21 @@ func _test_modifier_clicks() -> void:
 	Progression.set_active_modifier("")
 	var maps: Node = await _mount("res://scenes/MapSelectScreen.tscn")
 	await get_tree().process_frame
-	_check(maps._mod_btns.has("mod_iron_economy"), "map select renders owned modifier chips")
-	if maps._mod_btns.has("mod_iron_economy"):
-		await _click_control(maps._mod_btns["mod_iron_economy"])
-		_check(Progression.get_active_modifier() == "mod_iron_economy",
-			"clicking a modifier chip activates it")
+	await _click_control(maps._play_btns[0])
+	var detail = maps._detail
+	_check(is_instance_valid(detail) and detail._mod_btns.has("mod_iron_economy"), "briefing offers owned modifiers")
+	await _click_control(detail._customize)
+	var modifier: Button = detail._mod_btns["mod_iron_economy"]
+	detail._right_scroll.ensure_control_visible(modifier)
+	await get_tree().process_frame
+	await _click_control(modifier)
+	_check(Progression.get_active_modifier() == "mod_iron_economy", "clicking a modifier chip activates it")
+	await _click_control(detail._back_btn)
+	await _click_control(maps._filter_toggle)
+	var last_filter: Button = maps._filter_btns.uncompleted
+	_check(last_filter.get_node(last_filter.focus_next) == maps._filter_btns.all, "filter Tab wraps without entering the gallery")
+	await _click_control(maps._filter_btns.all)
+	_check(not maps._filter_popup.visible and maps._active_filter == "all", "filter collapses after selection")
 	Progression.set_setting("reduce_motion",true)
 	var first: Button = maps._play_btns[0]
 	var plaza: Button = maps._play_btns[3]
@@ -598,8 +621,24 @@ func _test_modifier_clicks() -> void:
 	plaza.grab_focus()
 	await get_tree().process_frame
 	_check(maps._scroll.get_global_rect().encloses(plaza.get_global_rect()),"keyboard focus reveals the full Plaza action")
+	_check(maps._cards[0].mouse_filter == Control.MOUSE_FILTER_PASS, "card passes touch drag to gallery")
+	maps._scroll.scroll_horizontal = int(maps._step * 0.12)
+	maps._snap()
+	_check(maps._destination == 0, "small drags stay on this page")
+	maps._scroll.scroll_horizontal = int(maps._step * 0.33)
+	maps._snap()
+	_check(maps._destination == 6, "one card swipe advances a page")
+	maps._scroll.scroll_horizontal = int(maps._step * 0.67)
+	maps._snap()
+	_check(maps._destination == 0, "one card swipe returns a page")
+	maps._seek(0, false)
+	maps._cards[0].fav_btn.grab_focus()
+	maps._step_by(1)
+	await get_tree().process_frame
+	_check(maps._cards[6].fav_btn.has_focus(), "paging keeps favorite focus on the visible page")
+	_check(maps._scroll.scroll_horizontal == maps._step, "Next opens districts 7 to 12")
 	await _click_control(maps._previous)
-	_check(maps._scroll.scroll_horizontal < maps._step * (4-maps._columns), "Previous browses back without launching a map")
+	_check(maps._scroll.scroll_horizontal == 0, "Previous browses back without launching a map")
 	Progression.set_setting("reduce_motion",false)
 	await _unmount(maps)
 	Progression.set_active_modifier("")

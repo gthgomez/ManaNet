@@ -15,7 +15,12 @@ var selected_tower_id: int = -1      # -1 = none
 var placement_active: bool = false
 var placement_mode: String = "drag"
 var placement_tower_type: String = ""
-var placement_ghost_pos: Vector2 = Vector2.ZERO
+var waiting_for_move := false
+var placement_ghost_pos: Vector2 = Vector2.ZERO:
+	set(value):
+		if value.distance_squared_to(placement_ghost_pos) > 0.01:
+			waiting_for_move = false
+		placement_ghost_pos = value
 var placement_ghost_valid: bool = false
 var confirm_placement_enabled: bool = false
 var pending_placement_pos: Vector2 = Vector2.ZERO
@@ -120,6 +125,7 @@ func enter_placement(tower_type: String) -> void:
 
 func exit_placement() -> void:
 	placement_active = false
+	waiting_for_move = false
 	placement_tower_type = ""
 	placement_ghost_pos = Vector2.ZERO
 	placement_ghost_valid = false

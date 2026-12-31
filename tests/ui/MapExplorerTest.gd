@@ -186,6 +186,12 @@ func _test_all_16_ui_launches() -> void:
 			_check(get_tree().current_scene == screen, "gameplay did not start prematurely before Start press for %d/%s" % [map_id, mode])
 			if not is_instance_valid(d):
 				continue
+			_check(d._preview._terrain._map.path == Maps.MAPS[map_id].path,
+				"detail preview tracks district %d" % map_id)
+			_check(not d._network_btn.visible, "links hidden until customization")
+			d._customize.pressed.emit()
+			_check(d._network_btn.visible and d._mod_note.visible, "customization reveals optional rules")
+			d._customize.pressed.emit()
 			# Press the real difficulty control button (not internal _select_mode).
 			var diff_btn: Button = d._diff_btns.get(mode)
 			_check(is_instance_valid(diff_btn), "real difficulty button exists for %s" % mode)
@@ -194,9 +200,14 @@ func _test_all_16_ui_launches() -> void:
 				await get_tree().process_frame
 			_check(d.selected_mode == mode, "matrix UI selected mode %s on map %d" % [mode, map_id])
 			var expected := Data.starting_summary(map_id, mode, Progression.get_run_config())
-			_check(str(Maps.MAPS[map_id].name) in d._summary_lbl.text, "matrix summary includes map name for %d/%s" % [map_id, mode])
-			_check(str(expected.gold) + "c" in d._summary_lbl.text, "matrix summary includes gold %dc for %d/%s" % [expected.gold, map_id, mode])
-			_check(str(expected.lives) + " HP" in d._summary_lbl.text, "matrix summary includes lives %d for %d/%s" % [expected.lives, map_id, mode])
+			_check(str(Maps.MAPS[map_id].name).to_upper() == d._title_lbl.text, "briefing identifies map %d" % map_id)
+			_check(d._credits.text == "%d starting Credits" % expected.gold, "starting Credits match %d/%s" % [map_id, mode])
+			_check("%d Integrity" % expected.lives in diff_btn.text and "%d waves" % expected.waves in diff_btn.text, "card shows real run conditions")
+			_check(d._start_btn.text == "Start " + mode.capitalize() and diff_btn.button_pressed, "Start names selected difficulty")
+			_check(not d._detail_panel.visible and not d._mode_row.visible, "advanced details collapsed")
+			d._rules.pressed.emit()
+			_check(d._detail_panel.visible and "Wave %d boss" % expected.waves in d._detail_lbl.text, "boss details match selected goal")
+			d._rules.pressed.emit()
 			# Press the real Start button and wait for the production scene transition.
 			d._start_btn.emit_signal("pressed")
 			var game := await _wait_for_scene("GameScreen")
@@ -227,6 +238,14 @@ func _test_gallery_and_filters() -> void:
 	_check(screen._cards.size() == Maps.MAPS.size(), "all %d playable maps rendered" % Maps.MAPS.size())
 	_check(screen._title.text == "MAP EXPLORER", "Map Explorer header title shown")
 	_check(screen._filter_btns.size() == 4, "4 lightweight filter buttons shown")
+
+	for card in screen._cards:
+		_check(card.thumb._map.path == Maps.MAPS[card.map_id].path and card.thumb._road.mesh != null,
+			"district %d uses the playable road" % card.map_id)
+	screen._seek(0, false)
+	screen._step_by(1)
+	_check(screen._destination == 6, "Next moves one full gallery page")
+	screen._seek(0, false)
 
 	# Favorites empty state and recovery
 	screen._set_filter("favorites")
@@ -294,17 +313,13 @@ func _test_detail_and_save_protection() -> void:
 	var screen: Node = get_tree().current_scene
 	if not is_instance_valid(screen) or str(screen.name) != "MapSelectScreen":
 		screen = await _open_explorer_scene()
-	# Quick Play with an active save must route to detail view (never silently overwrite).
+	# A save takes priority over the home shortcut, including after selecting another map.
 	Data.remember_selection(0, "hard")
-	screen._prefs = Data.load_prefs()
-	if screen._quick_play_btn != null:
-		screen._quick_play()
-		await get_tree().process_frame
-		_check(is_instance_valid(screen._detail) and screen._detail.map_id == 0, "Quick Play with existing save opens detail view safely")
-		if is_instance_valid(screen._detail):
-			screen._detail._handle_back()
-			await get_tree().process_frame
-
+	var home = load("res://scenes/MenuScreen.tscn").instantiate()
+	get_tree().root.add_child(home)
+	await get_tree().process_frame
+	_check(home._quick_play == null and is_instance_valid(home._resume), "Continue replaces Quick Play when a checkpoint exists")
+	await _unmount(home)
 	var s_curve_idx: int = screen.ORDER.find(0)
 	screen._reveal_map(0)
 	await get_tree().process_frame
@@ -329,8 +344,8 @@ func _test_detail_and_save_protection() -> void:
 		d._start_btn.emit_signal("pressed")
 		await get_tree().process_frame
 		_check(d._confirming_overwrite, "overwrite confirmation re-opened for Escape test")
-		var handled: bool = d.handle_cancel()
-		_check(handled and not d._confirming_overwrite and is_instance_valid(screen._detail), "Escape cancels confirmation without closing detail view")
+		await _escape()
+		_check(is_instance_valid(screen._detail) and not d._confirming_overwrite, "Escape cancels confirmation without closing detail view")
 		Progression.load_profile()
 		var after_cancel := Progression.checkpoint()
 		_check(int(after_cancel.get("map", -1)) == int(before_snap.get("map", -2))
@@ -338,16 +353,21 @@ func _test_detail_and_save_protection() -> void:
 			and int(after_cancel.get("wave", -1)) == int(before_snap.get("wave", -2))
 			and str(after_cancel.get("id", "")) == str(before_snap.get("id", "")),
 			"reloaded profile preserves original checkpoint verbatim after cancel")
-		# Strategic intel toggle
-		d._toggle_intel()
+		d._rules.pressed.emit()
+		await _escape()
+		_check(is_instance_valid(screen._detail) and not d._detail_panel.visible, "Escape closes only boss details")
+		d._customize.pressed.emit()
+		d._intel_toggle.pressed.emit()
 		_check(d._intel_box.visible, "strategic intel toggles open")
 		# Tower Codex opens and closes cleanly
-		screen._open_codex()
+		d._codex_btn.pressed.emit()
 		await get_tree().process_frame
 		_check(is_instance_valid(screen._codex), "Tower Codex opens from MapDetailView")
-		screen._close_codex()
+		await _escape()
 		await get_tree().process_frame
 		_check(not is_instance_valid(screen._codex) and is_instance_valid(screen._detail), "Tower Codex closes back to MapDetailView")
+		await _escape()
+		_check(is_instance_valid(screen._detail) and d._diff_grid.visible and d.selected_mode == "hard", "Escape leaves Customize and restores selection")
 		# Back returns to gallery and preserves focus
 		d._back_btn.emit_signal("pressed")
 		await get_tree().process_frame
@@ -410,6 +430,14 @@ func _test_detail_and_save_protection() -> void:
 	Progression.get_profile()["checkpoint"] = {}
 	Progression.save_profile()
 
+func _escape() -> void:
+	for down in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = KEY_ESCAPE
+		event.pressed = down
+		get_viewport().push_input(event)
+		await get_tree().process_frame
+
 func _test_viewports() -> void:
 	for vp in VIEWPORTS:
 		get_tree().root.content_scale_size = vp
@@ -422,4 +450,8 @@ func _test_viewports() -> void:
 		await get_tree().process_frame
 		_check(is_instance_valid(screen._detail) and screen._detail.size.x <= vp.x + 1.0, "%s detail fits viewport width" % str(vp))
 		_check(screen._detail._start_btn.get_global_rect().end.y <= vp.y + 1.0, "%s Start CTA visible inside viewport" % str(vp))
+		var detail = screen._detail
+		for card in detail._diff_btns.values():
+			_check(detail._right_scroll.get_global_rect().grow(1).encloses(card.get_global_rect()), "%s visible %s" % [vp, card.text])
+		_check(detail._right_scroll.get_global_rect().grow(1).encloses(detail._rules.get_global_rect()), "%s rules visible without scrolling" % str(vp))
 		await _unmount(screen)

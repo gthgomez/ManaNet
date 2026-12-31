@@ -37,10 +37,10 @@ func install(screen: Node, renderer: Node2D, path: Array) -> void:
 	metal.shader = TRACK
 	lane.material = metal
 	renderer.add_child(lane)
-	lane.mesh = _road(path)
+	lane.mesh = road_mesh(path)
 
 # Rounded bends are purely visual. Keep corner error below the lane half-width.
-func _road(path: Array) -> ArrayMesh:
+func road_mesh(path: Array) -> ArrayMesh:
 	var points := PackedVector2Array([path.front()])
 	for i in range(1, path.size()-1):
 		var p: Vector2 = path[i]
@@ -88,13 +88,16 @@ func draw(c: Node2D, state: GameState, shift: Vector2, motion: bool) -> void:
 		return
 	lane.position = shift
 	metal.set_shader_parameter("travel", fmod(float(state.sim_now())*.061,264.) if motion else 0.)
+	draw_features(c, state.map_id, state.path, state.towers, shift)
+
+func draw_features(c: Node2D, map_id: int, path: Array, towers: Array, shift: Vector2) -> void:
 	# Keep the portals in view on 3:2 screens as well as wide displays.
 	var margin := maxf(0., c.position.x / c.scale.x)
-	var entry: Vector2 = state.path.front()+shift
-	var core: Vector2 = state.path.back()+shift
+	var entry: Vector2 = path.front()+shift
+	var core: Vector2 = path.back()+shift
 	entry.x = maxf(entry.x+6., 29.-margin)
 	core.x = minf(core.x-8.,871.+margin)
-	if state.map_id == PLAZA:
+	if map_id == PLAZA:
 		var inset := clampf((63.-margin)/63.,0.,1.)
 		entry.y += 29.*inset
 		core.y += 8.*inset
@@ -107,7 +110,7 @@ func draw(c: Node2D, state: GameState, shift: Vector2, motion: bool) -> void:
 		Vector2(1672,347),Vector2(1672,492),Vector2(1644,505),Vector2(1626,480),
 		Vector2(1604,464),Vector2(1580,454)]))
 	# The terrace plants are movable scenery, independent of the road.
-	if state.map_id == PLAZA:
+	if map_id == PLAZA:
 		_cutout(c,Vector2(543,138)+shift,Vector2(980,218),PackedVector2Array([
 			Vector2(915,216),Vector2(939,207),Vector2(951,190),Vector2(968,188),
 			Vector2(977,166),Vector2(1002,176),Vector2(1021,199),Vector2(1050,210),
@@ -132,7 +135,7 @@ func draw(c: Node2D, state: GameState, shift: Vector2, motion: bool) -> void:
 		# Subtle empty pad guides. Actual placement is still free-form.
 		for pos: Vector2 in [Vector2(110,233),Vector2(159,380),Vector2(434,129),Vector2(807,196),Vector2(794,399)]:
 			var available := true
-			for tower in state.towers:
+			for tower in towers:
 				if tower.pos.distance_to(pos) < 58:
 					available = false
 					break

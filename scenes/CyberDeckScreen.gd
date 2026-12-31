@@ -6,7 +6,7 @@ const Layout := preload("res://ui/layout/ResponsiveLayout.gd")
 const Towers := preload("res://data/tower_types.gd")
 const TABS := {"shop":"Starters","perks":"Upgrades","mods":"Challenges","variants":"Variants"}
 const HELP := {
-	"shop":"Earn Shards in runs. Unlock these defenders in order, then equip one for a free start.",
+	"shop":"Earn Shards in battle. Equip one unlocked starter for free deployment.",
 	"perks":"These upgrades apply every run. Only the highest tier of each bonus counts.",
 	"mods":"Buy once, then choose up to two compatible challenges on Select Map.",
 	"variants":"Meet both goals to unlock a variant. Equip one per defender for future runs.",
@@ -44,6 +44,8 @@ var _active_tab := ""
 var _tab_btns := {}
 var _positions := {}
 var _cards := {}
+var _bonus := UI.button("", _toggle_bonus, "quiet", 15)
+var _goal := ProgressBar.new()
 var _hint := UI.label("",15,UI.BODY,false,true)
 var _status_timer := Timer.new()
 
@@ -73,10 +75,18 @@ func _ready() -> void:
 	_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_hint.clip_text = true
 	add_child(_hint)
+	_goal.show_percentage = false
+	_goal.mouse_filter = MOUSE_FILTER_IGNORE
+	_goal.add_theme_stylebox_override("fill", UI.plate(UI.MINT, UI.MINT, 0, 0))
+	_goal.add_theme_stylebox_override("background", UI.plate(Color("263e56"), UI.EDGE, 0, 0))
+	add_child(_goal)
 	_status_timer.one_shot = true
 	_status_timer.timeout.connect(_restore_help)
 	add_child(_status_timer)
 	_build_catalogue()
+	_bonus.custom_minimum_size.y = 64
+	_bonus.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_content.add_child(_bonus)
 	_content.draw.connect(_draw_circuits)
 	_show_tab("shop")
 	resized.connect(_apply_layout)
@@ -90,10 +100,11 @@ func _apply_layout() -> void:
 	UI.compact_balance(_pill,tight)
 	UI.place_header($TopBar,area)
 	Layout.apply_rect(_tab_bar,Rect2(area.position.x,area.position.y+58,w,48))
-	var help_h := 78 if w < 385 else (60 if w < 710 else 40)
+	var help_h := 92 if w < 385 else (72 if w < 710 else 56)
 	_hint.add_theme_font_size_override("font_size",13 if tight else 15)
 	Layout.apply_rect(_hint,Rect2(area.position.x,area.position.y+109,w,help_h))
-	var top := 110+help_h
+	Layout.apply_rect(_goal,Rect2(area.position.x,area.position.y+109+help_h,w,5))
+	var top := 124+help_h
 	Layout.apply_rect(_scroll,Rect2(area.position.x,area.position.y+top,w,area.size.y-top))
 	for group in TABS:
 		var tab: Button = _tab_btns[group]
@@ -107,7 +118,13 @@ func _apply_layout() -> void:
 		card.caption.add_theme_font_size_override("font_size",11 if tight else 13)
 
 func _restore_help() -> void:
+	var goal := preload("res://ui/MapExplorerData.gd").next_unlock_summary(Progression.get_profile())
+	_goal.visible = goal.cost > 0
+	_goal.value = float(goal.progress) * 100.
 	_hint.text = HELP[_active_tab]
+	if goal.cost > 0:
+		var status := "Ready" if goal.ready else "Next unlock"
+		_hint.text += "\n%s   /   %s   /   %s   ·   %d of %d Shards" % [status, goal.category, goal.label, goal.banked, goal.cost]
 	_hint.add_theme_color_override("font_color",UI.BODY)
 
 func _status(message: String, error := false) -> void:
@@ -224,10 +241,10 @@ func _card(group: String, key: String, title: String, description: String, kind:
 	row.add_child(copy)
 	var heading := UI.label(title,18,UI.ICE,true,true)
 	copy.add_child(heading)
-	copy.add_child(UI.label(description,14,UI.BODY,false,true))
+	copy.add_child(UI.label(description,16,UI.BODY,false,true))
 	var stats: Label
 	if kind != "" and group in ["shop","variants"]:
-		stats = UI.label("",13,UI.MINT,true,true)
+		stats = UI.label("",15,UI.MINT,true,true)
 		copy.add_child(stats)
 	var controls := VBoxContainer.new()
 	controls.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -237,6 +254,7 @@ func _card(group: String, key: String, title: String, description: String, kind:
 	controls.add_child(caption)
 	var action := UI.button("",_activate.bind(key),"quiet",15)
 	action.name = key
+	action.custom_minimum_size.y = 56
 	controls.add_child(action)
 	var card := {"panel":panel,"icon":icon,"copy":copy,"group":group,"title":heading,"kind":kind,
 		"controls":controls,"caption":caption,"action":action,"cost":cost,"prior":prior,"stats":stats}
@@ -273,6 +291,14 @@ func _draw_circuits() -> void:
 		var tint := UI.MINT if card.prior in owned else UI.EDGE
 		_content.draw_polyline(PackedVector2Array([p,Vector2(5,p.y+2),Vector2(5,q.y-2),q]),tint,2.)
 		_content.draw_circle((p+q)*.5,3.,tint)
+
+func _toggle_bonus() -> void:
+	var enabled := not bool(Progression.get_settings().gold_efficiency_enabled)
+	if not Progression.set_setting("gold_efficiency_enabled", enabled):
+		_status("Could not save the spending bonus setting.", true)
+		return
+	_refresh()
+	_status("Spending bonus enabled" if enabled else "Spending bonus disabled")
 
 func _refresh() -> void:
 	_content.queue_redraw()
@@ -338,6 +364,12 @@ func _refresh() -> void:
 			order.append(btn)
 	if build != null:
 		build.dispose()
+	_bonus.visible = _active_tab == "perks"
+	if _bonus.visible:
+		var bonus_on := bool(Progression.get_settings().gold_efficiency_enabled)
+		_bonus.text = "Spending bonus   /   %s\nSpend Credits in battle to earn up to 20 extra Shards." % ("On" if bonus_on else "Off")
+		UI.style(_bonus, "on" if bonus_on else "quiet", 15)
+		order.append(_bonus)
 	FocusManager.setup_dpad_neighbors(order)
 	_back_btn.focus_neighbor_bottom = active.get_path()
 	for tab in _tab_btns.values():

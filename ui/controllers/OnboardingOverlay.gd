@@ -10,8 +10,8 @@ const Layout := preload("res://ui/layout/ResponsiveLayout.gd")
 
 var tracker := Tracker.new()
 var panel := PanelContainer.new()
-var title_lbl := UI.label("", 12, UI.SUN, true, true)
-var prompt_lbl := UI.label("", 11, UI.ICE, false, true)
+var title_lbl := UI.label("", 15, UI.SUN, true, true)
+var prompt_lbl := UI.label("", 15, UI.ICE, false, true)
 var skip_btn: Button
 var _on_complete: Callable = Callable()
 
@@ -38,8 +38,8 @@ func _init(hud_layer: CanvasLayer, on_complete: Callable = Callable()) -> void:
 	col.add_child(title_lbl)
 	col.add_child(prompt_lbl)
 
-	skip_btn = UI.button("Skip", _on_skip, "quiet", 11)
-	skip_btn.custom_minimum_size = Vector2(54, 34)
+	skip_btn = UI.button("Skip", _on_skip, "quiet", 15)
+	skip_btn.custom_minimum_size = Vector2(72, 48)
 	skip_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(skip_btn)
 
@@ -86,10 +86,10 @@ func _refresh() -> void:
 	prompt_lbl.text = str(step.prompt)
 	if step_id == "claim_reward":
 		skip_btn.text = "Claim" if not tracker.reward_claimed else "Done"
-		skip_btn.custom_minimum_size = Vector2(62, 34)
+		skip_btn.custom_minimum_size = Vector2(80, 48)
 	else:
 		skip_btn.text = "Skip"
-		skip_btn.custom_minimum_size = Vector2(54, 34)
+		skip_btn.custom_minimum_size = Vector2(72, 48)
 
 func _on_skip() -> void:
 	var step := tracker.current_step()
@@ -100,6 +100,6 @@ func _on_skip() -> void:
 	panel.visible = false
 
 func layout(viewport: Vector2, top_bar_end_y: float) -> void:
-	var w := minf(330.0, viewport.x - 16.0)
+	var w := minf(408.0, viewport.x - 16.0)
 	var h := 44.0 if viewport.y < 380.0 else 50.0
 	Layout.apply_rect(panel, Rect2(Vector2(8.0, top_bar_end_y + 4.0), Vector2(w, h)))

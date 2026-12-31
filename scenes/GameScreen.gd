@@ -7,9 +7,7 @@ class_name GameScreen
 
 const UI := preload("res://ui/theme/MenuTheme.gd")
 const _DECK := preload("res://ui/ArcanaDeck.gd")
-var _dock_caption: TextureRect
 var _command_panel: PanelContainer
-var _wordmark: TextureRect
 var _faces := {}
 var _instruments: Array[MarginContainer] = []
 var _hud_bounds := Rect2()
@@ -115,6 +113,9 @@ var _top_bar: HBoxContainer = null
 var _top_bar_bg: ColorRect = null
 var _hud_sentinel_lbl: Label = null
 var _dock_panel: PanelContainer = null
+var _cycle_speed: Button
+var _fold: Button
+var _folded := false
 var _speed_strip: HBoxContainer = null
 var _shop_bar: HBoxContainer = null
 var _shop_scroll: ScrollContainer = null
@@ -324,9 +325,6 @@ func _build_hud() -> void:
 	_top_bar.add_theme_constant_override("separation", 12)
 	hud_layer.add_child(_top_bar)
 
-	_wordmark = _DECK.stencil(Rect2(27,16,236,36))
-	_wordmark.custom_minimum_size = Vector2(141,24)
-	_top_bar.add_child(_wordmark)
 	var brand_col := VBoxContainer.new()
 	brand_col.add_theme_constant_override("separation",0)
 	brand_col.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -334,7 +332,8 @@ func _build_hud() -> void:
 	brand_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_hud_sentinel_lbl = Label.new()
 	_hud_sentinel_lbl.text = _BRAND.sentinel_hud_line()
-	_hud_sentinel_lbl.add_theme_font_size_override("font_size",12)
+	_hud_sentinel_lbl.add_theme_font_size_override("font_size",14)
+	_hud_sentinel_lbl.clip_text = true
 	_hud_sentinel_lbl.add_theme_color_override("font_color",Color("66fff1"))
 	brand_col.add_child(_hud_sentinel_lbl)
 	_top_bar.add_child(brand_col)
@@ -435,6 +434,10 @@ func _build_hud() -> void:
 		_speed_strip.add_child(btn)
 		_speed_btns.append(btn)
 	_speed_btns[0].button_pressed = true
+	_cycle_speed = UI.button("1x", _cycle_pace, "selected", 20)
+	_cycle_speed.tooltip_text = "Change speed"
+	_cycle_speed.custom_minimum_size.x = 90
+	_speed_strip.add_child(_cycle_speed)
 	_top_bar.add_child(_speed_strip)
 
 	_pause_btn = Button.new()
@@ -458,9 +461,10 @@ func _build_hud() -> void:
 	_wave_btn.pressed.connect(_on_wave_btn_pressed)
 	_DECK.new().frame(_wave_btn,true)
 	hud_layer.add_child(_wave_btn)
-	_dock_caption = _DECK.stencil(Rect2(30,821,261,72))
-	_dock_caption.z_index = _Z_SHOP_BAR
-	hud_layer.add_child(_dock_caption)
+	_fold = UI.button("Hide tray", _toggle_tray, "nav", 16)
+	_fold.z_index = _Z_SHOP_BAR + 1
+	_fold.hide()
+	hud_layer.add_child(_fold)
 
 	# ---- Tower selection panel ----
 	_tower_panel = PanelContainer.new()
@@ -626,7 +630,7 @@ func _build_hud() -> void:
 	_shop_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_shop_scroll.add_child(_shop_bar)
 
-	_shop_cat_btn = UI.button("Core 1/2", _toggle_shop_category, "selected", 11)
+	_shop_cat_btn = UI.button("Core 1/2", _toggle_shop_category, "selected", 15)
 	_shop_cat_btn.custom_minimum_size = Vector2(72.0, 32.0)
 	_shop_cat_btn.tooltip_text = "Switch between Core (6) and Tech (6) defenders"
 	_shop_cat_btn.z_index = _Z_SHOP_BAR + 1
@@ -1210,20 +1214,26 @@ func _apply_responsive_layout() -> void:
 		_LAYOUT.apply_rect(_top_bar_bg,Rect2(0,0,viewport.x,top_bar_rect.end.y+3.))
 	_hud_bounds = top_bar_rect
 
-	_wordmark.visible = viewport.x>=840.
+	var compact_touch := DisplayServer.window_get_size().x <= 850 and DisplayServer.is_touchscreen_available()
+	_cycle_speed.visible = compact_touch
+	for pace: Button in _speed_btns:
+		pace.visible = not compact_touch
+	if compact_touch:
+		_pause_btn.custom_minimum_size.x = 80
+	else:
+		_pause_btn.custom_minimum_size.x = 48
 	for i in _instruments.size():
 		var inset := 3 if viewport.x < 640 else 9
 		_instruments[i].add_theme_constant_override("margin_left",inset)
 		_instruments[i].add_theme_constant_override("margin_right",inset)
 		_instrument_rims[i].offset_left = -inset
 		_instrument_rims[i].offset_right = inset
-	_wordmark.custom_minimum_size.x = clampf(viewport.x*.137,99.,220.)
 	(_hud_sentinel_lbl.get_parent() as Control).visible = viewport.x >= 780.
 	var scale_hud := float(_preferences.hud_scale)
-	var top_font := clampi(roundi(clampf(viewport.x*.014,12.,18.)*scale_hud),11,13 if viewport.x<650 else 21)
+	var top_font := clampi(roundi(clampf(viewport.x*.017,12.,20.)*scale_hud),11,13 if viewport.x<650 else 21)
 	for lbl in [_wave_label, _lives_label, _gold_label]:
 		lbl.add_theme_font_size_override("font_size",top_font)
-	_msg_label.add_theme_font_size_override("font_size",11)
+	_msg_label.add_theme_font_size_override("font_size",15)
 	_msg_label.visible = true
 	for button: Button in _speed_btns + [_pause_btn]:
 		button.custom_minimum_size.y = top_bar_h
@@ -1280,10 +1290,9 @@ func _apply_responsive_layout() -> void:
 	if left and not docked:
 		wave_x = margin_l
 	_LAYOUT.apply_rect(_wave_btn,Rect2(Vector2(wave_x,wave_y),wave_size))
-	_LAYOUT.apply_rect(_dock_caption,Rect2(wave_x,shop_y+6.,wave_size.x,shop_h-19.))
 	if _shop_cat_btn != null:
-		var cat_w := 74.0
-		var cat_h := 34.0
+		var cat_w := 104.0
+		var cat_h := 46.0
 		var cat_x := viewport.x - margin_r - cat_w
 		var cat_y := shop_y - cat_h - 6.0
 		_LAYOUT.apply_rect(_shop_cat_btn, Rect2(Vector2(cat_x, cat_y), Vector2(cat_w, cat_h)))
@@ -1296,10 +1305,10 @@ func _apply_responsive_layout() -> void:
 
 	# Instruction banner below top bar; speed controls live in the bar on wide layouts.
 	if _instruction_banner != null:
-		var banner_w: float = minf(426.0, maxf(280.0, viewport.x - margin_l - margin_r))
+		var banner_w: float = minf(556.0, maxf(280.0, viewport.x - margin_l - margin_r))
 		var short_ui: bool = _LAYOUT.is_small(viewport) or _LAYOUT.is_short_height(viewport)
 		var banner_h: float = 35.0 if short_ui else 37.0
-		var banner_font: int = 12 if short_ui else int(clampf(viewport.y * 0.023, 12.0, 15.0))
+		var banner_font: int = 12 if short_ui else int(clampf(viewport.y * 0.028, 14.0, 18.0))
 		if not short_ui:
 			if banner_w < 340.0:
 				banner_font = 12
@@ -1405,7 +1414,12 @@ func _configure_tower_panel_density(compact: bool) -> void:
 	vbox.add_theme_constant_override("separation", 2 if compact else 8)
 	if _tower_stats_label != null:
 		_tower_stats_label.visible = not compact
-	var button_h: float = _LAYOUT.min_touch_height(false)
+	var large := not compact and _LAYOUT.viewport_size(self).x >= 960.
+	var button_h: float = 66. if large else _LAYOUT.min_touch_height(false)
+	_info_btn.text = "Paths" if large else "i"
+	_info_btn.custom_minimum_size = Vector2(98., 60.) if large else Vector2.ONE * _LAYOUT.MIN_TOUCH_HEIGHT
+	_close_panel_btn.custom_minimum_size = Vector2.ONE * (60. if large else _LAYOUT.MIN_TOUCH_HEIGHT)
+	_tower_stats_label.add_theme_font_size_override("font_size", 16 if large else 12)
 	for btn in [_base_upg_btn, _sell_btn, _target_btn]:
 		if btn is Button:
 			btn.custom_minimum_size.y = button_h
@@ -1456,10 +1470,10 @@ func _layout_tower_panel(selected: Tower) -> void:
 		return
 
 	_configure_tower_panel_density(false)
-	var panel_h: float = 266.0
+	var panel_h: float = 338.0 if viewport.x >= 960. else 266.0
 	var hard_room: float = shop_y - panel_top - 8.0
 	panel_h = minf(panel_h, maxf(120.0, hard_room))
-	var panel_w := minf(484.*maxf(1.,float(_preferences.hud_scale)), viewport.x - margin_l - margin_r)
+	var panel_w := minf((556. if viewport.x >= 960. else 484.)*maxf(1.,float(_preferences.hud_scale)), viewport.x - margin_l - margin_r)
 	var size: Vector2 = Vector2(panel_w, panel_h)
 	var low_y: float = maxf(panel_top, shop_y - size.y - 10.0)
 	var x: float = margin_l
@@ -1513,7 +1527,8 @@ func _refresh_hud_rects() -> void:
 
 	var shop_d: Dictionary = {}
 	for ttype in _shop_btns:
-		shop_d[ttype] = Rect2(_shop_btns[ttype].global_position, _shop_btns[ttype].size)
+		if _shop_btns[ttype].is_visible_in_tree():
+			shop_d[ttype] = _shop_btns[ttype].get_global_rect()
 
 	var upg_list: Array = []
 	var sel_id: int = view_state.selected_tower_id
@@ -1765,10 +1780,10 @@ func _update_hud(now_ms: int) -> void:
 	# A pending placement owns the banner until the player confirms or cancels.
 	# Compact HUDs also use this space for toasts during ordinary gameplay.
 	if _onboarding != null:
-		_onboarding.panel.visible = _onboarding.tracker.active and not menu_overlay_visible and sel == null and not has_pending
+		_onboarding.panel.visible = _onboarding.tracker.active and not menu_overlay_visible and sel == null and not has_pending and not view_state.placement_active and not (_plan_ctrl and _plan_ctrl.active)
 	if _instruction_banner != null:
 		_preview_icon.hide()
-		if menu_overlay_visible or (sel != null and _tower_panel.visible) or (_onboarding != null and _onboarding.panel.visible and compact_hud):
+		if menu_overlay_visible or (sel != null and _tower_panel.visible) or (_onboarding != null and _onboarding.panel.visible):
 			_instruction_banner.visible = false
 		elif view_state.has_pending_placement():
 			_instruction_banner.visible = true
@@ -1793,14 +1808,18 @@ func _update_hud(now_ms: int) -> void:
 			_instruction_banner.visible = false
 
 	_wave_banner.update_cue(now_ms, _instruction_banner,
-		in_wave and not blocking_menu_visible and sel == null and not _instruction_banner.visible)
+		in_wave and not blocking_menu_visible and sel == null and not _instruction_banner.visible
+		and not (_onboarding and _onboarding.panel.visible))
 	_update_placement_confirm_bar()
 
 	# Toast / message. Warning toasts read as warnings, not routine status.
 	var status: String = game_state.boss_name() if in_wave else "Build phase"
 	var badges := _INTEL.status_badges(game_state, game_state.sim_now())
 	if not badges.is_empty():
-		status = " · ".join(PackedStringArray(badges.slice(0, 2)))
+		status = badges[0]
+	_hud_sentinel_lbl.text = badges[1] if badges.size() > 1 else _MAPS.MAPS[game_state.map_id].name.to_upper()
+	if view_state.placement_active and toast.begins_with("Drag or tap"):
+		toast = ""
 	_msg_label.text = toast if toast != "" else (status if status != "" else "Network defense")
 	var warning_toast: bool = toast.begins_with("Integrity") or toast.contains("Need ") \
 		or toast.contains("Cannot") or toast.contains("INVALID") or toast.contains("failed")
@@ -1820,7 +1839,13 @@ func _update_hud(now_ms: int) -> void:
 			_instruction_label.add_theme_color_override("font_color", banner_color)
 
 	if _shop_scroll != null:
-		_shop_scroll.visible = not blocking_menu_visible and not _compact_tower_panel
+		if game_state.wave_ready or view_state.placement_active:
+			_folded = false
+		_fold.visible = in_wave and not blocking_menu_visible and sel == null and not has_pending and vp_now.x >= 790. and vp_now.y >= 460.
+		if _fold.visible:
+			_fold.text = "Build" if _folded else "Hide tray"
+			_LAYOUT.apply_rect(_fold, _wave_btn.get_rect())
+		_shop_scroll.visible = not blocking_menu_visible and not _compact_tower_panel and not (_folded and _fold.visible)
 		_dock_panel.visible = _shop_scroll.visible
 		_command_panel.visible = _dock_panel.visible and vp_now.x>=790. and vp_now.y>=460.
 		if _shop_cat_btn != null:
@@ -1837,7 +1862,6 @@ func _update_hud(now_ms: int) -> void:
 	_wave_btn.visible = game_state.wave_ready and game_state.game_state == "playing" \
 		and not blocking_menu_visible and not _compact_tower_panel
 
-	_dock_caption.visible = not _wave_btn.visible and _dock_panel.visible and vp_now.x>=790. and vp_now.y>=460.
 
 	# Pause button
 	_pause_btn.text = ">" if game_state.paused else "II"
@@ -1845,6 +1869,7 @@ func _update_hud(now_ms: int) -> void:
 	# Speed button highlights (restyle only when the selection changes).
 	if game_state.speed_multiplier != _last_speed_mult:
 		_last_speed_mult = game_state.speed_multiplier
+		_cycle_speed.text = "%dx" % int(_last_speed_mult)
 		for i in _speed_btns.size():
 			var mult: float = [1.0, 2.0, 3.0][i]
 			_speed_btns[i].button_pressed = (game_state.speed_multiplier == mult)
@@ -2090,6 +2115,8 @@ func _placement_check(pos: Vector2, tower_type: String) -> Array:
 func _placement_hint_text() -> String:
 	if view_state == null or not view_state.placement_active:
 		return ""
+	if view_state.waiting_for_move:
+		return "Placed   /   Move to build another or tap the defender again to finish"
 	var tower_type: String = view_state.placement_tower_type
 	var check: Array = _placement_check(view_state.placement_ghost_pos, tower_type)
 	view_state.placement_ghost_valid = bool(check[0])
@@ -2392,6 +2419,8 @@ func _handle_action_result(result: Dictionary, action: Dictionary, now_ms: int) 
 				view_state.exit_placement()
 			elif not view_state.placement_active:
 				view_state.enter_placement(action.tower_type)
+			if view_state.placement_active:
+				view_state.waiting_for_move = true
 		"undo_placement":
 			view_state.deselect_tower()
 			view_state.exit_placement()
@@ -2533,6 +2562,15 @@ func _on_placement_confirm_toggle() -> void:
 	var state: String = "on" if view_state.confirm_placement_enabled else "off"
 	view_state.show_toast("Placement confirmation %s" % state, Time.get_ticks_msec(), 900)
 
+func _cycle_pace() -> void:
+	_on_speed_pressed(float(1 + int(game_state.speed_multiplier) % 3))
+
+func _toggle_tray() -> void:
+	_folded = not _folded
+	if _folded:
+		view_state.exit_placement()
+	_hud_rects_ready = false
+
 func _on_speed_pressed(mult: float) -> void:
 	if game_state.wave_shop_pending or (_details != null and _details.is_open()):
 		return
@@ -2581,7 +2619,7 @@ func _toggle_shop_category() -> void:
 	_shop_category = "tech" if _shop_category == "core" else "core"
 	if _shop_cat_btn != null:
 		_shop_cat_btn.text = "Core 1/2" if _shop_category == "core" else "Tech 2/2"
-		UI.style(_shop_cat_btn, "selected" if _shop_category == "core" else "on", 11)
+		UI.style(_shop_cat_btn, "selected" if _shop_category == "core" else "on", 15)
 	_apply_responsive_layout()
 	if _shop_scroll != null:
 		_shop_scroll.scroll_horizontal = 0

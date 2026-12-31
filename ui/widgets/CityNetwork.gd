@@ -5,11 +5,6 @@ const Director := preload("res://simulation/core/WaveDirector.gd")
 const ONLINE := Color("64f5d0")
 const GOLD := Color("ffce6c")
 const IDLE := Color("506885")
-const LOCATIONS := [
-	Vector2(.12, .22), Vector2(.37, .16), Vector2(.22, .68), Vector2(.50, .58),
-	Vector2(.70, .18), Vector2(.88, .44), Vector2(.50, .28), Vector2(.76, .78),
-	Vector2(.12, .86), Vector2(.38, .86), Vector2(.88, .18), Vector2(.88, .84),
-]
 const LINKS := [[0,1],[0,2],[2,3],[1,3],[1,2],[1,4],[4,5],[3,6],[6,4],[3,7],[7,5],[2,8],[8,9],[9,7],[4,10],[10,5],[5,11],[7,11]]
 var scores: Array = []
 var routes := []
@@ -41,39 +36,23 @@ func _ready() -> void:
 	resized.connect(_arrange)
 
 func _node_center(i: int) -> Vector2:
-	var count := maxi(1, routes.size())
-	if size.x < 560.0 or count > LOCATIONS.size():
-		var cols := 2 if size.x < 340.0 else (3 if size.x < 500.0 else 4)
-		var rows := ceili(float(count) / float(cols))
-		var col := i % cols
-		var row := floori(float(i) / float(cols))
-		var cw := size.x / float(cols)
-		var ch := size.y / float(maxi(1, rows))
-		return Vector2((float(col) + 0.5) * cw, (float(row) + 0.5) * ch)
-	return size * LOCATIONS[i]
+	var button: Button = routes[i]
+	return button.position + button.size * 0.5
 
 func _arrange() -> void:
-	var count := maxi(1, routes.size())
-	var use_grid := size.x < 560.0 or count > LOCATIONS.size()
-	if use_grid:
-		var cols := 2 if size.x < 340.0 else (3 if size.x < 500.0 else 4)
-		var rows := ceili(float(count) / float(cols))
-		var pad := 6.0
-		var bw := maxf(76.0, (size.x - pad * float(cols + 1)) / float(cols))
-		var bh := clampf((size.y - pad * float(rows + 1)) / float(maxi(1, rows)), 34.0, 44.0)
-		for i in routes.size():
-			var btn: Button = routes[i]
-			var col := i % cols
-			var row := floori(float(i) / float(cols))
-			btn.size = Vector2(bw, bh)
-			btn.position = Vector2(pad + float(col) * (bw + pad), pad + float(row) * (bh + pad))
-		return
+	# Size the network around actual hit targets, including wrapped district names.
+	var cols := clampi(floori(size.x / 156.), 2, 4)
+	var rows := maxi(1, ceili(float(routes.size()) / cols))
+	var cell_h := 68.
+	for button: Button in routes:
+		cell_h = maxf(cell_h, button.get_combined_minimum_size().y + 14.)
+	custom_minimum_size.y = rows * cell_h
+	var cell := Vector2(size.x / cols, maxf(cell_h, size.y / rows))
 	for i in routes.size():
-		var btn: Button = routes[i]
-		var loc: Vector2 = LOCATIONS[i]
-		var span := minf(138., size.x * .20)
-		btn.size = Vector2(span, 42)
-		btn.position = (size * loc - btn.size * .5).clamp(Vector2.ZERO, size - btn.size)
+		var button: Button = routes[i]
+		button.size = Vector2(minf(192., cell.x - 12.), cell_h - 12.)
+		button.position = Vector2(i % cols + .5, floorf(float(i) / cols) + .5) * cell - button.size * .5
+	queue_redraw()
 
 func _process(delta: float) -> void:
 	elapsed += delta
