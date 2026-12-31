@@ -51,6 +51,48 @@
       "sha256": "b74cd4cdadd3045d68e1af4a7f2975d76e4e979308224627ea179ee396e25565"
     },
     {
+      "id": "towers.mana_conduit",
+      "path": "res://assets/sprites/production/towers/mana_conduit.svg",
+      "status": "integrated",
+      "exercised": "pending-runtime-proof",
+      "sha256": "8f0b4c05d35bf188f680d47ab4d52d4978a8235e4e2f209cfe70e25e979510b1"
+    },
+    {
+      "id": "towers.prism_array",
+      "path": "res://assets/sprites/production/towers/prism_array.svg",
+      "status": "integrated",
+      "exercised": "pending-runtime-proof",
+      "sha256": "a28c2020b0bd58f2bfffd7bb62b711604fd11a5dcd6a874b137969518f7f782f"
+    },
+    {
+      "id": "towers.drone_foundry",
+      "path": "res://assets/sprites/production/towers/drone_foundry.svg",
+      "status": "integrated",
+      "exercised": "pending-runtime-proof",
+      "sha256": "288303b91da3bd99d88c12fb4d482d5a9bbdbff444afb864ef6ba77da6ace129"
+    },
+    {
+      "id": "towers.entropy_well",
+      "path": "res://assets/sprites/production/towers/entropy_well.svg",
+      "status": "integrated",
+      "exercised": "pending-runtime-proof",
+      "sha256": "41032cf8ef9722ae36fd9a6ab2f34cb59abe7ac9f5535e2d1eb22799ab229ac5"
+    },
+    {
+      "id": "towers.chrono_anchor",
+      "path": "res://assets/sprites/production/towers/chrono_anchor.svg",
+      "status": "integrated",
+      "exercised": "pending-runtime-proof",
+      "sha256": "280d9443d711253cd1f12c85580b247346dd526744909afcb928e67aa0c8d285"
+    },
+    {
+      "id": "towers.firewall_generator",
+      "path": "res://assets/sprites/production/towers/firewall_generator.svg",
+      "status": "integrated",
+      "exercised": "pending-runtime-proof",
+      "sha256": "1987578152b5ccd4b62a70defb75e173a9dc0aef9f413ac3de495085cd05ac7d"
+    },
+    {
       "id": "enemies.intrusion",
       "path": "res://assets/sprites/production/enemies/intrusion.svg",
       "status": "integrated",

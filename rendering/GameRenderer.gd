@@ -24,6 +24,7 @@ const _THEME := preload("res://ui/theme/GameTheme.gd")
 const _CORP_SCENERY := preload("res://rendering/environment/CorporateSceneryDraw.gd")
 const _TOWER_FIDELITY_SHADER := preload("res://assets/shaders/TowerFidelity.gdshader")
 const _TOWER_CUTOUT_SHADER := preload("res://assets/shaders/tower_cutout.gdshader")
+const TechArt := preload("res://rendering/TechArt.gd")
 const TOWER_SPRITE_PATHS: Dictionary = {
 	"archer": "res://assets/sprites/production/towers/plasma_repeater.svg",
 	"mage": "res://assets/sprites/production/towers/flux_crucible.svg",
@@ -135,7 +136,7 @@ func _ready() -> void:
 	arcana = units.provision(_CORE_ARCANA_TOWERS+ENEMY_SPRITE_PATHS.keys())
 	for k in TOWER_SPRITE_PATHS:
 		if k not in _CORE_ARCANA_TOWERS and ResourceLoader.exists(TOWER_SPRITE_PATHS[k]):
-			_tech_textures[k] = load(TOWER_SPRITE_PATHS[k])
+			_tech_textures[k] = load(TechArt.resolve(TOWER_SPRITE_PATHS[k]))
 	z_index = 0
 	if _THEME.shader_effects_enabled():
 		_tower_cutout_material = ShaderMaterial.new()
@@ -194,7 +195,7 @@ func _build_multimesh_pools() -> void:
 	for ttype in TOWER_TYPE_ORDER:
 		var col: Color = _TT.TOWER_TYPES[ttype]["color"]
 		var mmi := _make_mmi(MAX_TOWERS, col)
-		var tex: Texture2D = load(TOWER_SPRITE_PATHS[ttype])
+		var tex: Texture2D = load(TechArt.resolve(TOWER_SPRITE_PATHS[ttype]))
 		if tex:
 			mmi.texture = tex
 			if use_shaders:

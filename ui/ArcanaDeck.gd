@@ -8,6 +8,7 @@ const HEADS := {
 	"cannon":Rect2(784,814,86,80), "sniper":Rect2(1015,814,85,80),
 	"frost":Rect2(1238,812,81,84), "lightning":Rect2(1464,811,79,84)
 }
+const TechArt := preload("res://rendering/TechArt.gd")
 const SVG_ICONS := {
 	"conduit": "res://assets/sprites/production/towers/mana_conduit.svg",
 	"prism": "res://assets/sprites/production/towers/prism_array.svg",
@@ -25,7 +26,7 @@ static func tower_icon(ttype: String) -> TextureRect:
 	node.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	node.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	if SVG_ICONS.has(ttype) and ResourceLoader.exists(SVG_ICONS[ttype]):
-		node.texture = load(SVG_ICONS[ttype])
+		node.texture = load(TechArt.resolve(SVG_ICONS[ttype], true))
 	return node
 
 static func apply_tower_icon(node: TextureRect, ttype: String) -> void:
@@ -41,7 +42,7 @@ static func apply_tower_icon(node: TextureRect, ttype: String) -> void:
 			mat.shader = STENCIL
 			node.material = mat
 	elif SVG_ICONS.has(ttype) and ResourceLoader.exists(SVG_ICONS[ttype]):
-		node.texture = load(SVG_ICONS[ttype])
+		node.texture = load(TechArt.resolve(SVG_ICONS[ttype], true))
 		node.material = null
 var gold := false
 var active := false
