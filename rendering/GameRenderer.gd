@@ -24,6 +24,7 @@ const _THEME := preload("res://ui/theme/GameTheme.gd")
 const _CORP_SCENERY := preload("res://rendering/environment/CorporateSceneryDraw.gd")
 const _TOWER_FIDELITY_SHADER := preload("res://assets/shaders/TowerFidelity.gdshader")
 const _TOWER_CUTOUT_SHADER := preload("res://assets/shaders/tower_cutout.gdshader")
+const TechArt := preload("res://rendering/TechArt.gd")
 const TOWER_SPRITE_PATHS: Dictionary = {
 	"archer": "res://assets/sprites/production/towers/plasma_repeater.svg",
 	"mage": "res://assets/sprites/production/towers/flux_crucible.svg",
@@ -31,7 +32,14 @@ const TOWER_SPRITE_PATHS: Dictionary = {
 	"sniper": "res://assets/sprites/production/towers/rail_ballista.svg",
 	"frost": "res://assets/sprites/production/towers/cryo_obelisk.svg",
 	"lightning": "res://assets/sprites/production/towers/tesla_spire.svg",
+	"conduit": "res://assets/sprites/production/towers/mana_conduit.svg",
+	"prism": "res://assets/sprites/production/towers/prism_array.svg",
+	"foundry": "res://assets/sprites/production/towers/drone_foundry.svg",
+	"entropy": "res://assets/sprites/production/towers/entropy_well.svg",
+	"chrono": "res://assets/sprites/production/towers/chrono_anchor.svg",
+	"firewall": "res://assets/sprites/production/towers/firewall_generator.svg",
 }
+const _CORE_ARCANA_TOWERS: Array = ["archer", "mage", "cannon", "sniper", "frost", "lightning"]
 const ENEMY_SPRITE_PATHS: Dictionary = {
 	"Enemy": "res://assets/sprites/production/enemies/intrusion.svg",
 	"FastScout": "res://assets/sprites/production/enemies/fast_scout.svg",
@@ -71,6 +79,7 @@ func placement_tower(kind: String) -> Tower:
 var arcana := false
 var game_state: GameState = null
 var view_state: Object = null
+var plan_entries: Array = []
 var _overlay_node: Node2D = null
 
 # --- Path bake ---
@@ -121,8 +130,13 @@ var _map_bg_textures: Dictionary = {}
 # Lifecycle
 # ---------------------------------------------------------------------------
 
+var _tech_textures: Dictionary = {}
+
 func _ready() -> void:
-	arcana = units.provision(TOWER_SPRITE_PATHS.keys()+ENEMY_SPRITE_PATHS.keys())
+	arcana = units.provision(_CORE_ARCANA_TOWERS+ENEMY_SPRITE_PATHS.keys())
+	for k in TOWER_SPRITE_PATHS:
+		if k not in _CORE_ARCANA_TOWERS and ResourceLoader.exists(TOWER_SPRITE_PATHS[k]):
+			_tech_textures[k] = load(TechArt.resolve(TOWER_SPRITE_PATHS[k]))
 	z_index = 0
 	if _THEME.shader_effects_enabled():
 		_tower_cutout_material = ShaderMaterial.new()
@@ -181,7 +195,7 @@ func _build_multimesh_pools() -> void:
 	for ttype in TOWER_TYPE_ORDER:
 		var col: Color = _TT.TOWER_TYPES[ttype]["color"]
 		var mmi := _make_mmi(MAX_TOWERS, col)
-		var tex: Texture2D = load(TOWER_SPRITE_PATHS[ttype])
+		var tex: Texture2D = load(TechArt.resolve(TOWER_SPRITE_PATHS[ttype]))
 		if tex:
 			mmi.texture = tex
 			if use_shaders:
@@ -463,11 +477,115 @@ func _update_projectile_meshes() -> void:
 			var col: Color = proj.tower.color if proj.tower else Color.YELLOW
 			mmi.multimesh.set_instance_color(j, col.lightened(0.2))
 
+func _draw_mana_network(now_ms: int, shake: Vector2, motion: bool) -> void:
+	if game_state == null:
+		return
+	var dist_mech := preload("res://simulation/core/DistrictMechanics.gd")
+	var amp_nodes: Array = dist_mech.AMP_NODES.get(game_state.map_id, [])
+	if not amp_nodes.is_empty():
+		var npulse := (0.65 + 0.35 * sin(float(now_ms) * 0.003)) if motion else 0.85
+		for n in amp_nodes:
+			var np := (n as Vector2) + shake
+			draw_circle(np, 95.0, Color(0.95, 0.78, 0.28, 0.06 * npulse))
+			draw_arc(np, 95.0, 0.0, TAU, 36, Color(0.95, 0.78, 0.28, 0.35 * npulse), 1.5, true)
+			draw_circle(np, 8.0, Color(1.0, 0.86, 0.36, 0.85))
+	if dist_mech.is_surge_active(game_state.map_id, game_state.sim_now()):
+		draw_rect(Rect2(shake, Vector2(900, 600)), Color(0.32, 0.90, 1.0, 0.04))
+	var d_mech := dist_mech.mechanic_id(game_state.map_id)
+	if d_mech == "harbor_piers":
+		var dc: Vector2 = dist_mech.HARBOR_DOCK_CENTER + shake
+		var dr: float = dist_mech.HARBOR_DOCK_RADIUS
+		draw_circle(dc, dr, Color(0.28, 0.88, 1.0, 0.05))
+		draw_arc(dc, dr, 0.0, TAU, 48, Color(0.35, 0.92, 1.0, 0.42), 2.0, true)
+	elif d_mech == "blackout_grid":
+		draw_rect(Rect2(shake, Vector2(900, 600)), Color(0.02, 0.04, 0.08, 0.16))
+		for t in game_state.towers:
+			if t.can_see_stealth():
+				var dp: Vector2 = t.pos + shake
+				draw_circle(dp, t.base_effective_range(), Color(0.45, 0.94, 1.0, 0.05))
+				draw_arc(dp, t.base_effective_range(), 0.0, TAU, 36, Color(0.45, 0.94, 1.0, 0.30), 1.4, true)
+	elif d_mech == "undergrid_tunnel":
+		var tr := Rect2(dist_mech.UNDERGRID_TUNNEL_RECT.position + shake, dist_mech.UNDERGRID_TUNNEL_RECT.size)
+		draw_rect(tr, Color(0.03, 0.06, 0.12, 0.42))
+		draw_rect(tr, Color(0.42, 0.62, 0.92, 0.45), false, 2.0)
+		_draw_text_centered("TUNNEL · VEILED", Vector2(tr.get_center().x, tr.position.y + 14.0), Color(0.70, 0.85, 1.0, 0.82), 11, self)
+	elif d_mech == "skybridge_deck":
+		draw_dashed_line(Vector2(0, 110) + shake, Vector2(900, 110) + shake, Color(0.65, 0.90, 1.0, 0.25), 2.0, 12.0)
+		draw_dashed_line(Vector2(0, 460) + shake, Vector2(900, 460) + shake, Color(0.65, 0.90, 1.0, 0.25), 2.0, 12.0)
+	elif d_mech == "fractured_core":
+		var fc := Vector2(430, 320) + shake
+		var fp := (0.65 + 0.35 * sin(float(now_ms) * 0.004)) if motion else 0.8
+		draw_arc(fc, 68.0, 0.0, TAU, 24, Color(1.0, 0.58, 0.22, 0.38 * fp), 2.2, true)
+	elif d_mech == "singularity_gate":
+		var gate_pt := Vector2(880, 300) + shake
+		var gp := (0.7 + 0.3 * sin(float(now_ms) * 0.005)) if motion else 0.85
+		draw_arc(gate_pt, 46.0, 0.0, TAU, 36, Color(0.85, 0.45, 1.0, 0.45 * gp), 3.0, true)
+		draw_arc(gate_pt, 62.0, 0.0, TAU, 36, Color(0.35, 0.92, 1.0, 0.32 * gp), 2.0, true)
+	if d_mech == "foundry_surge" or d_mech == "singularity_gate":
+		var sp := dist_mech.surge_progress(game_state.map_id, game_state.sim_now())
+		var s_col := Color(0.32, 0.95, 1.0, 0.85) if dist_mech.is_surge_active(game_state.map_id, game_state.sim_now()) else Color(0.95, 0.72, 0.28, 0.55)
+		draw_arc(Vector2(450, 300) + shake, 28.0, -PI * 0.5, -PI * 0.5 + TAU * sp, 24, s_col, 2.5, true)
+	if not game_state.mana_network_enabled:
+		return
+	var mana_net := preload("res://simulation/core/ManaNetwork.gd")
+	var storm_off := game_state.is_mana_storm_disturbed(game_state.sim_now())
+	var pulse := (0.65 + 0.35 * sin(float(now_ms) * 0.005)) if motion else 0.85
+	for link in game_state.network_links:
+		var a: Vector2 = (link.pos_a as Vector2) + shake
+		var b: Vector2 = (link.pos_b as Vector2) + shake
+		var syn := str(link.synergy)
+		var col := Color(0.32, 0.90, 1.0, 0.55 * pulse)
+		if storm_off:
+			col = Color(1.0, 0.45, 0.25, 0.48 * pulse)
+		elif syn == "thermal_shock":
+			col = Color(1.0, 0.65, 0.28, 0.60 * pulse)
+		elif syn == "arc_residue":
+			col = Color(0.76, 0.52, 1.0, 0.60 * pulse)
+		elif syn == "overcharge":
+			col = Color(1.0, 0.88, 0.34, 0.60 * pulse)
+		draw_line(a, b, Color(col.r, col.g, col.b, col.a * 0.35), 6.0, true)
+		if storm_off:
+			draw_dashed_line(a, b, col, 2.0, 5.0)
+		elif motion:
+			draw_line(a, b, col, 2.0, true)
+			var hit_a := int(game_state.network_pulses.get(link.a, {}).get(syn, -9999))
+			var hit_b := int(game_state.network_pulses.get(link.b, {}).get(syn, -9999))
+			var t := float(now_ms - maxi(hit_a, hit_b)) / 320.
+			if t >= 0. and t < 1.:
+				var packet := b.lerp(a, t) if hit_a >= hit_b else a.lerp(b, t)
+				draw_circle(packet, 6., Color(col, .42))
+				draw_circle(packet, 2.6, Color.WHITE)
+		else:
+			draw_dashed_line(a, b, col, 2.2, 8.0)
+	if not view_state or not view_state.can_preview_links():
+		return
+	var pinned: bool = view_state.has_pending_placement()
+	var gpos: Vector2 = view_state.pending_placement_pos if pinned else view_state.placement_ghost_pos
+	var gtype: String = view_state.pending_placement_type if pinned else view_state.placement_tower_type
+	if gtype == "":
+		return
+	var future := mana_net.preview(game_state.towers, game_state.network_links, game_state.tower_id_counter, gpos, gtype, plan_entries)
+	for edge in future.lost:
+		var mid: Vector2 = edge.pos_a.lerp(edge.pos_b, .5) + shake
+		for v in [Vector2(5,5), Vector2(-5,5)]:
+			draw_line(mid - v, mid + v, Color("ff8068"), 2.8, true)
+	for edge in future.gained:
+		var partner: Vector2 = edge.pos_a if edge.a != game_state.tower_id_counter + plan_entries.size() else edge.pos_b
+		draw_dashed_line(gpos + shake, partner + shake, Color("72ffe2"), 2.6, 6.)
+		draw_arc(partner + shake, 22., 0, TAU, 24, Color("72ffe2"), 1.8, true)
+
 func _draw_projectile_trails(shake: Vector2) -> void:
 	if game_state == null:
 		return
 	for proj in game_state.projectiles:
 		var col: Color = proj.tower.color if proj.tower else Color.YELLOW
+		if view_state and view_state.combat_view == "cinematic" and not view_state.reduce_motion and proj.tower:
+			var to: Vector2 = units.shot_position(proj, proj.pos) if arcana else proj.pos
+			var dir: Vector2 = (proj.pos - proj.prev_pos).normalized()
+			var length := 36. if proj.tower.ttype in ["sniper", "prism"] else 16.
+			var tail_glow := to - dir * length + shake
+			draw_line(tail_glow, to + shake, Color(col, .19), 7., true)
+			draw_line(tail_glow, to + shake, Color(col, .75), 1.5, true)
 		col.a = 0.52
 		if arcana:
 			var tip := units.shot_position(proj,proj.pos)+shake
@@ -512,11 +630,16 @@ func _draw() -> void:
 	else:
 		_draw_tower_base_glow(shake)
 		_draw_portals(now_ms, shake)
-	_draw_projectile_trails(shake)
+	_draw_tech_defenders(shake, now_ms, motion)
+	var tactical: bool = view_state != null and view_state.combat_view == "tactical"
+	_draw_tower_evolution(shake, game_state.sim_now(), motion and not tactical)
+	_draw_mana_network(game_state.sim_now(), shake, motion and not tactical)
+	if not tactical:
+		_draw_projectile_trails(shake)
 	_draw_effects(now_ms, shake)
 	if view_state == null or view_state.particles:
 		_draw_particles(now_ms, shake)
-	if view_state and view_state.placement_active and view_state.placement_tower_type != "":
+	if view_state and view_state.placement_active and not view_state.waiting_for_move and view_state.placement_tower_type != "":
 		draw_placement_ghost(
 			view_state.placement_ghost_pos,
 			view_state.placement_tower_type,
@@ -530,6 +653,8 @@ func _draw() -> void:
 			view_state.pending_placement_valid,
 			now_ms
 		)
+	if not plan_entries.is_empty():
+		_draw_planned_ghosts(now_ms, shake)
 
 	# Health bars and badges moved to _on_overlay_draw to stay on top of sprites
 	_overlay_node.queue_redraw()
@@ -648,6 +773,59 @@ func _draw_range_circle(now_ms: int, shake: Vector2) -> void:
 ## placed tower was nearly invisible at its ~48px draw size. This paints a soft
 ## faction-coloured pad beneath each tower's base, giving the silhouette a
 ## readable edge without altering or replacing the shipped art.
+func _draw_tech_defenders(shake: Vector2, now_ms: int, motion: bool) -> void:
+	if game_state == null:
+		return
+	for tower in game_state.towers:
+		if units.textures.has(tower.ttype) and arcana:
+			continue
+		if not _tech_textures.has(tower.ttype):
+			continue
+		var p: Vector2 = tower.pos + shake
+		var pulse := (0.72 + 0.28 * sin(float(now_ms) * 0.004 + p.x)) if motion else 0.85
+		var tint: Color = tower.color
+		draw_circle(p, float(tower.radius) * 1.15, Color(0.02, 0.04, 0.09, 0.65))
+		draw_arc(p, float(tower.radius) + 2.0, 0.0, TAU, 28, Color(tint.r, tint.g, tint.b, 0.55 * pulse), 2.0, true)
+		if tower.ttype == "conduit":
+			draw_arc(p, 135.0, 0.0, TAU, 48, Color(tint.r, tint.g, tint.b, 0.14 * pulse), 1.2, true)
+		var tex: Texture2D = _tech_textures[tower.ttype]
+		var sim_t: int = tower.game_state.sim_now() if tower.game_state != null else now_ms
+		var sz := 48.0 if sim_t >= tower.muzzle_flash_until else 52.0
+		draw_texture_rect(tex, Rect2(p - Vector2(sz * 0.5, sz * 0.5), Vector2(sz, sz)), false,
+			Color(1.3, 1.3, 1.3) if sim_t < tower.muzzle_flash_until else Color.WHITE)
+
+func _draw_tower_evolution(shake: Vector2, now_ms: int, motion: bool) -> void:
+	if game_state == null:
+		return
+	for tower in game_state.towers:
+		var tier := 0
+		if tower.tracker != null:
+			for lvl in tower.tracker.path_levels.values():
+				tier = maxi(tier, int(lvl))
+		if tier < 2:
+			continue
+		var c: Vector2 = tower.pos + shake
+		var r: float = float(tower.radius) + 6.0
+		var tint: Color = tower.variant_tint if tower.variant_tint.a > 0.0 else tower.color
+		if tier >= 5:
+			var gold := Color(1.0, 0.84, 0.34, 0.90)
+			var pulse := (1.0 + 0.08 * sin(float(now_ms) * 0.004)) if motion else 1.0
+			draw_arc(c, (r + 5.0) * pulse, 0.0, TAU, 32, Color(gold.r, gold.g, gold.b, 0.30), 4.0, true)
+			draw_arc(c, r + 3.0, 0.0, TAU, 32, gold, 2.0, true)
+			for i in range(4):
+				var ang := float(i) * (TAU * 0.25) + (float(now_ms) * 0.0008 if motion else 0.0)
+				var p1 := c + Vector2(cos(ang), sin(ang)) * (r + 1.0)
+				var p2 := c + Vector2(cos(ang), sin(ang)) * (r + 9.0)
+				draw_line(p1, p2, gold, 2.2, true)
+		elif tier >= 4:
+			draw_arc(c, r + 2.0, 0.0, TAU, 28, Color(tint.r, tint.g, tint.b, 0.85), 2.2, true)
+			draw_arc(c, r + 5.0, -0.5, 0.5, 10, Color(1.0, 0.92, 0.55, 0.80), 2.0, true)
+			draw_arc(c, r + 5.0, PI - 0.5, PI + 0.5, 10, Color(1.0, 0.92, 0.55, 0.80), 2.0, true)
+		elif tier >= 3:
+			draw_arc(c, r + 1.5, 0.0, TAU, 24, Color(tint.r, tint.g, tint.b, 0.65), 1.8, true)
+		else:
+			draw_dashed_line(c + Vector2(-r, r + 1.0), c + Vector2(r, r + 1.0), Color(tint.r, tint.g, tint.b, 0.55), 1.8, 5.0)
+
 func _draw_tower_base_glow(shake: Vector2) -> void:
 	if game_state == null:
 		return
@@ -672,6 +850,8 @@ func _draw_effects(now_ms: int, shake: Vector2) -> void:
 	for effect in game_state.effects:
 		if effect.kind in TEXT_EFFECT_KINDS:
 			continue   # drawn by _draw_text_effects in the overlay pass
+		if view_state and view_state.combat_view == "tactical" and effect.kind in ["hit", "hit_flash", "packet"]:
+			continue
 		_draw_single_effect(effect, now_ms, shake)
 
 ## Draw the call-out layer on the overlay canvas, which sits above enemy and
@@ -681,6 +861,8 @@ func _draw_text_effects(canvas: CanvasItem, now_ms: int, shake: Vector2) -> void
 	if game_state == null:
 		return
 	for effect in game_state.effects:
+		if view_state and view_state.combat_view == "tactical" and effect.kind == "banner" and effect.text.begins_with("+"):
+			continue
 		if effect.kind == "dmg_num" and view_state and not view_state.numbers:
 			continue
 		if not effect.kind in TEXT_EFFECT_KINDS:
@@ -718,6 +900,21 @@ func _draw_single_effect(effect: Effect, now_ms: int, shake: Vector2) -> void:
 	var p: Vector2 = effect.pos + shake
 
 	match effect.kind:
+		"collapse", "packet":
+			var boss := effect.kind == "collapse"
+			if view_state and (view_state.reduce_motion or not view_state.particles):
+				return
+			var cinematic: bool = view_state != null and view_state.combat_view == "cinematic"
+			var pieces := 14 if boss else (7 if cinematic else 3)
+			var ink := Color(effect.color, alpha)
+			var expansion := effect.radius * (1. - pow(1. - t, 3.))
+			if boss:
+				draw_arc(p, expansion, 0, TAU, 32, ink, 2.4, true)
+				draw_arc(p, (1.-t) * 30., 0, TAU, 24, Color.WHITE * alpha, 1.8, true)
+			for i in pieces:
+				var ray := Vector2.RIGHT.rotated(i * TAU / pieces + .025 * p.x + .24 * t)
+				var tip := p + ray * expansion * (.7 if i % 2 else 1.)
+				draw_line(tip - ray * (7. if boss else 3.), tip, ink, 2.3, true)
 		"flash":
 			draw_circle(p, effect.radius * (1.0 + t * 0.5),
 						Color(effect.color.r, effect.color.g, effect.color.b, alpha * 0.6))
@@ -1066,10 +1263,18 @@ func _draw_text_centered(text: String, pos: Vector2, color: Color, size: int, ca
 func draw_placement_ghost(pos: Vector2, tower_type: String, valid: bool, now_ms: int) -> void:
 	var col: Color = _TT.TOWER_TYPES[tower_type]["color"] if tower_type in _TT.TOWER_TYPES else Color.WHITE
 	var preview := placement_tower(tower_type)
+	preview.pos = pos
 	if valid and view_state.lanes:
 		Lane.trace(self, game_state.path, pos, preview, not view_state.reduce_motion)
 	if arcana and units.textures.has(tower_type):
-		units.ghost(self,tower_type,pos,preview.effective_range(),valid)
+		units.ghost(self,tower_type,pos,preview.effective_range_at(pos),valid)
+		return
+	if not units.textures.has(tower_type) and _tech_textures.has(tower_type):
+		var col_t: Color = preview.color if valid else _THEME.RED
+		draw_circle(pos, preview.effective_range_at(pos), Color(col_t.r, col_t.g, col_t.b, 0.06))
+		draw_arc(pos, preview.effective_range_at(pos), 0.0, TAU, 48, Color(col_t.r, col_t.g, col_t.b, 0.45), 1.5, true)
+		var gtex: Texture2D = _tech_textures[tower_type]
+		draw_texture_rect(gtex, Rect2(pos - Vector2(24, 24), Vector2(48, 48)), false, Color(1, 1, 1, 0.78) if valid else Color(1, 0.4, 0.4, 0.65))
 		return
 	var ghost_color: Color = col if valid else _THEME.RED
 	var pulse := (sin(float(now_ms) * 0.008) + 1.0) * 0.5
@@ -1084,7 +1289,7 @@ func draw_placement_ghost(pos: Vector2, tower_type: String, valid: bool, now_ms:
 	if game_state:
 		var dummy_range: float = 110.0
 		if tower_type in _TT.TOWER_TYPES:
-			dummy_range = preview.effective_range()
+			dummy_range = preview.effective_range_at(pos)
 
 		var r_col := col if valid else _THEME.RED
 		r_col.a = 0.25 + pulse * 0.1
@@ -1102,6 +1307,29 @@ func draw_placement_ghost(pos: Vector2, tower_type: String, valid: bool, now_ms:
 		var x_sz := 8.0
 		draw_line(pos + Vector2(-x_sz, -x_sz), pos + Vector2(x_sz, x_sz), _THEME.RED, 2.5)
 		draw_line(pos + Vector2(x_sz, -x_sz), pos + Vector2(-x_sz, x_sz), _THEME.RED, 2.5)
+
+func _draw_planned_ghosts(now_ms: int, shake: Vector2) -> void:
+	if game_state == null:
+		return
+	var mana_net := preload("res://simulation/core/ManaNetwork.gd")
+	var pulse := 0.72 + 0.28 * sin(float(now_ms) * 0.006)
+	for i in plan_entries.size():
+		var e: Dictionary = plan_entries[i]
+		var gpos: Vector2 = (e.pos as Vector2) + shake
+		var gtype: String = str(e.tower_type)
+		var ok: bool = bool(game_state.can_place_tower(e.pos, gtype)[0])
+		var col := Color(0.32, 0.94, 0.86, 0.75 * pulse) if ok else Color(1.0, 0.35, 0.38, 0.80)
+		var preview := placement_tower(gtype)
+		var reach := preview.effective_range_at(e.pos)
+		draw_circle(gpos, reach, Color(col.r, col.g, col.b, 0.05))
+		draw_arc(gpos, reach, 0.0, TAU, 40, Color(col.r, col.g, col.b, 0.35), 1.2, true)
+		draw_arc(gpos, float(_MAPS.TOWER_RADIUS), 0.0, TAU, 24, col, 2.2, true)
+		_draw_text_centered("P%d" % (i + 1), gpos, Color.WHITE, 11, self)
+	if game_state.mana_network_enabled:
+		var combined := mana_net.with_plan(game_state.towers, game_state.tower_id_counter, plan_entries)
+		for link in mana_net.compute_links(combined):
+			if int(link.a) >= game_state.tower_id_counter or int(link.b) >= game_state.tower_id_counter:
+				draw_dashed_line((link.pos_a as Vector2) + shake, (link.pos_b as Vector2) + shake, Color(0.45, 0.96, 1.0, 0.85), 2.0, 6.0)
 
 # ---------------------------------------------------------------------------
 # Inner class: draws the path terrain into the SubViewport once at startup

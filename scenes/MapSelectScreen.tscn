@@ -34,6 +34,5 @@ anchor_bottom = 1.0
 offset_top = 56.0
 offset_bottom = -8.0
 
-[node name="Cards" type="HBoxContainer" parent="Scroll"]
-add_theme_constant_override/separation = 16
-size_flags_vertical = 1
+[node name="Cards" type="Control" parent="Scroll"]
+mouse_filter = 1

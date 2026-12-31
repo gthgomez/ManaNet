@@ -4,7 +4,7 @@ extends RefCounted
 ## Player-facing copy for ManaNet identity (network defense / patches).
 ## Code may keep gold/lives/rp; UI must use these helpers.
 
-const FANTASY_SUBTITLE := "Choose a sector and a wave goal. Patch between waves."
+const FANTASY_SUBTITLE := "Defend your sector. Earn a Patch every 5 waves."
 
 ## Product wordmark. The shipped title_logo.png still reads "Tactical Tower
 ## Defense" and is asset-locked (AGES: no overwriting shipped sprites without a
@@ -82,6 +82,16 @@ static func wave_shop_header(wave: int, is_milestone: bool) -> String:
 	if is_milestone:
 		return "BOSS INCOMING  /  %d  /  %s" % [wave, str(BOSS_NAMES.get(wave, "")).to_upper()]
 	return "%s BEFORE WAVE %d" % [WAVE_SHOP_TITLE, wave]
+
+## Authoritative boss counter briefing sourced from WaveDirector.ROSTER.
+static func boss_briefing(wave: int) -> String:
+	var boss_id := str(GameState.Director.BOSSES.get(wave, ""))
+	if boss_id == "" or not GameState.Director.ROSTER.has(boss_id):
+		return wave_briefing(wave)
+	var row: Array = GameState.Director.ROSTER[boss_id]
+	var desc := str(row[7]) if row.size() >= 8 else ""
+	var tip := "Counter: %s." % str(row[1])
+	return ("%s — %s" % [desc, tip]) if desc != "" else ("%s: %s" % [str(row[0]), tip])
 
 static func wave_briefing(wave: int) -> String:
 	match wave:

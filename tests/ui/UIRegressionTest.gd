@@ -179,6 +179,12 @@ func _test_menu_with_seeded_history() -> void:
 	_check(text.contains("Last reached Wave 12"), "play-context shows last-run wave")
 	_check(text.contains("Best: Wave 12"), "last-run label shows best wave")
 	_check(text.contains("0W / 2L"), "win/loss tally renders from history")
+	menu._open_archive()
+	_check(not menu._settings_btn.is_visible_in_tree() and not menu._story_btn.is_visible_in_tree(),
+		"archive removes background navigation from keyboard focus")
+	menu._close_archive()
+	_check(menu._settings_btn.is_visible_in_tree() and menu._story_btn.is_visible_in_tree(),
+		"closing archive restores menu navigation")
 	var shards := menu.get("_rp_pill") as PanelContainer
 	var shards_label := menu.get("_rp_pill_label") as Label
 	var mute_pill := menu.get("_mute_pill") as PanelContainer
@@ -207,20 +213,23 @@ func _test_map_select_live_cards() -> void:
 	var shards_label := screen.get("_shards_lbl") as Label
 	_check(shards.is_visible_in_tree() and shards_label.text == "120",
 		"map select shows the live Shards balance")
-	_check(screen._play_btns.size() == 4, "all four maps have a play control")
+	_check(screen._play_btns.size() == preload("res://data/maps.gd").MAPS.size(), "all maps have a play control")
 	for i in screen._play_btns.size():
 		var card: Control = screen._card_container.get_child(i)
 		var button: Button = screen._play_btns[i]
 		_check(card.is_ancestor_of(button) and card.modulate.a == 1 and button.get_theme_color("font_color").a > .9,
 			"visible Play moves with map card %d" % i)
-		_check(card.description.is_visible_in_tree() and card.description.text == preload("res://data/maps.gd").MAPS[screen.ORDER[i]].desc,
-			"map %d shows its route description" % i)
+		_check(card.thumb.is_visible_in_tree() and button.tooltip_text == preload("res://data/maps.gd").MAPS[screen.ORDER[i]].desc,
+			"map %d exposes its route description on the preview" % i)
 	var back_btn := screen.get("_back_btn") as Button
 	_check(not (back_btn.get_theme_stylebox("focus") is StyleBoxEmpty),
 		"map navigation keeps a visible focus outline")
-	var modifier_row := screen.get("_mod_scroll") as ScrollContainer
-	_check(modifier_row.visible and modifier_row.position.y >= screen._scroll.get_rect().end.y,
-		"returning players can reach modifiers without covering the map artwork or controls")
+	screen._play_btns[0].pressed.emit()
+	await get_tree().process_frame
+	screen._detail._customize.pressed.emit()
+	await get_tree().process_frame
+	_check(screen._detail._mod_wrap.is_visible_in_tree() and not screen._scroll.visible,
+		"owned modifiers open inside the briefing without covering the gallery")
 	await _unmount(screen)
 
 # ---------------------------------------------------------------------------

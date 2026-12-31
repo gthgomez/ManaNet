@@ -454,11 +454,15 @@ func _run() -> void:
 		% [game.game_state.sim_now(), tower.burst_until])
 	_check(expired < boosted, "damage bonus expires once simulation time passes burst_until (%d -> %d)"
 		% [boosted, expired])
-	while not game.game_state.wave_shop_pending and game.game_state.game_state == "playing" and steps < 8000:
+	game.game_state.lives = 500 # Isolate the shop journey from loss on the deliberately idle defender.
+	while not game.game_state.wave_shop_pending and game.game_state.game_state == "playing" and steps < 18000:
+		if game.game_state.wave_ready:
+			_check(game.game_state.wave <= 5, "ordinary clear goes directly to the next build phase")
+			game.game_state.start_wave()
 		wall += 50
 		game.game_state.update_simulation(wall)
 		steps += 1
-	_check(game.game_state.wave_shop_pending, "finishing the wave opens the shop (%d steps)" % steps)
+	_check(game.game_state.wave_shop_pending and game.game_state.wave == 6, "finishing wave five opens the shop (%d steps)" % steps)
 	game.set_process(true)
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -523,7 +527,10 @@ func _run() -> void:
 	if maps2 != null:
 		var s_curve_idx: int = mini(2, maps2._play_btns.size() - 1)
 		await _activate(maps2._play_btns[s_curve_idx], func() -> bool: return is_instance_valid(maps2._detail))
-		var game2: Node = await _open_via(maps2._detail._start_btn, "GameScreen") if is_instance_valid(maps2._detail) else null
+		_check(int(Progression.checkpoint().get("wave", 0)) == 6, "wave-five Patch saved the next build phase")
+		await _activate(maps2._detail._start_btn, func() -> bool: return maps2._detail._confirming_overwrite)
+		_check(maps2._detail._confirm_row.visible, "new deployment protects the milestone checkpoint")
+		var game2: Node = await _open_via(maps2._detail._confirm_go_btn, "GameScreen")
 		_check(game2 != null and game2.game_state.gold == 310,
 			"the purchased upgrade changes the next run (gold %s)"
 			% (game2.game_state.gold if game2 != null else "none"))

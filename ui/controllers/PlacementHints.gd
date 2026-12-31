@@ -4,6 +4,13 @@ extends RefCounted
 # Pure placement-hint text mapping extracted from GameScreen.gd.
 # No state, no scene dependencies.
 
+const _ADVISOR := preload("res://ui/controllers/PlacementAdvisor.gd")
+
+static func advice_line(gs: GameState, pos: Vector2, ttype: String, entries := []) -> String:
+	var info := _ADVISOR.analyze(gs, pos, ttype, entries)
+	var tips: Array = info.get("tips", [])
+	return " · ".join(PackedStringArray(tips))
+
 static func format_ui_reason(reason: String) -> String:
 	var text: String = reason.strip_edges()
 	if text == "":

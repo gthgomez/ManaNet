@@ -8,6 +8,10 @@ const _MAPS := preload("res://data/maps.gd")
 const _UP   := preload("res://data/upgrade_paths.gd")
 
 const Director := preload("res://simulation/core/WaveDirector.gd")
+const ManaNet := preload("res://simulation/core/ManaNetwork.gd")
+const Protocols := preload("res://simulation/core/LegendaryProtocols.gd")
+const Reality := preload("res://simulation/core/RealityEngine.gd")
+const DistrictMech := preload("res://simulation/core/DistrictMechanics.gd")
 const BASE_STARTING_GOLD: int = 300
 
 ## Single authoritative resolver for starting resources, campaign length, and
@@ -17,13 +21,14 @@ static func resolve_starting_conditions(p_map_id: int, p_mode: String, cfg: Dict
 	var goal_waves := int(Director.GOALS[resolved_mode])
 	var extra_gold := int(cfg.get("extra_gold", 0))
 	var extra_lives := int(cfg.get("extra_lives", 0))
+	var lives_penalty := maxi(0, int(cfg.get("lives_penalty", 0)))
 	var lives_override := int(cfg.get("starting_lives_override", -1))
 	var deploy_bonus := 0
 	if p_map_id >= 0 and p_map_id < _MAPS.MAPS.size():
 		deploy_bonus = int(_MAPS.MAPS[p_map_id].get("deployment_bonus", 0))
 	var start_gold := maxi(0, BASE_STARTING_GOLD + extra_gold + deploy_bonus)
 	var base_lives := int(Director.LIVES[resolved_mode])
-	var start_lives := lives_override if lives_override >= 0 else (base_lives + extra_lives)
+	var start_lives := lives_override if lives_override >= 0 else maxi(1, base_lives + extra_lives - lives_penalty)
 	return {
 		"mode": resolved_mode,
 		"goal": goal_waves,
@@ -34,6 +39,7 @@ static func resolve_starting_conditions(p_map_id: int, p_mode: String, cfg: Dict
 		"gold": start_gold,
 		"base_lives": base_lives,
 		"extra_lives": extra_lives,
+		"lives_penalty": lives_penalty,
 		"lives_override": lives_override >= 0,
 		"lives": start_lives,
 		"rp_mult": float(cfg.get("rp_mult", 1.0)),
@@ -71,9 +77,59 @@ var projectiles: Array # Array[Projectile]
 var effects: Array     # Array[Effect]
 var particles: Array   # Array[Particle]
 var pending_events: Array
+# Active deterministic Mana Network tower links (opt-in ruleset; Classic Defense stays unaffected).
+var mana_network_enabled: bool = false
+var network_links: Array = []
+var network_trigger_count: int = 0
+var shield_breaks := 0
+var network_power_added := 0
+var network_pulses := {}
+var network_activations := {}
+var active_protocols: Array = []
+var energy_debt_paid_block: int = -1
+var _in_bonus_hit: bool = false
+var _mana_storm_last_cycle: int = -1
+
+const MANA_STORM_PERIOD_MS: int = 14000
+const MANA_STORM_WARN_START_MS: int = 8000
+const MANA_STORM_DISTURB_START_MS: int = 10000
+
+func is_mana_storm_disturbed(sim_ms: int = -1) -> bool:
+	if str(active_instability().get("id", "")) != "mana_storm":
+		return false
+	var t := sim_now() if sim_ms < 0 else sim_ms
+	return posmod(t, MANA_STORM_PERIOD_MS) >= MANA_STORM_DISTURB_START_MS
+
+func is_mana_storm_warning(sim_ms: int = -1) -> bool:
+	if str(active_instability().get("id", "")) != "mana_storm":
+		return false
+	var t := sim_now() if sim_ms < 0 else sim_ms
+	var phase := posmod(t, MANA_STORM_PERIOD_MS)
+	return phase >= MANA_STORM_WARN_START_MS and phase < MANA_STORM_DISTURB_START_MS
+
+func recompute_network_links() -> void:
+	# No activity pulses should transfer to links created by a new layout.
+	network_pulses.clear()
+	if not mana_network_enabled:
+		network_links.clear()
+		return
+	network_links = ManaNet.compute_links(towers)
+
+func active_instability() -> Dictionary:
+	return Director.instability_for_wave(wave) if endless else {}
+
+func add_protocol(protocol_id: String) -> bool:
+	if not Protocols.can_add(active_protocols, protocol_id):
+		return false
+	active_protocols.append(protocol_id)
+	return true
+
+func has_protocol(protocol_id: String) -> bool:
+	return protocol_id in active_protocols
 
 # Run state
 var path: Array        # Array[Vector2]
+var phase_shifted := false
 var map_id: int
 var gold: int
 var lives: int
@@ -135,11 +191,35 @@ const MAX_SIM_STEP_MS: float = 50.0
 # Run stats
 var stat_towers_placed: int
 var stat_enemies_killed: int
+# Backward-compatible total Credits pool (starting + earned) used by compute_rp().
 var stat_gold_earned: int
+# Separated economic accounting (excludes starting Credits from earned income).
+var stat_starting_gold: int = 0
+var stat_kill_gold: int = 0
+var stat_wave_bonus_gold: int = 0
+var stat_patch_gold: int = 0
+var stat_gold_spent: int = 0
+var stat_gold_refunded: int = 0
 var stat_waves_survived: int
 var stat_perfect_waves: int
 var stat_tower_use_by_type: Dictionary
 var stat_tower_kills_by_type: Dictionary
+
+func earned_credits() -> int:
+	return stat_kill_gold + stat_wave_bonus_gold + stat_patch_gold
+
+func economy_summary() -> Dictionary:
+	return {
+		"starting": stat_starting_gold,
+		"combat": stat_kill_gold,
+		"wave_bonus": stat_wave_bonus_gold,
+		"patch": stat_patch_gold,
+		"earned": earned_credits(),
+		"spent": stat_gold_spent,
+		"refunded": stat_gold_refunded,
+		"remaining": gold,
+		"total_pool": stat_gold_earned,
+	}
 var _spatial_grid_cache: Dictionary = {}
 var _sim_tick_count: int = 0
 
@@ -159,6 +239,7 @@ var _perm_range_mult: float = 1.0    # targeting matrix stacks
 var _perm_kill_bonus: int = 0        # bounty contract stacks (flat g/kill)
 
 # Wave shop gate — set true when wave ends (non-final); cleared by player card pick
+const PATCH_INTERVAL := 5
 var wave_shop_pending: bool = false
 
 # The authoritative set of cards offered for the pending wave shop. The UI
@@ -189,6 +270,7 @@ const WAVE_SHOP_OFFER_COUNT: int = 3
 # ---------------------------------------------------------------------------
 
 func _init(p_path: Array = [], run_config: Dictionary = {}, p_map_id: int = 0) -> void:
+	phase_shifted = false
 	path = p_path if not p_path.is_empty() else _MAPS.MAPS[0]["path"]
 	map_id = p_map_id
 	_run_config = run_config
@@ -205,6 +287,8 @@ func _init(p_path: Array = [], run_config: Dictionary = {}, p_map_id: int = 0) -
 	var start_cond := resolve_starting_conditions(map_id, str(cfg.get("mode", "beginner")), cfg)
 	mode = start_cond.mode
 	goal = start_cond.goal
+	mana_network_enabled = bool(cfg.get("mana_network_enabled", false))
+	network_links = []
 	continued = false
 	endless = false
 	entry_goal = 0
@@ -255,6 +339,12 @@ func _init(p_path: Array = [], run_config: Dictionary = {}, p_map_id: int = 0) -
 
 	stat_towers_placed = 0
 	stat_enemies_killed = 0
+	stat_starting_gold = gold
+	stat_kill_gold = 0
+	stat_wave_bonus_gold = 0
+	stat_patch_gold = 0
+	stat_gold_spent = 0
+	stat_gold_refunded = 0
 	stat_gold_earned = gold
 	stat_waves_survived = 0
 	stat_perfect_waves = 0
@@ -372,6 +462,17 @@ func start_wave() -> void:
 		leaks.clear()
 		wave_ready = false
 		next_spawn_ms = sim_now()
+		var inst := active_instability()
+		if str(inst.get("id", "")) == "energy_debt":
+			var block := int((wave - 61) / 10)
+			if block > energy_debt_paid_block:
+				energy_debt_paid_block = block
+				var adv := int(inst.get("debt_advance", 120))
+				gold += adv
+				stat_patch_gold += adv
+				stat_gold_earned += adv
+				add_effect("banner", Vector2(_MAPS.WIDTH / 2.0, 56), sim_now(), 1400, -1, 24,
+					Color(1.0, 0.82, 0.25), "ENERGY DEBT +%dc" % adv)
 
 ## Authoritative simulation time (ms). Advances by wall_delta * speed_multiplier.
 func sim_now() -> int:
@@ -445,7 +546,8 @@ func _query_enemy_spatial_grid(grid: Dictionary, center: Vector2, radius: float)
 # ---------------------------------------------------------------------------
 
 func _path_distance(point: Vector2) -> float:
-	var best: float = INF
+	# The bypassed section returns at the wave boundary. Keep it build-free.
+	var best: float = _point_to_segment_distance(point, Reality.SOUTH.front(), Reality.SOUTH.back()) if phase_shifted else INF
 	for i in range(path.size() - 1):
 		best = minf(best, _point_to_segment_distance(point, path[i], path[i + 1]))
 	return best
@@ -509,12 +611,12 @@ func can_place_tower(p: Vector2, tower_type: String) -> Array:  # [bool, String]
 		return [false, "Not enough gold"]
 	if p.y > _MAPS.HEIGHT - 115:
 		return [false, "Cannot place on shop area"]
-	if _path_distance(p) <= _MAPS.PATH_RADIUS + _MAPS.TOWER_RADIUS - 4:
+	if _path_distance(p) <= _MAPS.LANE_CLEARANCE:
 		return [false, "Too close to the path"]
 	for t in towers:
 		if p.distance_to(t.pos) <= _MAPS.TOWER_RADIUS * 2 + 4:
 			return [false, "Too close to another tower"]
-	if p.x < 25 or p.x > _MAPS.WIDTH - 25 or p.y < 25 or p.y > _MAPS.HEIGHT - 135:
+	if p != p.clamp(_MAPS.BUILD_MIN, _MAPS.BUILD_MAX):
 		return [false, "Out of bounds"]
 	return [true, "OK"]
 
@@ -580,10 +682,12 @@ func _apply_action(action: Dictionary, now_ms: int) -> Dictionary:
 		var placed: Tower = towers.pop_back()
 		_placement_stack.pop_back()
 		gold += placed.spent_gold
+		stat_gold_spent = maxi(0, stat_gold_spent - placed.spent_gold)
 		stat_towers_placed -= 1
 		if stat_tower_use_by_type.has(placed.ttype):
 			stat_tower_use_by_type[placed.ttype] -= 1
 		placed.game_state = null
+		recompute_network_links()
 		return {"success": true, "message": "Returned %d Credits" % placed.spent_gold}
 	if action_type == "place_tower":
 		var tower_type: String = action["tower_type"]
@@ -595,7 +699,9 @@ func _apply_action(action: Dictionary, now_ms: int) -> Dictionary:
 		var tower := _configure_tower(Tower.new(p, tower_type, tower_id_counter))
 		tower_id_counter += 1
 		towers.append(tower)
+		recompute_network_links()
 		gold -= cost
+		stat_gold_spent += cost
 		# Sell value must be based on what was actually paid, not list price,
 		# otherwise a discount card enables a buy/sell profit loop.
 		tower.spent_gold = cost
@@ -624,6 +730,7 @@ func _apply_action(action: Dictionary, now_ms: int) -> Dictionary:
 			return res
 		_placement_stack.clear()
 		gold -= res["cost"]
+		stat_gold_spent += res["cost"]
 		last_message = res["message"]
 		if tower.level >= 5:
 			add_effect("banner", tower.pos, now_ms, 900, -1, 34, Color(1.0, 0.843, 0.314), "MAXED")
@@ -641,6 +748,7 @@ func _apply_action(action: Dictionary, now_ms: int) -> Dictionary:
 			last_message = "Confirm %s as secondary path?" % action["path"]
 			return res
 		gold -= res["cost"]
+		stat_gold_spent += res["cost"]
 		last_message = res["message"]
 		add_effect("flash", tower.pos, now_ms, 500, -1, 30, tower.color)
 		return res
@@ -653,6 +761,7 @@ func _apply_action(action: Dictionary, now_ms: int) -> Dictionary:
 		if not res["success"]:
 			return res
 		gold -= res["cost"]
+		stat_gold_spent += res["cost"]
 		last_message = res["message"]
 		add_effect("banner", tower.pos, now_ms, 1150, -1, 44, Color(1.0, 0.843, 0.0), "%s PATH" % res["path"])
 		return res
@@ -676,7 +785,9 @@ func _apply_action(action: Dictionary, now_ms: int) -> Dictionary:
 		_placement_stack.clear()
 		var value: int = tower.sell_value(wave)
 		gold += value
+		stat_gold_refunded += value
 		towers = towers.filter(func(t): return t.id != tower.id)
+		recompute_network_links()
 		last_message = "Sold %s for %d Credits." % [tower.tower_name, value]
 		add_effect("flash", tower.pos, now_ms, 450, -1, 30, Color(1.0, 0.706, 0.275))
 		return {"success": true, "sold": true, "value": value, "message": last_message}
@@ -691,10 +802,16 @@ func _apply_action(action: Dictionary, now_ms: int) -> Dictionary:
 		return {"success": true, "tower_id": tower.id, "mode": tower.target_mode, "message": last_message}
 
 	if action_type == "restart_game":
-		_init(path, _run_config, map_id)
+		_init(_MAPS.MAPS[map_id].path if phase_shifted else path, _run_config, map_id)
 		return {"success": true, "message": "Game restarted"}
 
 	if action_type == "start_wave":
+		if action.get("phase_shift", false):
+			var reason := Reality.obstruction(self)
+			if not reason.is_empty():
+				return {"success": false, "reason": reason}
+			path = Reality.route()
+			phase_shifted = true
 		start_wave()
 		return {"success": true, "message": "Wave %d started!" % wave}
 
@@ -748,12 +865,11 @@ func get_wave_shop_offers() -> Array:
 		_wave_shop_offers = _draw_wave_shop_offers()
 	return _wave_shop_offers
 
-## Build the offer list for the current wave. Milestone waves use the milestone
-## pool; otherwise the standard pool filtered by active modifiers. Healing is
-## excluded under Sudden Death from BOTH pools (see C2).
+## Two milestone rewards and one ordinary tactical card after each five clears.
+## Preserve the ordinary pool for older saves that were waiting for a pick.
 func _draw_wave_shop_offers() -> Array:
 	var ordinary: Array = _WAVE_CARDS_DATA.filtered_pool(_active_modifier_ids)
-	var pool: Array = _WAVE_CARDS_DATA.milestone_pool(_active_modifier_ids) if _is_boss_wave() else ordinary
+	var pool: Array = _WAVE_CARDS_DATA.milestone_pool(_active_modifier_ids)
 	var capped := {
 		"life_recover": lives >= starting_capacity + 2,
 		"emergency_protocol": lives > starting_capacity,
@@ -761,16 +877,71 @@ func _draw_wave_shop_offers() -> Array:
 		"targeting_matrix": _perm_range_mult >= 1.28,
 		"bounty_contract": _perm_kill_bonus >= 8
 	}
+	ordinary = ordinary.filter(func(card): return not capped.get(card.id, false))
+	_shuffle_with(ordinary, _offer_rng)
+	if (wave - 1) % PATCH_INTERVAL != 0:
+		return ordinary.slice(0, WAVE_SHOP_OFFER_COUNT)
 	pool = pool.filter(func(card): return not capped.get(card.id, false))
 	_shuffle_with(pool, _offer_rng)
-	if pool.size() < WAVE_SHOP_OFFER_COUNT:
-		_shuffle_with(ordinary, _offer_rng)
-		for card in ordinary:
-			if not capped.get(card.id, false):
-				pool.append(card)
-			if pool.size() >= WAVE_SHOP_OFFER_COUNT:
-				break
-	return pool.slice(0, WAVE_SHOP_OFFER_COUNT)
+	var offers := pool.slice(0, WAVE_SHOP_OFFER_COUNT - 1)
+	offers.append_array(ordinary.slice(0, WAVE_SHOP_OFFER_COUNT - offers.size()))
+	return offers
+
+## Pure ranking over the current offer. Use only checkpointed state so a reload
+## gives the same answer. Equal scores keep the first displayed card.
+func recommended_patch() -> Dictionary:
+	if not wave_shop_pending or _wave_shop_offers.is_empty():
+		return {}
+	var cheapest := 2147483647
+	for kind in _TT.TOWER_TYPES_LIST:
+		if kind not in _disabled_towers:
+			cheapest = mini(cheapest, _tower_purchase_cost(kind))
+	var short_on_gold := gold < cheapest * 2
+	var missing := starting_capacity - lives
+	var critical := missing > 0 and (lives <= 2 or lives * 2 <= starting_capacity)
+	var investment := 0
+	for tower: Tower in towers:
+		investment += tower.level
+		for tier in tower.tracker.path_levels.values():
+			investment += int(tier)
+	# A sparse or under-upgraded defense falls behind as waves get harder.
+	var weak := not towers.is_empty() and investment < 2 + ceili(float(wave) / 3.)
+	var best := {}
+	var best_score := -1
+	for card in _wave_shop_offers:
+		var id := str(card.id)
+		var score := 0
+		var reason := ""
+		match id:
+			"life_recover", "emergency_protocol":
+				if "mod_sudden_death" in _active_modifier_ids:
+					continue
+				score = (120 if critical else (76 if missing > 0 else 25)) + (2 if id == "emergency_protocol" else 1)
+				reason = "Low Integrity" if missing > 0 else "Extra Integrity"
+			"windfall", "war_chest":
+				score = (100 if short_on_gold or towers.is_empty() else 30) + int(patch_preview(id).gain / 10)
+				reason = "Low Credits" if short_on_gold else "Build funds"
+			"adrenaline", "dmg_wave", "expose":
+				score = (90 if weak else 60) + int({"adrenaline": 3, "dmg_wave": 2, "expose": 1}[id])
+				reason = "Low firepower" if weak else "More damage"
+			"bounty_contract", "gold_wave":
+				score = (94 if short_on_gold and not towers.is_empty() else 45) + (5 if id == "bounty_contract" else 0)
+				reason = "Kill income"
+			"discount":
+				score = 99 if short_on_gold and gold >= int(cheapest * 0.75) else 32
+				reason = "Cheaper builds"
+			"targeting_matrix":
+				score = 58
+				reason = "More coverage"
+			"slow_wave", "rapid_spawn", "frost_vanguard":
+				score = 70 if critical or weak else 39
+				reason = "More time to fire"
+			_:
+				continue
+		if score > best_score:
+			best_score = score
+			best = {"id": id, "label": card.label, "reason": reason}
+	return best
 
 func _shuffle_with(pool: Array, stream: RandomNumberGenerator) -> void:
 	for i in range(pool.size() - 1, 0, -1):
@@ -826,6 +997,7 @@ func _apply_wave_shop_card(card_id: String, now_ms: int) -> void:
 		"windfall":
 			var amount := windfall_amount()
 			gold += amount
+			stat_patch_gold += amount
 			stat_gold_earned += amount
 			add_effect("banner", mid, now_ms, 900, -1, 26, Color(1.0, 0.843, 0.0), "+%d CREDITS" % amount)
 		"life_recover":
@@ -860,6 +1032,7 @@ func _apply_wave_shop_card(card_id: String, now_ms: int) -> void:
 			add_effect("banner", mid, now_ms, 1100, -1, 28, Color(1.0, 0.6, 0.2), "ADRENALINE!")
 		"war_chest":
 			gold += 80
+			stat_patch_gold += 80
 			stat_gold_earned += 80
 			add_effect("banner", mid, now_ms, 900, -1, 26, Color(1.0, 0.843, 0.0), "+80 CREDITS")
 		"emergency_protocol":
@@ -1109,11 +1282,13 @@ func spawn_enemy(now_ms: int) -> void:
 			"Overclocked": enemy.speed *= 1.15
 	var wave_hp_mult: float    = _current_enemy_hp_multiplier()
 	var wave_speed_mult: float = _current_enemy_speed_multiplier()
+	var dist_speed_mult: float = DistrictMech.enemy_speed_multiplier(map_id)
+	var inst_speed_mult: float = float(active_instability().get("speed_mult", 1.0))
 	enemy.health     = maxi(1, int(round(float(enemy.health) * wave_hp_mult * _enemy_hp_mult)))
 	if spawned_boss and wave <= 15:
 		enemy.health = int(round(enemy.health * (1.0 + 0.5 * _late_wave_pressure())))
 	enemy.max_health = enemy.health
-	enemy.speed = minf(4.6, enemy.speed * wave_speed_mult * _enemy_speed_mult * _ws_next_spawn_speed_mult)
+	enemy.speed = minf(4.6, enemy.speed * wave_speed_mult * _enemy_speed_mult * _ws_next_spawn_speed_mult * dist_speed_mult * inst_speed_mult)
 
 	if _ws_frost_vanguard_remaining > 0:
 		enemy.chilled_until = maxi(enemy.chilled_until, now_ms + 3000)
@@ -1174,11 +1349,18 @@ func apply_hit(tower: Tower, target: Enemy, damage: int, now_ms: int) -> void:
 	# Boss shield absorption — BossShieldBrute absorbs entire hits until shield_hp reaches 0
 	if target is Enemy.BossShieldBrute and target.shield_hp > 0:
 		target.shield_hp -= 1
+		if target.shield_hp == 0:
+			shield_breaks += 1
+			add_effect("ring", target.pos, now_ms, 440, -1, 40, Color("66fdee"))
 		add_effect("banner", target.pos, now_ms, 500, -1, 26, Color(0.5, 0.75, 1.0),
-				   "SHIELD %d" % target.shield_hp)
+				   "SHIELD %d" % target.shield_hp if target.shield_hp > 0 else "GUARD DOWN")
 		add_effect("ring", target.pos, now_ms, 320, -1, target.radius + 10, Color(0.5, 0.75, 1.0))
 		_add_particle_burst(target.pos, "spark", Color(0.6, 0.85, 1.0), 14, now_ms)
 		return
+
+	# Dedicated primary landed-hit counter (independent from Veteran Archer volley_counter).
+	if not _in_bonus_hit:
+		tower.hit_counter += 1
 
 	_add_particle_burst(target.pos, "spark", Color(1.0, 0.902, 0.588), 6, now_ms)
 	_add_particle_burst(target.pos, "smoke", Color(0.392, 0.392, 0.471), 3, now_ms)
@@ -1210,7 +1392,8 @@ func apply_hit(tower: Tower, target: Enemy, damage: int, now_ms: int) -> void:
 	# current one is still live*. Once it has expired its multiplier must be
 	# discarded, otherwise a weaker follow-up application would silently revive
 	# the old, stronger value past its own expiry.
-	if tower.ttype == "mage":
+	# Mage/Entropy Vulnerability Exploit — debuff the target so ALL towers deal bonus dmg.
+	if tower.ttype == "mage" or tower.ttype == "entropy":
 		var leak: float = tower.mana_leak_bonus()
 		if leak > 1.0:
 			if target.vulnerable_until <= now_ms:
@@ -1220,10 +1403,10 @@ func apply_hit(tower: Tower, target: Enemy, damage: int, now_ms: int) -> void:
 	if target.vulnerable_until > now_ms:
 		damage = int(round(float(damage) * target.vulnerable_mult))
 
-	# 1. Fragile Check (Nearby Frost Towers)
+	# 1. Fragile Check (Nearby Frost or Entropy Towers)
 	var frag_mult: float = 1.0
 	for t in towers:
-		if t.ttype == "frost" and t.fragile_multiplier() > 1.0:
+		if t.ttype in ["frost", "entropy"] and t.fragile_multiplier() > 1.0:
 			if t.pos.distance_to(target.pos) <= t.effective_range() + 10.0:
 				frag_mult = 1.15
 				break
@@ -1263,7 +1446,49 @@ func apply_hit(tower: Tower, target: Enemy, damage: int, now_ms: int) -> void:
 
 	if tower.ttype == "lightning" and target.revealed_until > now_ms:
 		damage = int(round(float(damage) * 1.18))
-
+	var _arc_residue_saved_armor: float = -1.0
+	var _t_syns: Array[String] = []
+	var _chilled: bool = target.chilled_until > now_ms
+	if mana_network_enabled and not network_links.is_empty() and not is_mana_storm_disturbed(now_ms):
+		_t_syns = ManaNet.synergies_for_tower(network_links, tower.id)
+		if not _t_syns.is_empty():
+			var initial_power := damage
+			var syn_scale := Protocols.synergy_scale(active_protocols)
+			var net_mult := ManaNet.damage_multiplier(_t_syns, _chilled, tower.ttype)
+			if not is_equal_approx(net_mult, 1.0):
+				var scaled_bonus := (net_mult - 1.0) * syn_scale
+				damage = maxi(1, int(round(float(damage) * (1.0 + scaled_bonus))))
+				network_trigger_count += 1
+			# Overcharge periodic surge: every 4th landed hit from a linked Plasma Repeater
+			if tower.ttype == "archer" and "overcharge" in _t_syns and tower.hit_counter > 0 and (tower.hit_counter % 4 == 0):
+				damage = maxi(1, int(round(float(damage) * (1.0 + 0.15 * syn_scale))))
+				add_effect("ring", target.pos, now_ms, 260, -1, target.radius + 10, Color(0.32, 0.90, 1.0))
+				network_trigger_count += 1
+			var arm_bonus := ManaNet.armor_ignore_bonus(_t_syns, tower.ttype)
+			if arm_bonus > 0.0:
+				_arc_residue_saved_armor = target.armor
+				target.armor = maxf(0.0, target.armor - arm_bonus * syn_scale)
+				network_trigger_count += 1
+			# EMP Swarm synergy: linked Drone Foundry drains shields & clears ward.
+			if tower.ttype == "foundry" and "emp_swarm" in _t_syns and (target.shields > 0 or target.ward_hp > 0):
+				var drain := maxi(1, int(round(12.0 * syn_scale)))
+				target.shields = maxi(0, target.shields - drain)
+				target.ward_hp = 0
+				add_effect("ring", target.pos, now_ms, 240, -1, target.radius + 9, Color(0.32, 0.90, 1.0))
+				network_trigger_count += 1
+			# Report pre-mitigation attack power, never award it as dealt damage.
+			network_power_added += maxi(0, damage - initial_power)
+			for sid in _t_syns:
+				var ids := [sid]
+				if ManaNet.damage_multiplier(ids, _chilled, tower.ttype) > 1.0 or (
+						_arc_residue_saved_armor > 0 and ManaNet.armor_ignore_bonus(ids, tower.ttype) > 0):
+					if not network_pulses.has(tower.id):
+						network_pulses[tower.id] = {}
+					network_pulses[tower.id][sid] = now_ms
+					network_activations[sid] = int(network_activations.get(sid, 0)) + 1
+	var dist_dmg_mult := DistrictMech.damage_multiplier(map_id, tower.pos, now_ms)
+	if not is_equal_approx(dist_dmg_mult, 1.0):
+		damage = maxi(1, int(round(float(damage) * dist_dmg_mult)))
 	if target.type_name == "PrismGuardian":
 		if target.resist_type == tower.ttype and now_ms < target.resist_until and now_ms >= target.disrupt_until:
 			damage = maxi(1, roundi(damage * .57))
@@ -1272,7 +1497,10 @@ func apply_hit(tower: Tower, target: Enemy, damage: int, now_ms: int) -> void:
 	if target.type_name == "BossSingularity" and target.stage == 3:
 		damage = roundi(damage * 1.35)
 	var before := target.durability()
+	var _plates_before := target.plates
 	var killed: bool = target.take_damage(damage)
+	if _arc_residue_saved_armor >= 0.0 and target.plates == _plates_before:
+		target.armor = _arc_residue_saved_armor
 	tower.record_damage(before, target)
 	target.last_damage_type = tower.ttype
 	if killed:
@@ -1283,6 +1511,40 @@ func apply_hit(tower: Tower, target: Enemy, damage: int, now_ms: int) -> void:
 	var num_color: Color = tower.variant_tint if tower.variant_tint.a > 0.0 else tower.color
 	add_effect("dmg_num", target.pos, now_ms, 700, -1, 0, num_color, str(damage), 0.038)
 	add_effect("hit", target.pos, now_ms, 220, -1, 15, tower.color)
+	# Bounded secondary synergy & protocol effects (never recurse or double-dip modifiers).
+	if not _in_bonus_hit:
+		_in_bonus_hit = true
+		if _chilled and tower.ttype == "lightning" and "conductive_chill" in _t_syns:
+			for other: Enemy in enemies:
+				if other != target and other.health > 0 and other.chilled_until > now_ms and target.pos.distance_to(other.pos) <= 95.0:
+					add_effect("arc", target.pos, now_ms, 180, -1, 0, Color(0.45, 0.92, 1.0))
+					var arc_dmg := maxi(1, int(round(float(damage) * 0.40)))
+					_apply_secondary_damage(tower, other, arc_dmg)
+					add_effect("dmg_num", other.pos + Vector2(0, -8), now_ms, 520, -1, 0, Color(0.45, 0.92, 1.0), str(arc_dmg), 0.035)
+					network_trigger_count += 1
+					break
+		if _chilled and tower.ttype == "cannon" and "thermal_shock" in _t_syns:
+			add_effect("ring", target.pos, now_ms, 340, -1, 56, Color(1.0, 0.62, 0.25))
+		if killed and _chilled and has_protocol("cryo_shatter"):
+			add_effect("ring", target.pos, now_ms, 380, -1, 72, Color(0.55, 0.90, 1.0))
+			for other: Enemy in enemies:
+				if other != target and other.health > 0 and target.pos.distance_to(other.pos) <= 72.0:
+					var sh_dmg := maxi(1, int(round(float(damage) * 0.25)))
+					_apply_secondary_damage(tower, other, sh_dmg)
+					add_effect("dmg_num", other.pos + Vector2(0, -8), now_ms, 500, -1, 0, Color(0.55, 0.90, 1.0), str(sh_dmg), 0.032)
+		if has_protocol("ricochet_matrix") and not killed:
+			for other: Enemy in enemies:
+				if other != target and other.health > 0 and target.pos.distance_to(other.pos) <= 110.0:
+					var ric_dmg := maxi(1, int(round(float(damage) * 0.45)))
+					_apply_secondary_damage(tower, other, ric_dmg)
+					add_effect("dmg_num", other.pos + Vector2(0, -8), now_ms, 520, -1, 0, tower.color.lightened(0.25), str(ric_dmg), 0.035)
+					break
+		if has_protocol("echo_strike") and tower.hit_counter > 0 and (tower.hit_counter % 5 == 0) and not killed and target.health > 0:
+			var echo_dmg := maxi(1, int(round(float(damage) * 0.50)))
+			_apply_secondary_damage(tower, target, echo_dmg)
+			add_effect("ring", target.pos, now_ms, 280, -1, target.radius + 14, Color(1.0, 0.85, 0.35))
+			add_effect("dmg_num", target.pos + Vector2(0, -16), now_ms, 620, -1, 0, Color(1.0, 0.85, 0.35), "ECHO %d" % echo_dmg, 0.04)
+		_in_bonus_hit = false
 
 	# Mage Alchemy & Arcanist Leak
 	if tower.ttype == "mage":
@@ -1294,8 +1556,8 @@ func apply_hit(tower: Tower, target: Enemy, damage: int, now_ms: int) -> void:
 		var b_dps: int = tower.burn_dps(damage)
 		if b_dps > 0:
 			# Burn attribution: the mage that applied the burn owns its kills.
-			target.burn_source_type = tower.ttype
 			if b_dps >= target.burn_dps:
+				target.burn_source_type = tower.ttype
 				target.burn_tower_id = tower.id
 			# Runic Mage — Resonance: reset burn timer on already-burning enemies
 			var is_resonance: bool = tower.variant_key == "mage_runic"
@@ -1398,6 +1660,82 @@ func apply_hit(tower: Tower, target: Enemy, damage: int, now_ms: int) -> void:
 					_apply_secondary_damage(tower, e, maxi(1, int(float(damage) * 0.35)))
 			add_effect("ring", target.pos, now_ms, 180, -1, storm_r, Color(0.8, 1.0, 0.0))
 
+	# Prism Array — refracts beam across nearby enemies, reveals stealth & marks targets
+	if tower.ttype == "prism":
+		var splits := tower.prism_splits()
+		var bounced := 0
+		for e in enemies:
+			if e == target or e.health <= 0:
+				continue
+			if target.pos.distance_to(e.pos) <= 105.0:
+				add_effect("sniper_shot", target.pos, now_ms, 110, -1, 12, tower.color, "", 0.0, e.pos)
+				_apply_secondary_damage(tower, e, maxi(1, int(round(float(damage) * 0.50))))
+				bounced += 1
+				if bounced >= splits:
+					break
+		var p_flare := tower.flare_duration_ms()
+		if p_flare > 0:
+			tower.reveals += 1
+			target.revealed_until = maxi(target.revealed_until, now_ms + p_flare)
+			target.marked_until = maxi(target.marked_until, now_ms + 2800)
+		if target.type_name == "PrismGuardian":
+			target.resist_until = 0
+
+	# Conduit / Foundry / Firewall armor ignore
+	if tower.ttype in ["conduit", "foundry", "firewall"] and tower.armor_ignore() > 0.0:
+		target.armor = maxf(0.0, target.armor - tower.armor_ignore())
+
+	# Foundry EMP Micro-Pods & Chrono Null Clock
+	if tower.ttype in ["foundry", "chrono"] and tower.disrupt_duration_ms() > 0:
+		tower.interrupts += 1
+		target.disrupt_until = maxi(target.disrupt_until, now_ms + tower.disrupt_duration_ms())
+		target.ward_hp = 0
+		target.shields = maxi(0, target.shields - 10 * maxi(1, tower.tracker.path_levels["Bottom"]))
+		add_effect("ring", target.pos, now_ms, 260, -1, 20, tower.color)
+
+	# Entropy Well — AoE gravity vortex chill + splash
+	if tower.ttype == "entropy":
+		tower.slows += 1
+		var ent_r: int = tower.splash_radius()
+		target.chilled_until = maxi(target.chilled_until, now_ms + tower.chill_duration_ms())
+		for e in enemies:
+			if e == target or e.health <= 0:
+				continue
+			if target.pos.distance_to(e.pos) <= float(ent_r):
+				e.chilled_until = maxi(e.chilled_until, now_ms + tower.chill_duration_ms())
+				_apply_secondary_damage(tower, e, maxi(1, int(round(float(damage) * 0.45))))
+		add_effect("vortex", target.pos, now_ms, 340, -1, ent_r, tower.color)
+
+	# Chrono Anchor — stasis freeze + temporal rewind
+	if tower.ttype == "chrono":
+		var cf_ms := tower.freeze_duration_ms()
+		if cf_ms > 0:
+			tower.stops += 1
+			target.frozen_until = maxi(target.frozen_until, now_ms + cf_ms)
+		if rng.randf() < tower.teleport_chance():
+			if target.rewind_by_distance(0.22, now_ms):
+				add_effect("ice_rewind", target.pos, now_ms, 380, -1, 24, tower.color)
+
+	# Firewall Generator — thermal splash, burn DoT, and brief cinder root
+	if tower.ttype == "firewall":
+		var fw_r: int = tower.splash_radius()
+		for e in enemies:
+			if e == target or e.health <= 0:
+				continue
+			if target.pos.distance_to(e.pos) <= float(fw_r):
+				_apply_secondary_damage(tower, e, maxi(1, int(round(float(damage) * 0.45))))
+		var fw_dps: int = tower.burn_dps(damage)
+		if fw_dps >= target.burn_dps:
+			target.burn_source_type = tower.ttype
+			target.burn_tower_id = tower.id
+		target.burn_dps = maxi(target.burn_dps, fw_dps)
+		target.burn_until = maxi(target.burn_until, now_ms + tower.burn_duration_ms())
+		add_effect("explosion", target.pos, now_ms, 280, -1, fw_r, tower.color)
+		if tower.root_chance() > 0.0 and rng.randf() < tower.root_chance():
+			tower.stops += 1
+			target.rooted_until = maxi(target.rooted_until, now_ms + Tower.ROOT_DURATION_MS)
+			add_effect("banner", target.pos, now_ms, 380, -1, 16, tower.color, "LOCKED")
+
 	# Archer Rooting
 	if tower.ttype == "archer" and tower.root_chance() > 0.0:
 		if rng.randf() < tower.root_chance():
@@ -1467,6 +1805,14 @@ func _advance_combat(now_ms: int, sim_dt_ms: float) -> void:
 	_sim_ms += sim_dt_ms
 	var sim_ms: int = sim_now()
 
+	# Mana Storm instability warning telegraph (once per disturbance cycle)
+	if is_mana_storm_warning(sim_ms):
+		var cycle := int(sim_ms / MANA_STORM_PERIOD_MS)
+		if cycle != _mana_storm_last_cycle:
+			_mana_storm_last_cycle = cycle
+			add_effect("banner", Vector2(_MAPS.WIDTH / 2.0, 62), now_ms, 1400, -1, 24,
+				Color(1.0, 0.72, 0.24), "MANA STORM: LINKS DISRUPTING IN 2s")
+
 	# Step 1: spawn
 	if enemies_spawned < get_wave_spawn_total() and sim_ms >= next_spawn_ms and enemies.size() < Director.LIMIT:
 		spawn_enemy(sim_ms)
@@ -1523,6 +1869,16 @@ func _advance_combat(now_ms: int, sim_dt_ms: float) -> void:
 		_tick_support(enemy, sim_ms)
 		_chapter_ability(enemy, sim_ms, reinforcements)
 		var leaked: bool = enemy.move(sim_ms, sim_dt_ms)
+		# The Undergrid: central subterranean tunnel conceals unrevealed threats
+		# only while inside; non-innate stealth clears immediately upon exit.
+		if not leaked:
+			if DistrictMech.in_undergrid_tunnel(map_id, enemy.pos):
+				if enemy.revealed_until < sim_ms and not enemy.stealthed:
+					enemy.tunnel_veiled = true
+					enemy.stealthed = true
+			elif enemy.tunnel_veiled:
+				enemy.tunnel_veiled = false
+				enemy.stealthed = false
 		if leaked:
 			leaked_enemies.append(enemy)
 	enemies.append_array(reinforcements)
@@ -1605,9 +1961,13 @@ func _advance_combat(now_ms: int, sim_dt_ms: float) -> void:
 		reward += _ws_kill_reward_bonus + _perm_kill_bonus
 
 		reward = scaled_kill_payout(reward)
+		var inst_reward_mult: float = float(active_instability().get("reward_mult", 1.0))
+		if not is_equal_approx(inst_reward_mult, 1.0):
+			reward = maxi(1, int(round(float(reward) * inst_reward_mult)))
 		if enemy.summoned:
 			reward = 0
 		gold += reward
+		stat_kill_gold += reward
 		stat_gold_earned += reward
 		# Attribute the kill to whoever actually did the damage. Direct hits and
 		# splash already credited themselves; a burn/DOT death is credited here
@@ -1616,7 +1976,15 @@ func _advance_combat(now_ms: int, sim_dt_ms: float) -> void:
 		if not enemy.death_processed:
 			_credit_kill(enemy, enemy.burn_source_type if enemy.burn_source_type != "" else enemy.last_damage_type)
 		enemies.erase(enemy)
-		add_effect("banner", enemy.pos, now_ms, 260, -1, 18, Color(1.0, 0.843, 0.0), "+%d" % reward)
+		if reward > 0:
+			add_effect("banner", enemy.pos, now_ms, 260, -1, 18, Color(1.0, 0.843, 0.0), "+%d" % reward)
+		if enemy.type_name.begins_with("Boss"):
+			add_effect("collapse", enemy.pos, now_ms, 720, -1, 66, Color("ffbc51"))
+		elif effects.size() < 90:
+			var tint := Color("c493ff") if enemy.stealthed else Color("63e3fb")
+			if enemy.armor > 0.:
+				tint = Color("ff935e")
+			add_effect("packet", enemy.pos, now_ms, 310, -1, 19, tint)
 
 		if "Volatile" in enemy.modifiers and not enemy.summoned and sim_ms >= enemy.disrupt_until:
 			_release_fragments(enemy, 2)
@@ -1667,9 +2035,15 @@ func _advance_combat(now_ms: int, sim_dt_ms: float) -> void:
 
 	# Step 8: wave completion check (skip if wave shop is already pending)
 	if not wave_shop_pending and enemies_spawned >= get_wave_spawn_total() and enemies.is_empty() and game_state == "playing":
+		if phase_shifted:
+			path = _MAPS.MAPS[map_id].path
+			phase_shifted = false
 		var base_clear := 50 + wave * 15 if wave <= 15 else 110
-		var wave_bonus: int = int(round(float(base_clear) * _wave_bonus_mult))
+		var inst_bonus_mult := float(active_instability().get("bonus_mult", 1.0))
+		var dist_bonus_mult := DistrictMech.wave_bonus_multiplier(map_id)
+		var wave_bonus: int = int(round(float(base_clear) * _wave_bonus_mult * inst_bonus_mult * dist_bonus_mult))
 		gold += wave_bonus
+		stat_wave_bonus_gold += wave_bonus
 		stat_gold_earned += wave_bonus
 		stat_waves_survived += 1
 		for defender in towers:
@@ -1678,6 +2052,7 @@ func _advance_combat(now_ms: int, sim_dt_ms: float) -> void:
 		if wave_perfect:
 			var perf_bonus: int = int(round(20.0 * _wave_bonus_mult))
 			gold += perf_bonus
+			stat_wave_bonus_gold += perf_bonus
 			stat_gold_earned += perf_bonus
 			stat_perfect_waves += 1
 			add_effect("banner", Vector2(_MAPS.WIDTH / 2.0, 48), now_ms, 1000, -1, 30,
@@ -1727,10 +2102,10 @@ func _prepare_next_wave() -> void:
 	_ws_spawn_interval_mult = 1.0
 	_ws_frost_vanguard_remaining = 0
 	_ws_expose_active = false
-	# Show wave shop instead of immediately readying
-	wave_shop_pending = true
-	_wave_shop_offers = _draw_wave_shop_offers()
-	last_message = "Wave %d ready — choose a bonus!" % wave
+	wave_shop_pending = (wave - 1) % PATCH_INTERVAL == 0 and exercise.is_empty()
+	wave_ready = not wave_shop_pending
+	_wave_shop_offers = _draw_wave_shop_offers() if wave_shop_pending else []
+	last_message = "Wave %d ready" % wave
 
 # ---------------------------------------------------------------------------
 # Particle burst helper

@@ -1,68 +1,56 @@
 extends Control
-class_name MapScenicThumb
+## Use the same terrain, rounded conduit mesh and portal cutouts as combat.
+## No live simulation, per-card viewport or per-frame terrain rebuild.
+const District := preload("res://rendering/arcana/District.gd")
+const Maps := preload("res://data/maps.gd")
+const Rules := preload("res://simulation/core/DistrictMechanics.gd")
+const BOARD := Vector2(Maps.WIDTH, Maps.HEIGHT)
+var _art := District.new()
+var _terrain := District.Terrain.new()
+var _features := Node2D.new()
+var _road := MeshInstance2D.new()
+var _map: Dictionary
 
-## Environment cutouts contain no UI. The inset uses the very same waypoints
-## as combat, including the distinct, much shorter Plaza approach.
-const SECTORS := "res://art/references/authoritative/nov-2026/reference_b_map_select.png"
-const PLAZA := "res://art/references/authoritative/nov-2026/reference_c_gameplay.png"
-const REGIONS := {
-	0: Rect2(1133,201,477,260),
-	1: Rect2(608,198,480,263),
-	2: Rect2(74,188,490,270),
-	3: Rect2(30,78,845,413),
-}
+func _init(definition: Dictionary) -> void:
+	mouse_filter = MOUSE_FILTER_IGNORE
+	clip_contents = true
+	add_child(_terrain)
+	_road.material = ShaderMaterial.new()
+	(_road.material as ShaderMaterial).shader = District.TRACK
+	add_child(_road)
+	add_child(_features)
+	_features.draw.connect(_paint)
+	resized.connect(_layout)
+	set_map(definition)
 
-var _path: Array
-var _map_id: int
-var _env_tex: Texture2D
+func set_map(definition: Dictionary) -> void:
+	_map = definition
+	_terrain.set_district(_map.id)
+	_road.mesh = _art.road_mesh(_map.path)
+	_features.queue_redraw()
 
-func _init(map_def: Dictionary) -> void:
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_map_id = int(map_def.id)
-	_path = map_def.path
-	_env_tex = load(PLAZA if _map_id == 3 else SECTORS)
-
-func _draw() -> void:
-	if size.x < 2 or size.y < 2:
+func _layout() -> void:
+	var ratio := minf(size.x / BOARD.x, size.y / BOARD.y)
+	if ratio <= 0:
 		return
-	var crop: Rect2 = REGIONS.get(_map_id, REGIONS[2])
-	var fit := maxf(size.x/crop.size.x,size.y/crop.size.y)
-	draw_texture_rect_region(_env_tex,Rect2(Vector2.ZERO,size),Rect2(crop.get_center()-size/fit*.5,size/fit))
-	if size.y >= 90:
-		var pad := Vector2(7,7)
-		var dims := Vector2(minf(size.x*.41,140.), minf(size.y*.35,65.))
-		var pos := size-dims-pad
-		draw_rect(Rect2(pos,dims),Color("061426e8"))
-		draw_rect(Rect2(pos,dims),Color("7c9cbfb3"),false,1.)
-		draw_set_transform(pos)
-		_draw_path_overlay(dims)
+	_terrain.fit(size, size)
+	for layer in [_features, _road]:
+		layer.scale = Vector2.ONE * ratio
+		layer.position = (size - BOARD * ratio) * 0.5
+	_features.queue_redraw()
 
-func _draw_path_overlay(draw_size: Vector2) -> void:
-	if _path.size() < 2:
-		return
-	var min_x: float = INF
-	var max_x: float = -INF
-	var min_y: float = INF
-	var max_y: float = -INF
-	for p_variant in _path:
-		var p: Vector2 = p_variant
-		min_x = minf(min_x, p.x)
-		max_x = maxf(max_x, p.x)
-		min_y = minf(min_y, p.y)
-		max_y = maxf(max_y, p.y)
+func _paint() -> void:
+	_art.draw_features(_features, _map.id, _map.path, _features, true)
+	var kind := Rules.mechanic_id(_map.id)
+	if kind == "undergrid_tunnel":
+		_features.draw_rect(Rules.UNDERGRID_TUNNEL_RECT, Color("ac75ff44"))
+		_features.draw_rect(Rules.UNDERGRID_TUNNEL_RECT, Color("ceafff"), false, 4.)
+	if kind == "harbor_piers":
+		_zone(Rules.HARBOR_DOCK_CENTER, Rules.HARBOR_DOCK_RADIUS, Color("71f9ff"))
+	for point in Rules.AMP_NODES.get(_map.id, []):
+		_zone(point, 95., Color("ffce6c"))
 
-	var span_x: float = maxf(max_x - min_x, 1.0)
-	var span_y: float = maxf(max_y - min_y, 1.0)
-	var pad := 7.0
-	var s: float = minf((draw_size.x - pad * 2.0) / span_x, (draw_size.y - pad * 2.0) / span_y)
-	var off_x: float = pad + ((draw_size.x - pad * 2.0) - span_x * s) / 2.0
-	var off_y: float = pad + ((draw_size.y - pad * 2.0) - span_y * s) / 2.0
-
-	var pts: PackedVector2Array = []
-	for p_variant in _path:
-		var p: Vector2 = p_variant
-		pts.append(Vector2(off_x + (p.x - min_x) * s, off_y + (p.y - min_y) * s))
-
-	draw_polyline(pts, Color("81e5fc"), 1.7, true)
-	draw_circle(pts[0], 3.6, Color("ff6780"), true, -1., true)
-	draw_circle(pts[-1], 3.6, Color("ffcf63"), true, -1., true)
+func _zone(point: Vector2, radius: float, color: Color) -> void:
+	_features.draw_circle(point, radius, Color(color, 0.22))
+	_features.draw_arc(point, radius, 0., TAU, 48, color, 5., true)
+	_features.draw_circle(point, 12., color)

@@ -83,6 +83,8 @@ func highlight(c: Node2D, pos: Vector2, radius: float, valid := true) -> void:
 
 func ghost(c: Node2D, key: String, pos: Vector2, radius: float, valid: bool) -> void:
 	highlight(c,pos,radius,valid)
+	if not textures.has(key):
+		return
 	_cell(c,key,15 if key in TURNS else 0,pos,extent_at(key,pos.y),.77,Color(.68,1,1,.81) if valid else Color(1,.35,.4,.62))
 	if not valid:
 		for sign_y: float in [-1.,1.]:
@@ -93,7 +95,7 @@ func ghost(c: Node2D, key: String, pos: Vector2, radius: float, valid: bool) -> 
 # their optical heights without changing a projectile's timing or collision.
 func extent_at(key: String, y: float) -> float:
 	# Keep turrets visible near the upper instrument strip.
-	return float(SIZES[key])*clampf((y-30.)/80.,.62,1.)
+	return float(SIZES.get(key, 108.))*clampf((y-30.)/80.,.62,1.)
 
 func angle_to_body(delta: Vector2, extent: float) -> float:
 	return atan2((delta.y + extent*.403 - 11.)/.42262,delta.x)
@@ -150,6 +152,8 @@ func hit(t: Tower, point: Vector2) -> bool:
 
 func _sentry(c: Node2D, t: Tower, p: Vector2, ms: int, motion: bool) -> void:
 	var key := t.ttype
+	if not textures.has(key):
+		return
 	var size := extent_at(key,t.pos.y)
 	var frame := 0
 	var aim := Vector2.RIGHT

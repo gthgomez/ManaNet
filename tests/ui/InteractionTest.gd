@@ -27,12 +27,38 @@ func _ready() -> void:
 	Progression.set_save_path(SANDBOX_PATH)
 	Progression.load_profile()
 	Progression.reset_settings()
+	_test_music()
 	await _run()
 	_verify_real_save_untouched()
 	print("--- RESULTS ---")
 	print("PASS: %d" % _pass)
 	print("FAIL: %d" % _fail)
 	get_tree().quit(1 if _fail > 0 else 0)
+
+func _test_music() -> void:
+	# Exercise the playback path even on the headless dummy driver.
+	JuiceManager._configure_music(true, -6.)
+	var layers := JuiceManager._music
+	_check(layers.size() == 3, "Music starts three layers")
+	JuiceManager._configure_music(true, -6.)
+	_check(layers.size() == 3, "Settings refresh does not duplicate players")
+	for player in layers:
+		_check(player.playing and player.stream.loop, "Music loops across phase changes")
+	JuiceManager.set_music_phase(JuiceManager.Music.BUILD)
+	JuiceManager._process(2.)
+	_check(layers[1].volume_db < -70., "Planning keeps percussion quiet")
+	JuiceManager.set_music_phase(JuiceManager.Music.BOSS)
+	JuiceManager._process(2.)
+	_check(is_equal_approx(layers[1].volume_db, -6.), "Boss brings in full percussion at chosen volume")
+	JuiceManager._configure_music(true, 0.)
+	JuiceManager._process(1.)
+	JuiceManager._configure_music(true, -24.)
+	JuiceManager._process(1.)
+	_check(is_equal_approx(layers[1].volume_db, -24.), "Music reaches quiet volume within one second")
+	JuiceManager.set_music_phase(JuiceManager.Music.MENU)
+	JuiceManager._configure_music(false, -6.)
+	_check(layers.is_empty(), "Disabling music releases all layers")
+	JuiceManager.configure_from_progression()
 
 func _check(ok: bool, message: String) -> void:
 	if ok:
@@ -230,7 +256,8 @@ func _test_city() -> void:
 	await _click_control(city.tabs.get_child(2))
 	_check(city.sections[1].visible and not city.sections[0].visible, "city grid opens personal records")
 	await _click_control(city.tabs.get_child(1))
-	_check(city.sections[0].get_child(1).routes.size()==4, "four districts open campaign routes")
+	var expected_districts: int = preload("res://data/maps.gd").MAPS.size()
+	_check(city.sections[0].get_child(1).routes.size() == expected_districts, "all %d districts open campaign routes" % expected_districts)
 	await _unmount(city)
 	Progression.focus_sector = 3
 	var maps := await _mount("res://scenes/MapSelectScreen.tscn")
@@ -251,8 +278,9 @@ func _test_city() -> void:
 			for level in range(1,6):
 				var caption := Guide.title(specimen,path,level)
 				if detail.contains(caption):
-					names[caption] = true
-	_check(names.size() == 90, "all ninety named tiers appear in the guide")
+					names["%s:%s:%d" % [kind, path, level]] = true
+	var expected_tiers := Guide.Types.TOWER_TYPES_LIST.size() * Guide.PATHS.size() * 5
+	_check(names.size() == expected_tiers, "all %d named tiers appear in the guide" % expected_tiers)
 	_check(codex.visible and not menu._library.visible, "Codex opens from Intel")
 	await _click_control(codex.cards.Top[1])
 	codex._add("Middle")
@@ -309,6 +337,11 @@ func _test_game_screen_clicks() -> void:
 	var tower: Tower = gs.towers[0]
 	_check(tower.pos.distance_to(world_pos) < 40.0,
 		"tower lands near the clicked map position (%.1f px)" % tower.pos.distance_to(world_pos))
+
+	_check(game.view_state.waiting_for_move and not game._placement_hint_text().contains("INVALID"),
+		"successful repeat placement leaves a neutral cursor")
+	game.view_state.placement_ghost_pos += Vector2(20, 10)
+	_check(not game.view_state.waiting_for_move, "moving resumes placement validation")
 
 	# Click the tower and upgrade it through the panel button.
 	await _click_control(game._shop_btns["archer"])   # placement on; click tower cancels into selection
@@ -377,6 +410,15 @@ func _test_game_screen_clicks() -> void:
 	_check(gs.speed_multiplier == 2.0, "clicking x2 sets run speed to 2x")
 	await _click_control(game._pause_btn)
 	_check(gs.paused, "clicking pause pauses the simulation")
+	var pause_scroll: ScrollContainer = game._pause_body.get_parent()
+	pause_scroll.ensure_control_visible(game._auto_patch_btn)
+	await get_tree().process_frame
+	await _click_control(game._auto_patch_btn)
+	_check(Progression.get_settings().smart_auto_patch and gs.paused, "toggle automatic Patches without leaving Pause")
+	await _click_control(game._auto_patch_btn)
+	_check(not Progression.get_settings().smart_auto_patch, "switch back to manual Patches")
+	pause_scroll.ensure_control_visible(game._resume_btn)
+	await get_tree().process_frame
 	var frozen := gs.sim_now()
 	await _click_control(game._scan_btn)
 	_check(game._tactical != null and not game.hud_layer.visible, "tactics replaces the HUD")
@@ -435,6 +477,26 @@ func _test_game_screen_clicks() -> void:
 		await _click_control(game._wave_shop._card_btns[0])
 		_check(not gs.wave_shop_pending, "clicking Choose accepts the offered wave-shop card")
 
+	# An unresolved milestone is consumed once, without showing the modal.
+	Progression.set_setting("smart_auto_patch", true)
+	gs.enemies.clear()
+	gs.wave = 6
+	gs.stat_waves_survived = 5
+	gs.lives = 1
+	gs.gold = 0
+	gs.wave_shop_pending = true
+	gs.wave_ready = false
+	gs._wave_shop_offers = [{"id":"war_chest","label":"War Chest"},{"id":"emergency_protocol","label":"Emergency Protocol"}]
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_check(gs.wave_ready and not game._wave_shop_modal.visible and gs.lives == 3 and gs.gold == 0,
+		"Auto Patch prioritizes emergency repair exactly once without starting combat")
+	_check(game.view_state.get_toast(Time.get_ticks_msec()).contains("Low Integrity"), "automatic choice explains its reason")
+	var saved := preload("res://simulation/core/RunSnapshot.gd").decode(Progression.checkpoint())
+	_check(saved != null and saved.wave_ready and not saved.wave_shop_pending and saved.lives == 3, "automatic choice saved after the milestone")
+	if saved != null:
+		saved.dispose()
+	Progression.set_setting("smart_auto_patch", false)
 	# Modal priority: a click on the HUD behind the modal must do nothing.
 	gs.wave_shop_pending = true
 	gs.wave_ready = false
@@ -458,6 +520,15 @@ func _test_settings_and_deck_clicks() -> void:
 	print("--- SETTINGS / CYBER-DECK CLICKS ---")
 	Progression.reset_settings()
 	var settings: Node = await _mount("res://scenes/SettingsScreen.tscn")
+	_check(not Progression.get_settings().smart_auto_patch, "manual Patch selection is the default")
+	var auto: Button = settings._buttons.smart_auto_patch
+	settings._scroll.ensure_control_visible(auto)
+	await get_tree().process_frame
+	await _click_control(auto)
+	Progression.load_profile()
+	_check(Progression.get_settings().smart_auto_patch, "Smart Auto Patch persists after reload")
+	settings._scroll.scroll_vertical = 0
+	await get_tree().process_frame
 	var before: bool = Progression.get_settings().get("fast_promotion_enabled", false)
 	var toggle: Button = null
 	for row in settings._rows_box.get_children():
@@ -526,6 +597,14 @@ func _test_settings_and_deck_clicks() -> void:
 		_check(Progression.get_run_config().starting_tower_type == "archer", "equipped starter reaches run config")
 		_check(deck._cards.start_choice.action.disabled, "unimplemented choice cannot spend Shards")
 	await _click_control(deck._tab_btns["perks"])
+	await get_tree().process_frame
+	deck._scroll.ensure_control_visible(deck._bonus)
+	await get_tree().process_frame
+	var bonus_before: bool = Progression.get_settings().gold_efficiency_enabled
+	await _click_control(deck._bonus)
+	_check(Progression.get_settings().gold_efficiency_enabled != bonus_before, "Cyber-Deck toggles the spending bonus")
+	await _click_control(deck._bonus)
+	_check(Progression.get_settings().gold_efficiency_enabled == bonus_before, "spending bonus can be restored")
 	_check(deck._cards.unlock_geomancer.action.disabled, "play-earned Geomancer cannot charge Shards")
 	await _click_control(deck._tab_btns["variants"])
 	var equip: Button = deck._cards.archer_veteran.action
@@ -576,11 +655,21 @@ func _test_modifier_clicks() -> void:
 	Progression.set_active_modifier("")
 	var maps: Node = await _mount("res://scenes/MapSelectScreen.tscn")
 	await get_tree().process_frame
-	_check(maps._mod_btns.has("mod_iron_economy"), "map select renders owned modifier chips")
-	if maps._mod_btns.has("mod_iron_economy"):
-		await _click_control(maps._mod_btns["mod_iron_economy"])
-		_check(Progression.get_active_modifier() == "mod_iron_economy",
-			"clicking a modifier chip activates it")
+	await _click_control(maps._play_btns[0])
+	var detail = maps._detail
+	_check(is_instance_valid(detail) and detail._mod_btns.has("mod_iron_economy"), "briefing offers owned modifiers")
+	await _click_control(detail._customize)
+	var modifier: Button = detail._mod_btns["mod_iron_economy"]
+	detail._right_scroll.ensure_control_visible(modifier)
+	await get_tree().process_frame
+	await _click_control(modifier)
+	_check(Progression.get_active_modifier() == "mod_iron_economy", "clicking a modifier chip activates it")
+	await _click_control(detail._back_btn)
+	await _click_control(maps._filter_toggle)
+	var last_filter: Button = maps._filter_btns.uncompleted
+	_check(last_filter.get_node(last_filter.focus_next) == maps._filter_btns.all, "filter Tab wraps without entering the gallery")
+	await _click_control(maps._filter_btns.all)
+	_check(not maps._filter_popup.visible and maps._active_filter == "all", "filter collapses after selection")
 	Progression.set_setting("reduce_motion",true)
 	var first: Button = maps._play_btns[0]
 	var plaza: Button = maps._play_btns[3]
@@ -596,8 +685,24 @@ func _test_modifier_clicks() -> void:
 	plaza.grab_focus()
 	await get_tree().process_frame
 	_check(maps._scroll.get_global_rect().encloses(plaza.get_global_rect()),"keyboard focus reveals the full Plaza action")
+	_check(maps._cards[0].mouse_filter == Control.MOUSE_FILTER_PASS, "card passes touch drag to gallery")
+	maps._scroll.scroll_horizontal = int(maps._step * 0.12)
+	maps._snap()
+	_check(maps._destination == 0, "small drags stay on this page")
+	maps._scroll.scroll_horizontal = int(maps._step * 0.33)
+	maps._snap()
+	_check(maps._destination == 6, "one card swipe advances a page")
+	maps._scroll.scroll_horizontal = int(maps._step * 0.67)
+	maps._snap()
+	_check(maps._destination == 0, "one card swipe returns a page")
+	maps._seek(0, false)
+	maps._cards[0].fav_btn.grab_focus()
+	maps._step_by(1)
+	await get_tree().process_frame
+	_check(maps._cards[6].fav_btn.has_focus(), "paging keeps favorite focus on the visible page")
+	_check(maps._scroll.scroll_horizontal == maps._step, "Next opens districts 7 to 12")
 	await _click_control(maps._previous)
-	_check(maps._scroll.scroll_horizontal < maps._step * (4-maps._columns), "Previous browses back without launching a map")
+	_check(maps._scroll.scroll_horizontal == 0, "Previous browses back without launching a map")
 	Progression.set_setting("reduce_motion",false)
 	await _unmount(maps)
 	Progression.set_active_modifier("")

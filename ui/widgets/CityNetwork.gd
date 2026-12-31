@@ -5,7 +5,7 @@ const Director := preload("res://simulation/core/WaveDirector.gd")
 const ONLINE := Color("64f5d0")
 const GOLD := Color("ffce6c")
 const IDLE := Color("506885")
-const LOCATIONS := [Vector2(.19,.36), Vector2(.55,.23), Vector2(.39,.68), Vector2(.8,.59)]
+const LINKS := [[0,1],[0,2],[2,3],[1,3],[1,2],[1,4],[4,5],[3,6],[6,4],[3,7],[7,5],[2,8],[8,9],[9,7],[4,10],[10,5],[5,11],[7,11]]
 var scores: Array = []
 var routes := []
 var pulse := 0.0
@@ -35,12 +35,24 @@ func _ready() -> void:
 	set_process(not Progression.get_settings().reduce_motion)
 	resized.connect(_arrange)
 
+func _node_center(i: int) -> Vector2:
+	var button: Button = routes[i]
+	return button.position + button.size * 0.5
+
 func _arrange() -> void:
+	# Size the network around actual hit targets, including wrapped district names.
+	var cols := clampi(floori(size.x / 156.), 2, 4)
+	var rows := maxi(1, ceili(float(routes.size()) / cols))
+	var cell_h := 68.
+	for button: Button in routes:
+		cell_h = maxf(cell_h, button.get_combined_minimum_size().y + 14.)
+	custom_minimum_size.y = rows * cell_h
+	var cell := Vector2(size.x / cols, maxf(cell_h, size.y / rows))
 	for i in routes.size():
-		var btn: Button = routes[i]
-		var span := minf(152.,size.x*.36)
-		btn.size = Vector2(span,54)
-		btn.position = (size*LOCATIONS[i]-btn.size*.5).clamp(Vector2.ZERO,size-btn.size)
+		var button: Button = routes[i]
+		button.size = Vector2(minf(192., cell.x - 12.), cell_h - 12.)
+		button.position = Vector2(i % cols + .5, floorf(float(i) / cols) + .5) * cell - button.size * .5
+	queue_redraw()
 
 func _process(delta: float) -> void:
 	elapsed += delta
@@ -56,9 +68,11 @@ func _draw() -> void:
 		draw_line(Vector2(i,0),Vector2(i,size.y),Color("17293c"))
 	for i in range(0,int(size.y),28):
 		draw_line(Vector2(0,i),Vector2(size.x,i),Color("17293c"))
-	for link in [[0,1],[0,2],[2,3],[1,3],[1,2]]:
-		var a: Vector2 = size*LOCATIONS[link[0]]
-		var b: Vector2 = size*LOCATIONS[link[1]]
+	for link in LINKS:
+		if link[0] >= scores.size() or link[1] >= scores.size() or link[0] >= routes.size() or link[1] >= routes.size():
+			continue
+		var a: Vector2 = _node_center(int(link[0]))
+		var b: Vector2 = _node_center(int(link[1]))
 		var color := ONLINE if scores[link[0]].saved > 0 else IDLE
-		draw_line(a,b,color,2.,true)
-		draw_circle(a.lerp(b,pulse),4.,GOLD)
+		draw_line(a, b, color, 2., true)
+		draw_circle(a.lerp(b, pulse), 4., GOLD)

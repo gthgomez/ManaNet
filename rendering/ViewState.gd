@@ -15,7 +15,12 @@ var selected_tower_id: int = -1      # -1 = none
 var placement_active: bool = false
 var placement_mode: String = "drag"
 var placement_tower_type: String = ""
-var placement_ghost_pos: Vector2 = Vector2.ZERO
+var waiting_for_move := false
+var placement_ghost_pos: Vector2 = Vector2.ZERO:
+	set(value):
+		if value.distance_squared_to(placement_ghost_pos) > 0.01:
+			waiting_for_move = false
+		placement_ghost_pos = value
 var placement_ghost_valid: bool = false
 var confirm_placement_enabled: bool = false
 var pending_placement_pos: Vector2 = Vector2.ZERO
@@ -42,6 +47,7 @@ var show_onboarding: bool = false
 # Speed / pause button state (mirrors what GameState exposes, cached here for HUD)
 var displayed_speed: float = 1.0
 var reduce_motion: bool = false
+var combat_view := "balanced"
 var particles := true
 var numbers := true
 var lanes := true
@@ -54,12 +60,13 @@ func configure_from_settings(settings: Dictionary) -> void:
 		placement_mode = "drag"
 	confirm_placement_enabled = bool(settings.get("confirm_placement_enabled", false))
 	reduce_motion = bool(settings.get("reduce_motion", false))
-	particles = settings.get("particles", true)
-	numbers = settings.get("damage_numbers", true)
+	combat_view = str(settings.get("combat_view", "balanced"))
+	particles = settings.get("particles", true) and combat_view != "tactical"
+	numbers = settings.get("damage_numbers", true) and combat_view != "tactical"
 	lanes = settings.get("lane_preview", true)
 
 func start_screen_shake(now_ms: int, amplitude: float = 6.0, duration_ms: int = 380) -> void:
-	if reduce_motion:
+	if reduce_motion or combat_view == "tactical":
 		return
 	# Never let a small splash shake overwrite a bigger, more important cue
 	# (a 4.0 cannon hit used to replace a 12.0 Integrity-loss shake).
@@ -120,6 +127,7 @@ func enter_placement(tower_type: String) -> void:
 
 func exit_placement() -> void:
 	placement_active = false
+	waiting_for_move = false
 	placement_tower_type = ""
 	placement_ghost_pos = Vector2.ZERO
 	placement_ghost_valid = false
@@ -136,3 +144,9 @@ func clear_pending_placement() -> void:
 
 func has_pending_placement() -> bool:
 	return pending_placement_type != ""
+
+func can_preview_links() -> bool:
+	# The pinned position takes precedence over the last moving ghost.
+	if has_pending_placement():
+		return pending_placement_valid
+	return placement_active and not waiting_for_move and placement_ghost_valid

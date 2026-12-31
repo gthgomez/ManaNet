@@ -30,10 +30,20 @@ static func export_code(record: Dictionary) -> String:
 	var variants := []
 	for key in gs._variant_deltas:
 		variants.append(gs._variant_deltas[key].variant_key)
-	var body := JSON.stringify([GameState.Director.RULES,gs.map_id,gs.mode,gs.wave,gs.goal,gs.endless,
+	var fields := [GameState.Director.RULES,gs.map_id,gs.mode,gs.wave,gs.goal,gs.endless,
 		gs.wave_enemy_total,gs.spawn_interval_ms,gs.gold,gs.lives,gs.starting_capacity,gs._sim_ms,
 		str(gs.run_seed),str(gs.rng.state),gs._active_modifier_ids,variants,gs._default_target_mode,
-		gs._ws_expose_active,effects,towers],"",true,true)
+		gs._ws_expose_active,effects,towers]
+	# Keep the original twenty-field code byte-compatible with classic games.
+	if not gs.active_protocols.is_empty() or (gs.mana_network_enabled and not towers.is_empty()):
+		var counts := []
+		for tower in gs.towers:
+			counts.append(tower.hit_counter)
+		fields.append(gs.mana_network_enabled)
+		fields.append([1, counts, gs.active_protocols.duplicate()])
+	elif gs.mana_network_enabled:
+		fields.append(true)
+	var body := JSON.stringify(fields,"",true,true)
 	gs.dispose()
 	return PREFIX + body.sha256_text().left(12) + "." + body
 
@@ -80,7 +90,9 @@ static func parse(code: String, progression: Object) -> Dictionary:
 	if text != PREFIX+body.sha256_text().left(12)+"."+body:
 		return {}
 	var v = JSON.parse_string(body)
-	if not v is Array or v.size()!=20 or not _whole(v[0],GameState.Director.RULES,GameState.Director.RULES):
+	if not v is Array or v.size() not in [20, 21, 22] or not _whole(v[0],GameState.Director.RULES,GameState.Director.RULES):
+		return {}
+	if v.size() >= 21 and not v[20] is bool:
 		return {}
 	if not _whole(v[1],0,Maps.MAPS.size()-1) or not v[2] is String or not GameState.Director.GOALS.has(v[2]):
 		return {}
@@ -134,15 +146,33 @@ static func parse(code: String, progression: Object) -> Dictionary:
 	for row in v[19]:
 		if not _tower_ok(row):
 			return {}
+	var hits := []
+	var protocols := []
+	if v.size() == 22:
+		var extra = v[21]
+		if not extra is Array or extra.size() != 3 or not _whole(extra[0], 1, 1):
+			return {}
+		if not extra[1] is Array or extra[1].size() != v[19].size() or not extra[2] is Array:
+			return {}
+		for count in extra[1]:
+			if not _whole(count, 0, 1000000000):
+				return {}
+			hits.append(int(count))
+		for protocol in extra[2]:
+			if not v[5] or not protocol is String or not GameState.Protocols.can_add(protocols, protocol):
+				return {}
+			protocols.append(protocol)
 	var cfg: Dictionary = progression.exercise_config(v[14])
 	cfg.rng_seed = int(v[12])
 	cfg.run_id = "challenge"
+	cfg.mana_network_enabled = v.size() >= 21 and v[20]
 	cfg.mode = v[2]
 	cfg.default_target_mode = v[16]
 	var gs := GameState.new(Maps.MAPS[int(v[1])].path,cfg,int(v[1]))
 	gs.wave = int(v[3])
 	gs.goal = int(v[4])
 	gs.endless = v[5]
+	gs.active_protocols = protocols
 	gs.entry_goal = gs.goal if gs.endless else 0
 	gs.stat_waves_survived = gs.wave-1
 	gs.wave_enemy_total = int(v[6])
@@ -172,6 +202,8 @@ static func parse(code: String, progression: Object) -> Dictionary:
 		t.last_shot_ms = int(row[11])
 		t.burst_until = int(row[12])
 		t.volley_counter = int(row[13])
+		if not hits.is_empty():
+			t.hit_counter = hits[gs.towers.size()]
 		t.drained_until = int(row[14])
 		t.suppressed_until = int(row[15])
 		gs.towers.append(t)

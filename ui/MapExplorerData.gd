@@ -5,6 +5,7 @@ extends RefCounted
 ## Never duplicates gameplay constants or modifies the campaign save schema.
 
 const Maps := preload("res://data/maps.gd")
+const Towers := preload("res://data/tower_types.gd")
 const Director := preload("res://simulation/core/WaveDirector.gd")
 const TowerGuide := preload("res://ui/TowerGuide.gd")
 
@@ -48,12 +49,42 @@ const MAP_ROLES := {
 	1: ["cannon", "frost", "lightning"],
 	2: ["archer", "mage", "sniper"],
 	3: ["lightning", "frost", "cannon"],
+	4: ["cannon", "frost", "archer"],
+	5: ["mage", "lightning", "cannon"],
+	6: ["sniper", "frost", "lightning"],
+	7: ["archer", "sniper", "lightning"],
+	8: ["cannon", "frost", "mage"],
+	9: ["archer", "sniper", "mage"],
+	10: ["lightning", "cannon", "frost"],
+	11: ["sniper", "cannon", "lightning"],
 }
 const MAP_TAGS := {
-	0: "Multi-Bend Corridor",
-	1: "Double Switchback",
-	2: "Concentric Loop",
-	3: "Short Approach",
+	0: "Tactical · Tight bends",
+	1: "Tactical · Parallel lanes",
+	2: "Forgiving · Long route",
+	3: "Demanding · Short route",
+	4: "Tactical · Harbor piers",
+	5: "Tactical · Foundry surges",
+	6: "Demanding · Blackout grid",
+	7: "Demanding · Elevated deck",
+	8: "Tactical · Undergrid tunnel",
+	9: "Tactical · Amp nodes",
+	10: "Demanding · Fractured core",
+	11: "Apex · Singularity gate",
+}
+const MAP_RECOMMEND_REASON := {
+	0: "Balanced bends reward long sightlines and cross-lane fire.",
+	1: "Double switchbacks let one defender hit the same wave twice.",
+	2: "Best first district: long overlapping loops give time to react.",
+	3: "Short run with bonus starting Credits — build your core early.",
+	4: "Waterfront piers boost central dock defender range by +15%.",
+	5: "Periodic Energy Surges boost all defender damage by +20%.",
+	6: "Blackout grid limits non-detector range — overlap detection early.",
+	7: "Elevated deck grants +150c bonus against faster incoming packs.",
+	8: "Central subterranean tunnel conceals threats — place detectors at exits.",
+	9: "Sacred amplification nodes grant +20% damage to nearby defenders.",
+	10: "Unstable reactor awards +15% extra wave-clear Credits.",
+	11: "Apex arena combines Energy Surges with a central Amp Node.",
 }
 const MAP_ORDER := [2, 1, 0, 3]
 
@@ -71,7 +102,7 @@ static func load_prefs() -> Dictionary:
 		"last_map_id": -1,
 		"last_mode": "beginner",
 		"recent_maps": [],
-		"show_overlays": true,
+		"show_overlays": false,
 	}
 	var path := _prefs_path()
 	if not FileAccess.file_exists(path):
@@ -79,8 +110,12 @@ static func load_prefs() -> Dictionary:
 	var f := FileAccess.open(path, FileAccess.READ)
 	if f == null:
 		return defaults
-	var parsed = JSON.parse_string(f.get_as_text())
+	var parser := JSON.new()
+	var result := parser.parse(f.get_as_text())
 	f.close()
+	if result != OK:
+		return defaults
+	var parsed: Variant = parser.data
 	if not parsed is Dictionary:
 		return defaults
 	var favs := []
@@ -268,6 +303,55 @@ static func recommended_intel(map_id: int) -> Array[String]:
 	var lines: Array[String] = []
 	for ttype in roles:
 		var note := str(TowerGuide.NOTES.get(ttype, ""))
+		var display := str(Towers.TOWER_TYPES.get(ttype, {}).get("name", ttype.capitalize()))
 		if note != "":
-			lines.append("%s — %s" % [ttype.capitalize(), note])
+			lines.append("%s — %s" % [display, note])
 	return lines
+
+## Dynamic ordered list of maps derived from data/maps.gd so adding districts
+## never breaks gallery ordering or requires manual duplication.
+static func ordered_map_ids() -> Array:
+	var out: Array = []
+	for id in MAP_ORDER:
+		if id >= 0 and id < Maps.MAPS.size():
+			out.append(id)
+	for id in Maps.MAPS.size():
+		if id not in out:
+			out.append(id)
+	return out
+
+## Offer only cards that the Cyber-Deck can actually sell. The choice starter
+## is reserved and Geomancer comes from defender mastery.
+static func next_unlock_summary(profile: Dictionary, group := "") -> Dictionary:
+	var banked := int(profile.get("banked_rp", 0))
+	var unlocked: Array = profile.get("unlocked", [])
+	var prog_data := preload("res://autoloads/Progression.gd")
+	var candidates: Array = []
+	for entry in prog_data.STARTING_TOWER_CHAIN:
+		if entry[0] not in unlocked and entry[2] != "choice" and group in ["", "shop"]:
+			candidates.append({"key": entry[0], "group": "shop", "label": entry[3], "cost": entry[1], "category": "Starter"})
+			break
+	for entry in prog_data.CONVENIENCE_UPGRADES:
+		if entry[0] in unlocked or entry[0] == "unlock_geomancer" or group not in ["", "perks"]:
+			continue
+		if (entry[0] == "bonus_gold_10" and "bonus_gold_25" in unlocked) or (entry[0] == "bonus_life_1" and "bonus_life_2" in unlocked):
+			continue
+		candidates.append({"key": entry[0], "group": "perks", "label": entry[2], "cost": entry[1], "category": "Upgrade"})
+	for entry in prog_data.MAP_MODIFIERS:
+		if entry[0] not in unlocked and group in ["", "mods"]:
+			candidates.append({"key": entry[0], "group": "mods", "label": entry[2], "cost": entry[1], "category": "Challenge"})
+	if candidates.is_empty():
+		return {"label": "All Shard upgrades owned", "cost": 0, "banked": banked, "ready": false, "progress": 1.0}
+	candidates.sort_custom(func(a, b): return a.cost < b.cost)
+	var pick: Dictionary = candidates[0]
+	var cost: int = maxi(1, int(pick.cost))
+	return {
+		"key": str(pick.key),
+		"group": str(pick.group),
+		"label": str(pick.label),
+		"cost": int(pick.cost),
+		"category": str(pick.category),
+		"banked": banked,
+		"ready": banked >= int(pick.cost),
+		"progress": clampf(float(banked) / float(cost), 0.0, 1.0),
+	}

@@ -12,7 +12,7 @@ extends Node
 # Run: godot --headless --path . res://tests/ui/PlayerJourneyTest.tscn
 
 const REAL_SAVE_PATH := "user://td_progression.json"
-const SANDBOX_PATH := "user://td_progression.journey.json"
+var _sandbox_path := OS.get_temp_dir().path_join("mananet-journey-%d-%d.json" % [OS.get_process_id(), Time.get_ticks_usec()])
 
 var _pass: int = 0
 var _fail: int = 0
@@ -21,10 +21,13 @@ var _real_existed: bool = false
 
 func _ready() -> void:
 	await get_tree().process_frame
+	# Scene changes belong to the game screen. The test driver stays mounted.
+	if get_tree().current_scene == self:
+		get_tree().current_scene = null
 	_real_existed = FileAccess.file_exists(REAL_SAVE_PATH)
 	if _real_existed:
 		_real_before = FileAccess.get_file_as_bytes(REAL_SAVE_PATH)
-	Progression.set_save_path(SANDBOX_PATH)
+	Progression.set_save_path(_sandbox_path)
 	Progression.load_profile()
 	await _run()
 	_verify_real_save_untouched()
@@ -161,15 +164,16 @@ func _journey_play_and_end_screen() -> void:
 			break
 	_check(replacement_id >= 0, "a replacement tower can be placed after selling")
 
-	# Start and finish a wave, then confirm the wave-shop gate appears and the
-	# modal is what the UI shows.
-	gs.wave_enemy_total = 6
-	gs.start_wave()
-	var guard: int = 0
-	while not gs.wave_shop_pending and guard < 20000:
-		gs.update_simulation(gs.wall_now() + 16)
-		guard += 1
-	_check(gs.wave_shop_pending, "finishing a wave opens the wave-shop gate")
+	# Keep the single-defender fixture alive through five real encounters.
+	gs.lives = 500
+	var guard := 0
+	for wave in range(1, 6):
+		gs.start_wave()
+		while gs.wave == wave and gs.game_state == "playing" and guard < 40000:
+			gs.update_simulation(gs.wall_now() + 50)
+			guard += 1
+		_check(gs.wave == wave + 1 and gs.wave_shop_pending == (wave == 5), "Patch cadence after wave %d" % wave)
+	_check(gs.wave_shop_pending, "clearing wave five opens the wave-shop gate")
 	var offers: Array = gs.get_wave_shop_offers()
 	_check(offers.size() == 3, "wave shop offers 3 cards (got %d)" % offers.size())
 
@@ -180,20 +184,44 @@ func _journey_play_and_end_screen() -> void:
 	_check(pick.get("success", false), "a UI-rendered offer is accepted by the simulation")
 	_check(not gs.wave_shop_pending, "wave-shop gate closes after a pick")
 
-	# Quit/abandon flow must bank once and route to the end screen.
-	var survived_before: int = gs.stat_waves_survived
-	gs.stat_waves_survived = maxi(1, survived_before)
+	# Abandon during combat. A final hit during the menu fade must never turn
+	# the just-recorded abandon into a second result.
+	gs.start_wave()
+	gs_screen._on_pause_pressed()
+	gs_screen._update_hud(Time.get_ticks_msec())
+	_check(gs.paused and not gs.wave_ready and gs_screen._pause_modal.visible,
+		"quit starts from a paused active wave")
 	var rp_before: int = Progression.get_banked_rp()
-	gs_screen.view_state.confirm_quit = true
+	get_tree().current_scene = gs_screen
 	gs_screen._on_quit_pressed()
-	_check(Progression.get_banked_rp() >= rp_before,
+	_check(gs_screen.view_state.confirm_quit and Progression.get_banked_rp() == rp_before,
+		"first quit press only requests confirmation")
+	gs_screen._on_quit_pressed()
+	_check(gs_screen._run_recorded and Progression.get_banked_rp() >= rp_before,
 		"abandoning a run banks progression without losing RP")
-	await get_tree().process_frame
-	# GameScreen fades out then changes scene; clean up whatever is mounted.
-	for child in get_tree().root.get_children():
-		if child != self and child is Node and child.scene_file_path != "":
-			child.queue_free()
-	await get_tree().process_frame
+	var stopped_at := gs.sim_now()
+	gs.resume_clock(Time.get_ticks_msec() - 50)
+	gs_screen._process(0.05)
+	_check(gs_screen.has_meta("leaving") and gs.paused and gs.sim_now() == stopped_at,
+		"combat stays frozen through the menu fade")
+	var resume := InputEventKey.new()
+	resume.keycode = KEY_P
+	resume.pressed = true
+	gs_screen._input(resume)
+	_check(gs.paused, "pause shortcut cannot reactivate the outgoing run")
+	gs_screen._handle_back(Time.get_ticks_msec())
+	_check(gs.paused, "Android Back cannot reactivate the outgoing run")
+	var tree := get_tree()
+	for _frame in 240:
+		await tree.process_frame
+		if tree.current_scene != null and tree.current_scene.scene_file_path == "res://scenes/MenuScreen.tscn":
+			break
+	var returned := tree.current_scene
+	_check(is_instance_valid(returned) and returned.scene_file_path == "res://scenes/MenuScreen.tscn",
+		"real quit transition returns to the menu")
+	if is_instance_valid(returned):
+		tree.current_scene = null
+		await _unmount(returned)
 
 	# End screen renders a terminal summary from the recorded stats.
 	Progression.pending_end_stats = {
@@ -227,7 +255,7 @@ func _journey_cyberdeck_purchase() -> void:
 
 	# The purchase must survive a reload from disk (not just memory).
 	var reloaded = load("res://autoloads/Progression.gd").new()
-	reloaded.initialize(SANDBOX_PATH)
+	reloaded.initialize(_sandbox_path)
 	_check(reloaded.is_unlocked("start_archer"),
 		"Cyber-Deck purchase persists across a profile reload")
 	reloaded.free()
@@ -258,6 +286,6 @@ func _verify_real_save_untouched() -> void:
 		now = FileAccess.get_file_as_bytes(REAL_SAVE_PATH)
 	_check(exists_now == _real_existed, "real profile existence unchanged by journey test")
 	_check(now == _real_before, "real profile byte-identical after journey test")
-	for path in [SANDBOX_PATH, SANDBOX_PATH + ".tmp"]:
+	for path in [_sandbox_path, _sandbox_path + ".tmp"]:
 		if FileAccess.file_exists(path):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(path))

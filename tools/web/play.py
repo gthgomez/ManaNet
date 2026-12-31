@@ -15,6 +15,8 @@ root = Path(__file__).resolve().parents[2]
 parser = argparse.ArgumentParser()
 parser.add_argument("--url", help="Use an existing web export instead of localhost")
 parser.add_argument("--headed", action="store_true")
+parser.add_argument("--mobile-purchase", action="store_true",
+                    help="Play a fresh 568x320 touch purchase, inspect, fold and pause journey")
 parser.add_argument("--touch-menus", action="store_true", help="Swipe through sectors in mobile Chromium")
 parser.add_argument("--menus", action="store_true", help="Check pre-game navigation and launch Arcana Plaza")
 parser.add_argument("--manual", action="store_true", help="Play yourself in Chromium")
@@ -98,6 +100,17 @@ def click(key):
     point(c["x"], c["y"])
 
 
+def set_speed(multiplier):
+    if "cycleSpeed" not in hud():
+        click(f"speed{multiplier}")
+        return
+    for _ in range(3):
+        if hud()["cycleSpeed"]["text"] == f"{multiplier}x":
+            return
+        click("cycleSpeed")
+    raise RuntimeError(f"Speed selector did not reach {multiplier}x")
+
+
 def pick_patch():
     if not args.adaptive or args.map != "plaza":
         click("patch0")
@@ -169,24 +182,113 @@ def open_detail_and_start(map_key, expected_title, mode="beginner", action=None,
     for m in ("beginner", "standard", "hard", "expert"):
         if f"diff_{m}" not in hud():
             raise RuntimeError(f"Missing difficulty card diff_{m} on {expected_title}")
+    if capture_name:
+        wait("h.startingCredits && h.detailRules && !h.detailInfo && h.network && h.network.text === 'Links OFF'")
+        act("network")
+        wait("h.network.text === 'Links ON' && !h.credits")
+        act("diff_expert")
+        wait("h.detailStart.text === 'Start Expert' && !h.credits")
+        act("detailRules")
+        wait("h.detailInfo && h.detailInfo.text.includes('Wave 60 boss')")
+        act("detailRules")
+        wait("!h.detailInfo")
+        act("customize")
+        wait("h.network && h.network.text === 'Links ON' && h.detailOverlay && !h.diff_beginner")
+        act("customize")
+        wait("h.diff_beginner && h.network && h.network.text === 'Links ON' && h.detailStart.text === 'Start Expert'")
+        act("network")
+        wait("h.network.text === 'Links OFF' && h.detailStart.text === 'Start Expert' && !h.credits")
     act(f"diff_{mode}")
-    wait(f"h.detailInfo && h.detailInfo.text.toLowerCase().includes({json.dumps(mode)})", 10)
+    wait(f"h.detailStart.text === {json.dumps('Start ' + mode.capitalize())} && !h.credits", 10)
     if capture_name:
         capture(capture_name)
     act("detailStart")
     wait("h.start && h.credits", 60)
 
 
+def touch_point(x, y):
+    h = hud()
+    box = page.locator("#canvas").bounding_box()
+    page.touchscreen.tap(box["x"] + x * box["width"] / h["width"],
+                         box["y"] + y * box["height"] / h["height"])
+    page.wait_for_timeout(650)
+
+
+def tap(key):
+    control = hud()[key]
+    if control["disabled"]:
+        raise RuntimeError(f"Disabled button: {key}")
+    touch_point(control["x"], control["y"])
+
+
+def tap_plaza_tower():
+    x, y, scale = hud()["board"]
+    px, py = spots["plaza"][0]
+    touch_point(x + px * scale, y + py * scale)
+
+
+def mobile_purchase():
+    """A complete small-screen purchase with real inputs and no state injection."""
+    wait("h.play", 90)
+    tap("play")
+    wait("h.nextMaps && h.map3.x < h.width && h.map3.y > h.map0.y && h.map6.x > h.width")
+    tap("nextMaps")
+    wait("h.map11.x < h.width && h.map3.x < 0")
+    tap("prevMaps")
+    wait("h.map3.x > 0 && h.map3.x < h.width")
+    capture("plaza-page")
+    open_detail_and_start("map3", "Arcana Plaza", action=tap, capture_name="plaza-detail")
+    if balance() != 600 or price("archer") != 80:
+        raise RuntimeError("Unexpected starting resources or defender cost")
+    tap("archer")
+    tap_plaza_tower()
+    if "confirm" in hud():
+        tap("confirm")
+    wait("h.preview && h.preview.text.includes('Placed')")
+    if balance() != 520:
+        raise RuntimeError("Placement was not charged exactly once")
+    capture("placed")
+    tap("archer")
+    tap_plaza_tower()
+    wait("h.details")
+    tap("details")
+    wait("h.tiers0 && h.buy0")
+    tap("tiers0")
+    wait("h.expanded && h.expanded.text.includes('5 ·')")
+    capture("path")
+    if "80 Credits" not in hud()["buy0"]["text"]:
+        raise RuntimeError("Missing or incorrect path price")
+    tap("buy0")
+    wait("!h.closeDetails && h.details")
+    if balance() != 440:
+        raise RuntimeError("Upgrade was not charged exactly once")
+    tap("details")
+    wait("h.tiers0 && h.tiers0.text.includes('8% to 11%')")
+    tap("closeDetails")
+    wait("!h.closeDetails && h.closePanel")
+    tap("closePanel")
+    wait("h.start && !h.details")
+    tap("start")
+    wait("!h.start && h.fold && h.sim_ms > 0")
+    tap("fold")
+    wait("!h.archer && h.fold.text === 'Build'")
+    capture("battle")
+    tap("fold")
+    wait("h.archer && h.fold.text === 'Hide tray'")
+    tap("pause")
+    wait("h.resume")
+    frozen = hud()["sim_ms"]
+    page.wait_for_timeout(500)
+    if frozen != hud()["sim_ms"]:
+        raise RuntimeError("Pause advanced the battle")
+    tap("resume")
+    wait(f"!h.resume && h.sim_ms > {frozen}")
+    capture("resumed")
+    print("Mobile purchase passed: 600 -> 520 -> 440", flush=True)
+
+
 def swipe_to_plaza():
     """Exercise a real mobile touch sequence and leave the scroll container."""
-    def tap(key):
-        h = hud()
-        control = h[key]
-        box = page.locator("#canvas").bounding_box()
-        page.touchscreen.tap(box["x"] + control["x"] * box["width"] / h["width"],
-                             box["y"] + control["y"] * box["height"] / h["height"])
-        page.wait_for_timeout(650)
-
     wait("h.play", 90)
     tap("settings")
     wait("h.Controls && h.pause_on_tower_info")
@@ -200,11 +302,11 @@ def swipe_to_plaza():
     tap("deck")
     wait("h.variants")
     tap("variants")
-    wait("h.hint.text.includes('both goals')")
+    wait("h.hint.text.includes('placements') && h.hint.text.includes('kills')")
     tap("back")
     wait("h.play")
     tap("play")
-    wait("h.map3 && h.map3.x > h.width")
+    wait("h.map3 && h.map3.x < h.width && h.map6.x > h.width")
 
     # Playwright's touchscreen.tap has no drag companion. Use Chromium's
     # input domain to send a finger across the center of the card row.
@@ -217,7 +319,10 @@ def swipe_to_plaza():
         page.wait_for_timeout(32)
     session.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
     session.detach()
-    wait("h.nextMaps.disabled && h.map3.x < h.width && h.map0.x < 0")
+    wait("h.map6.x > 0 && h.map11.x < h.width && h.map0.x < 0")
+    capture("swipe-second-page")
+    tap("prevMaps")
+    wait("h.map3.x > 0 && h.map3.x < h.width && h.prevMaps.disabled")
     capture("swipe-plaza")
     open_detail_and_start("map3", "Arcana Plaza", "beginner", action=tap, capture_name="touch-plaza-detail")
     capture("touch-plaza")
@@ -240,22 +345,13 @@ def swipe_to_plaza():
     wait("h.start && !h.resume")
     capture("touch-resumed")
 
-    def tap_tower():
-        h = hud()
-        x, y, scale = h["board"]
-        px, py = spots["plaza"][0]
-        box = page.locator("#canvas").bounding_box()
-        page.touchscreen.tap(box["x"] + (x + px * scale) * box["width"] / h["width"],
-                             box["y"] + (y + py * scale) * box["height"] / h["height"])
-        page.wait_for_timeout(650)
-
     tap("archer")
-    tap_tower()
+    tap_plaza_tower()
     if "confirm" in hud():
         tap("confirm")
     wait("Number(h.credits.text.replace(/[^0-9]/g,'')) < 600")
     tap("archer")
-    tap_tower()
+    tap_plaza_tower()
     wait("h.details")
     for width, height in [(568, 320), (900, 600), (1280, 720)]:
         page.set_viewport_size({"width": width, "height": height})
@@ -286,7 +382,7 @@ def swipe_to_plaza():
     wait("h.start && !h.details")
     tap("start")
     wait("!h.start")
-    tap_tower()
+    tap_plaza_tower()
     wait("h.details")
     tap("details")
     wait("h.closeDetails")
@@ -409,10 +505,12 @@ def browse_menus():
     click("deck")
     wait("h.variants")
     capture("starters")
-    for key, phrase in [("perks", "every run"), ("mods", "Select Map"), ("variants", "both goals")]:
+    for key, phrase in [("perks", "highest tier owned"), ("mods", "two compatible challenges"),
+                        ("links", "2 links per defender"), ("variants", "one per defender")]:
         click(key)
         wait(f"h.hint.text.includes({json.dumps(phrase)})")
         capture(key)
+    wait("h.hint.text.includes('placements') && h.hint.text.includes('kills')")
     page.mouse.move(450, 300)
     page.mouse.wheel(0, 620)
     page.wait_for_timeout(600)
@@ -420,20 +518,22 @@ def browse_menus():
     click("back")
     wait("h.play")
     click("play")
-    wait("h.nextMaps && h.map3.x > h.width")
+    wait("h.nextMaps && h.map3.x < h.width && h.map3.y > h.map0.y && h.map6.x > h.width")
     capture("sectors")
     page.mouse.move(350, 210)
     page.mouse.wheel(0, 110)
     wait("h.map0.x < 0")
     click("prevMaps")
     wait("h.map0.x > 0 && h.prevMaps.disabled")
-    for _ in range(3):
+    for _ in range(12):
+        if hud()["map3"]["x"] > 0 and hud()["map3"]["x"] < hud()["width"]:
+            break
         if hud()["nextMaps"]["disabled"]:
             break
         previous = hud()["mapRange"]["text"]
         click("nextMaps")
         wait(f"h.mapRange.text !== {json.dumps(previous)}")
-    wait("h.map3.x < h.width && h.nextMaps.disabled")
+    wait("h.map3.x > 0 && h.map3.x < h.width")
     capture("plaza-card")
     open_detail_and_start("map3", "Arcana Plaza", "beginner", action=click, capture_name="plaza-detail")
     capture("plaza-open")
@@ -503,7 +603,7 @@ def play():
         click("nextMaps")
     open_detail_and_start(target_map, map_titles[args.map], args.mode, action=click)
     wait("h.start && h.sniper", 45)
-    click(f"speed{args.speed}")
+    set_speed(args.speed)
     click("pause")
     wait("h.runInfo && h.resume")
     replay_info = hud()["runInfo"]["text"]
@@ -620,7 +720,7 @@ def play():
             page.set_viewport_size({"width": 1672, "height": 941})
             wait("h.width > 1040 && h.start", 30)
             page.wait_for_timeout(1200)
-            click("speed1")
+            set_speed(1)
             capture("plaza-ready")
             click("start")
             wait("!h.start")
@@ -729,7 +829,7 @@ def play():
             if first_leak is None and ((integrity and integrity != wave_integrity) or
                                        "GAME OVER" in current.get("result", {}).get("text", "").upper()):
                 first_leak = wave
-            if current.get("patch0") or current.get("result"):
+            if current.get("start") or current.get("patch0") or current.get("result"):
                 break
             if time.monotonic() > deadline:
                 raise TimeoutError(f"Wave {wave} did not resolve")
@@ -776,18 +876,21 @@ def play():
                 click(continuation)
                 if not args.stop_after or continuation != "next":
                     continuation = None
-                wait("h.start || h.patch0")
-                if "patch0" in hud():
-                    pick_patch()
+                wait("h.patch0")
+                pick_patch()
                 continue
             click("menu")
             wait("h.play")
             capture("returned")
             return
-        capture(f"{wave:02}-patch")
+        patch_due = wave % 5 == 0
+        if bool(current.get("patch0")) != patch_due:
+            raise RuntimeError(f"Unexpected Patch cadence after wave {wave}")
+        capture(f"{wave:02}-patch" if patch_due else f"{wave:02}-cleared")
         if args.stop_after == wave:
             if goal is None:
-                pick_patch()
+                if patch_due:
+                    pick_patch()
                 wait("h.start && !h.patch0")
                 if not re.search(rf"\b{wave + 1}\s*/\s*Endless", hud()["wave"]["text"]):
                     raise RuntimeError("Generated boss did not resolve")
@@ -806,7 +909,8 @@ def play():
                 print("Retired after", wave, "bank", actual, "secured", secured, flush=True)
             print(f"Stopped after wave {wave}, no victory claimed", flush=True)
             return
-        pick_patch()
+        if patch_due:
+            pick_patch()
 
 
 server = None
@@ -819,8 +923,11 @@ if not args.url:
 with sync_playwright() as pw:
     browser = pw.chromium.launch(headless=not (args.headed or args.manual),
                                  args=["--enable-unsafe-swiftshader", "--use-angle=swiftshader"])
-    page = (browser.new_page(viewport={"width": 960, "height": 540}, has_touch=True, is_mobile=True)
-            if args.touch_menus else browser.new_page(viewport={"width": 720, "height": 480}))
+    if args.mobile_purchase or args.touch_menus:
+        viewport = {"width": 568, "height": 320} if args.mobile_purchase else {"width": 960, "height": 540}
+        page = browser.new_page(viewport=viewport, has_touch=True, is_mobile=True)
+    else:
+        page = browser.new_page(viewport={"width": 720, "height": 480})
     errors = []
 
     def report_error(message):
@@ -837,13 +944,15 @@ with sync_playwright() as pw:
             page.goto(target)
         if args.manual:
             input("Play in the browser. Press Enter here to close.")
+        elif args.mobile_purchase:
+            mobile_purchase()
         elif args.touch_menus:
             swipe_to_plaza()
         elif args.menus:
             browse_menus()
         else:
             play()
-        if errors and (args.touch_menus or args.menus):
+        if errors and (args.touch_menus or args.menus or args.mobile_purchase):
             raise RuntimeError("Browser errors during menu journey: " + " ".join(errors))
     except Exception:
         print(hud())

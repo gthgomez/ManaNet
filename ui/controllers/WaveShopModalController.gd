@@ -64,13 +64,19 @@ func show_shop(wave: int, offers: Array, _now_ms: int, host: Node, boss_name := 
 	var boss := not boss_name.is_empty() or _BRAND.BOSS_NAMES.has(wave)
 	_heading.text = _BRAND.wave_shop_header(wave, boss) if boss_name.is_empty() else "BOSS INCOMING  /  %d  /  %s" % [wave, boss_name.to_upper()]
 	_heading.add_theme_color_override("font_color", UI.SUN if boss else UI.ICE)
-	_hint.text = _BRAND.wave_briefing(wave)
+	_hint.text = _BRAND.boss_briefing(wave) if boss else _BRAND.wave_briefing(wave)
 	if state != null:
-		var unit: Array = GameState.Director.ROSTER[state.featured()]
-		_hint.text = "%s  /  %s  ·  %d Credits" % [unit[0], unit[1], state.gold]
+		if boss:
+			_hint.text = "%s  ·  %d Credits" % [_BRAND.boss_briefing(wave), state.gold]
+		else:
+			var unit: Array = GameState.Director.ROSTER[state.featured()]
+			_hint.text = "%s  /  %s  ·  %d Credits" % [unit[0], unit[1], state.gold]
 	_skip_btn.text = _BRAND.skip_bonus_start_wave(wave)
+	var recommendation := state.recommended_patch() if state != null else {}
 	for offer in offers:
 		var option: Dictionary = offer.duplicate()
+		if option.id == recommendation.get("id", ""):
+			option.recommendation = recommendation.reason
 		if state != null:
 			option.desc = preload("res://ui/controllers/PatchCopy.gd").describe(state,offer)
 		_add_card(option)
@@ -87,7 +93,7 @@ func _add_card(offer: Dictionary) -> void:
 	plate.add_child(stack)
 	var tag := str(offer["tag"])
 	var accent := _tag_color(tag)
-	var category := UI.section(tag.to_upper(), accent)
+	var category := UI.section("SUGGESTED" if offer.has("recommendation") else tag.to_upper(), accent)
 	category.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	stack.add_child(category)
 	var name := UI.label(offer["label"], 18, UI.ICE, true, true)
@@ -96,7 +102,7 @@ func _add_card(offer: Dictionary) -> void:
 	desc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	stack.add_child(desc)
 	var action := UI.button("Apply Patch", _choose.bind(offer["id"]), "gold", 15)
-	action.tooltip_text = offer["label"]
+	action.tooltip_text = offer["label"] + (" · " + str(offer.recommendation) if offer.has("recommendation") else "")
 	stack.add_child(action)
 	_card_btns.append(action)
 	_cards.append({"plate":plate, "stack":stack, "tag":category, "label":name, "desc":desc, "accent":accent})

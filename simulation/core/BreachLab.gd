@@ -6,16 +6,20 @@ const Maps := preload("res://data/maps.gd")
 const STEP := 100
 const LIMIT := 120
 var frames: Array = []
+var replay_lane: Array = []
 var boundary := {}
 var pending := ""
 var origin := {}
+var original_outcome := {}
 var last_sample := -1
 var outcome := {}
 var started_wave := 0
 var opening_kills := 0
+var opening_by_type := {}
 var opening_credits := 0
 
 func reset() -> void:
+	replay_lane = []
 	frames.clear()
 	outcome.clear()
 	boundary = {}
@@ -31,6 +35,7 @@ func begin(gs: GameState) -> void:
 	outcome.clear()
 	started_wave = gs.wave
 	opening_kills = gs.stat_enemies_killed
+	opening_by_type = gs.stat_tower_kills_by_type.duplicate()
 	opening_credits = gs.stat_gold_earned
 	last_sample = -1
 	sample(gs,true)
@@ -38,6 +43,9 @@ func begin(gs: GameState) -> void:
 func sample(gs: GameState, force := false) -> void:
 	if started_wave == 0 or (not force and gs.sim_now()-last_sample < STEP):
 		return
+	# Keep the actual combat lane even after a one-wave detour has reverted.
+	if (force and frames.is_empty()) or gs.phase_shifted:
+		replay_lane = gs.path
 	last_sample = gs.sim_now()
 	var enemies := []
 	var towers := []
@@ -61,7 +69,7 @@ func finish(gs: GameState) -> void:
 	started_wave = 0
 
 func queue(record: Dictionary, kind: String) -> bool:
-	if kind not in ["Practice","Daily","Challenge"]:
+	if kind not in ["Practice","Daily","Challenge","Sandbox"]:
 		return false
 	var gs := Snapshot.decode(record)
 	if gs == null:
@@ -71,6 +79,8 @@ func queue(record: Dictionary, kind: String) -> bool:
 	if not ready:
 		return false
 	origin = record.duplicate(true)
+	if kind == "Practice" and not outcome.is_empty():
+		original_outcome = outcome.duplicate(true)
 	pending = kind
 	return true
 
@@ -78,12 +88,31 @@ func take() -> GameState:
 	var gs := Snapshot.decode(origin)
 	if gs != null and not pending.is_empty():
 		gs.exercise = pending
-		gs.changes_left = -1 if pending == "Practice" else 3
+		gs.changes_left = -1 if pending in ["Practice", "Sandbox"] else 3
 		pending = ""
 		return gs
 	if gs != null:
 		gs.dispose()
 	return null
+
+# A single real wave with a fixed seed and a deliberately generous test
+# budget. The exercise path cannot save, replace a run or award any Shards.
+static func sandbox(map_id: int, wave: int, links: bool) -> Dictionary:
+	if map_id < 0 or map_id >= Maps.MAPS.size() or wave < 1 or wave > GameState.Director.CHAPTERS.back():
+		return {}
+	var cfg := {"rng_seed": 7007, "run_id": "sandbox", "mode": "expert", "mana_network_enabled": links}
+	var gs := GameState.new(Maps.MAPS[map_id].path, cfg, map_id)
+	for i in range(1, wave):
+		gs._prepare_next_wave()
+		if gs.wave_shop_pending:
+			gs.apply_action({"type":"wave_shop_skip"}, 0)
+	gs.stat_waves_survived = wave - 1
+	gs.gold = 50000
+	gs.stat_starting_gold = gs.gold
+	gs.stat_gold_earned = gs.gold
+	var record := Snapshot.encode(gs)
+	gs.dispose()
+	return record
 
 static func daily(date: String) -> Dictionary:
 	var day := int(date.replace("-",""))
@@ -101,3 +130,24 @@ static func daily(date: String) -> Dictionary:
 	var record := Snapshot.encode(gs)
 	gs.dispose()
 	return record
+
+## Evidence-based comparison between an original wave outcome and a Breach Lab
+## experimental replay. Pure calculation — never mutates profile or checkpoints.
+static func compare_outcomes(original: Dictionary, experimental: Dictionary) -> Dictionary:
+	var orig_leaks := (original.get("leaks", []) as Array).size()
+	var exp_leaks := (experimental.get("leaks", []) as Array).size()
+	var orig_kills := int(original.get("kills", 0))
+	var exp_kills := int(experimental.get("kills", 0))
+	var orig_credits := int(original.get("credits", 0))
+	var exp_credits := int(experimental.get("credits", 0))
+	var orig_cleared := bool(original.get("cleared", false))
+	var exp_cleared := bool(experimental.get("cleared", false))
+	return {
+		"wave": int(original.get("wave", 0)),
+		"leak_delta": exp_leaks - orig_leaks,
+		"kill_delta": exp_kills - orig_kills,
+		"credit_delta": exp_credits - orig_credits,
+		"orig_cleared": orig_cleared,
+		"exp_cleared": exp_cleared,
+		"improved": (exp_cleared and not orig_cleared) or (exp_leaks < orig_leaks),
+	}

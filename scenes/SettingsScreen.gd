@@ -10,15 +10,12 @@ const GROUPS := {
 		["default_target_mode","Target priority","New defenders aim at this enemy first.",["First","Strongest","Closest"],["first","strong","close"]],
 		["fast_promotion_enabled","Fast Promotion","Double-tap a branch to promote without opening a confirmation."],
 		["pause_on_tower_info","Pause for details","Pause combat while you read upgrade details."],
-		["gold_efficiency_enabled","Spending bonus","Earn up to 20 extra Shards by spending the Credits you earn."],
 		["boss_slowdown","Boss slowdown","Switch to 1× for a boss wave. Restore your pace on clear."],
-		["lane_preview","Lane preview","Highlight reachable stretches while building."],
-		["mastery_style","Mastery crests","Light up defenders that have earned a variant."],
+		["smart_auto_patch","Smart Auto Patch","Every 5 waves, pick from the offers based on Integrity, Credits and defender strength. Off lets you choose."],
+		["show_upgrade_tutorial","Interactive tutorial","Show guided first-run steps during your opening defense."],
 	],
 	"Controls": [
 		["placement_mode","Placement style","Choose how you put defenders on the map.",["Drag & release","Tap to drop"],["drag","drop"]],
-		["left_handed","Left-handed layout","Mirror the defender tray and favor the left side for upgrades."],
-		["hud_scale","HUD size","Scale battle controls and labels to fit the screen.",["Compact","Standard","Large"],[0.9,1.0,1.15]],
 		["continuous_placement","Repeat placement","Keep the same defender selected after you build."],
 		["confirm_placement_enabled","Confirm placement","Review a placement before spending Credits."],
 		["confirm_sell","Confirm sale","Ask again before selling a defender."],
@@ -28,9 +25,18 @@ const GROUPS := {
 	],
 	"Audio & motion": [
 		["audio_muted","Mute all sound","Also controls the Sound switch on the main menu."],
+		["music_enabled","Music","Layer in percussion during combat and bring out the melody on boss waves."],
+		["music_volume_db","Music volume","Balance the soundtrack against battle sounds.",["−24 dB","−12 dB","−6 dB","Full"],[-24.,-12.,-6.,0.]],
 		["sfx_enabled","Sound effects","Play menu clicks and battle sounds when sound is on."],
 		["sfx_volume_db","Effect volume","Set the volume of menu and battle sounds.",["−24 dB","−12 dB","−6 dB","Full"],[-24.,-12.,-6.,0.]],
 		["haptics_enabled","Vibration","Feel heavy impacts and Integrity loss on Android."],
+	],
+	"Interface": [
+		["hud_scale","HUD size","Scale battle controls and labels to fit the screen.",["Compact","Standard","Large"],[0.9,1.0,1.15]],
+		["left_handed","Left-handed layout","Mirror the defender tray and favor the left side for upgrades."],
+		["lane_preview","Lane preview","Highlight reachable stretches while building."],
+		["mastery_style","Mastery crests","Light up defenders that have earned a variant."],
+		["combat_view","Combat view","Tactical hides minor effects and numbers. Cinematic adds weapon trails and debris.",["Balanced","Cinematic","Tactical"],["balanced","cinematic","tactical"]],
 		["particles","Particles","Show sparks and debris during combat."],
 		["damage_numbers","Damage numbers","Show floating combat text."],
 		["reduce_motion","Reduce motion","Skip menu transitions and reduce camera movement in combat."],
@@ -93,7 +99,8 @@ func _apply_layout() -> void:
 	Layout.apply_rect(_status,Rect2(area.end.x-164,area.position.y,160,48))
 	for group in _tab_buttons:
 		var tab: Button = _tab_buttons[group]
-		tab.text = "Audio" if group == "Audio & motion" and compact else group
+		var short_names := {"Gameplay":"Play", "Controls":"Input", "Interface":"Display"}
+		tab.text = "Audio" if group == "Audio & motion" else str(short_names.get(group, group) if compact else group)
 		tab.add_theme_font_size_override("font_size",12 if compact else 16)
 	for btn in _buttons.values():
 		btn.custom_minimum_size.x = 121 if compact else 167
@@ -102,7 +109,7 @@ func _apply_layout() -> void:
 func _add_row(spec: Array, group: String) -> void:
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_PASS
-	row.custom_minimum_size.y = 73
+	row.custom_minimum_size.y = 84
 	row.add_theme_constant_override("separation",14)
 	row.set_meta("group",group)
 	_rows_box.add_child(row)
@@ -115,11 +122,12 @@ func _add_row(spec: Array, group: String) -> void:
 	copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	copy.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	copy.add_theme_constant_override("separation",1)
-	copy.add_child(UI.label(spec[1],17,UI.ICE,true,true))
-	copy.add_child(UI.label(spec[2],14,UI.BODY,false,true))
+	copy.add_child(UI.label(spec[1],19,UI.ICE,true,true))
+	copy.add_child(UI.label(spec[2],16,UI.BODY,false,true))
 	row.add_child(copy)
 	var btn := UI.button("",_change.bind(spec))
 	btn.name = spec[0]
+	btn.custom_minimum_size.y = 62
 	btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	btn.accessibility_description = spec[2]
 	btn.set_meta("spec",spec)
@@ -160,6 +168,9 @@ func _refresh() -> void:
 		var row: Array = btn.get_meta("spec")
 		var value = settings[key]
 		var kind := "nav"
+		if key == "placement_mode":
+			var help := btn.get_parent().get_child(1).get_child(1) as Label
+			help.text = "Hold a defender, drag it onto the field, then release." if value == "drag" else "Tap a defender, then tap a clear spot beside the lane."
 		if row.size() > 3:
 			var index: int = maxi(0, row[4].find(value))
 			btn.text = row[3][index] + "  ›"
@@ -182,7 +193,7 @@ func _change(row: Array, step := 1) -> void:
 		value = not current
 	var saved := Progression.set_setting(key,value)
 	_status.text = "Saved" if saved else "Save failed"
-	if saved and key in ["sfx_enabled","audio_muted","sfx_volume_db","haptics_enabled"]:
+	if saved and key in ["music_enabled","music_volume_db","sfx_enabled","audio_muted","sfx_volume_db","haptics_enabled"]:
 		JuiceManager.configure_from_progression()
 	_refresh()
 

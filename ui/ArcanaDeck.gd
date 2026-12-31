@@ -8,6 +8,42 @@ const HEADS := {
 	"cannon":Rect2(784,814,86,80), "sniper":Rect2(1015,814,85,80),
 	"frost":Rect2(1238,812,81,84), "lightning":Rect2(1464,811,79,84)
 }
+const TechArt := preload("res://rendering/TechArt.gd")
+const SVG_ICONS := {
+	"conduit": "res://assets/sprites/production/towers/mana_conduit.svg",
+	"prism": "res://assets/sprites/production/towers/prism_array.svg",
+	"foundry": "res://assets/sprites/production/towers/drone_foundry.svg",
+	"entropy": "res://assets/sprites/production/towers/entropy_well.svg",
+	"chrono": "res://assets/sprites/production/towers/chrono_anchor.svg",
+	"firewall": "res://assets/sprites/production/towers/firewall_generator.svg",
+}
+
+static func tower_icon(ttype: String) -> TextureRect:
+	if HEADS.has(ttype):
+		return stencil(HEADS[ttype])
+	var node := TextureRect.new()
+	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	node.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	node.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	if SVG_ICONS.has(ttype) and ResourceLoader.exists(SVG_ICONS[ttype]):
+		node.texture = load(TechArt.resolve(SVG_ICONS[ttype], true))
+	return node
+
+static func apply_tower_icon(node: TextureRect, ttype: String) -> void:
+	if HEADS.has(ttype):
+		if not (node.texture is AtlasTexture):
+			var image := AtlasTexture.new()
+			image.atlas = PLATE
+			image.filter_clip = true
+			node.texture = image
+		(node.texture as AtlasTexture).region = HEADS[ttype]
+		if node.material == null:
+			var mat := ShaderMaterial.new()
+			mat.shader = STENCIL
+			node.material = mat
+	elif SVG_ICONS.has(ttype) and ResourceLoader.exists(SVG_ICONS[ttype]):
+		node.texture = load(TechArt.resolve(SVG_ICONS[ttype], true))
+		node.material = null
 var gold := false
 var active := false
 var dim := false
@@ -36,6 +72,20 @@ static func card_layout(icon: TextureRect, title: Label, price: Label, w: float,
 	price.horizontal_alignment = title.horizontal_alignment
 	var coin: TextureRect = price.get_node("Coin")
 	coin.visible = horizontal
+	# On roomy landscape docks the weapon silhouette is the touch target.
+	# The accessible name stays on the button, including for keyboard users.
+	title.visible = w < 128. or h < 66.
+	if not title.visible:
+		var diameter := minf(h * .68, w * .8)
+		icon.position = Vector2((w-diameter)*.5, 0.)
+		icon.size = Vector2.ONE * diameter
+		price.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		price.position = Vector2(10., h*.64)
+		price.size = Vector2(w-10.,h*.34)
+		price.add_theme_font_size_override("font_size",clampi(int(h*.235),14,21))
+		coin.position = Vector2(price.size.x*.5 - 42., h*.055)
+		coin.size = Vector2.ONE * (h*.222)
+		return
 	if horizontal:
 		var edge := minf(h*.79,w*.39)
 		var x := edge + 10.
@@ -49,11 +99,14 @@ static func card_layout(icon: TextureRect, title: Label, price: Label, w: float,
 		coin.position = Vector2(-font_px-4.,1.)
 		coin.size = Vector2(font_px+1,h*.27)
 	else:
+		var small_px := clampi(int(w * .115), 9, 11)
+		title.add_theme_font_size_override("font_size", small_px)
 		icon.position = Vector2(w*.29,3.)
 		icon.size = Vector2(w*.42,h*.37)
 		title.text = title.text.replace("\n"," ")
-		title.position = Vector2(1.,h*.39)
-		title.size = Vector2(w-2.,h*.37)
+		title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		title.position = Vector2(2.,h*.39)
+		title.size = Vector2(w-4.,h*.37)
 		price.position = Vector2(0,h*.732)
 		price.size = Vector2(w,h*.25)
 
@@ -108,12 +161,11 @@ func _draw() -> void:
 		b = b.lightened(.07)
 	var w := size.x
 	var h := size.y
-	var k := minf(7.,h*.15)
-	if w<k*2. or h<2.*k: return
-	var path := PackedVector2Array([Vector2(1,k),Vector2(k,1),Vector2(w-k,1),
-		Vector2(w-1,k),Vector2(w-1,h-k),Vector2(w-k,h-1),Vector2(k,h-1),Vector2(1,h-k)])
-	draw_polygon(path,PackedColorArray([a,a,a,a,b,b,b,b]))
-	path.append(path[0])
-	if highlight or use_gold:
-		draw_polyline(path,Color(edge,.19),4.,true)
-	draw_polyline(path,edge,1.35 if focus else .74,true)
+	if w < 4. or h < 4.:
+		return
+	var bezel := StyleBoxFlat.new()
+	bezel.bg_color = a.lerp(b,.52) if (highlight or use_gold) else Color("0b1a2be8")
+	bezel.set_corner_radius_all(14)
+	bezel.border_color = edge if (highlight or use_gold) else Color("294057")
+	bezel.set_border_width_all(2 if (focus or use_gold) else 1)
+	draw_style_box(bezel,Rect2(Vector2.ONE,size-Vector2.ONE*2.))

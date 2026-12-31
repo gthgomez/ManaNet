@@ -19,6 +19,7 @@ var chilled_until: int   # ms timestamp
 var frozen_until: int
 var revealed_until: int
 var stealthed: bool
+var tunnel_veiled: bool = false
 var burn_until: int
 var burn_dps: int
 var last_flame_burst_ms: int = -999999  # timer-based flame VFX gate (250 ms)
