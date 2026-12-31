@@ -215,6 +215,13 @@ func _recover_story() -> void:
 	result = tree.current_scene
 	check(not Progression.has_pending_run() and Progression.checkpoint().get("id") == run_id, "Retry saved the original Story run")
 	check(Progression.is_story_mission_completed("1-1") and result._next_btn != null and result._next_btn.text == "Next Mission", "Next Mission available only after retry")
+	# The menu schedules its initial focus after layout. Let that production
+	# action finish before tearing down the result scene, even in fast CI.
+	for _frame in 120:
+		if result._next_btn == null or result._next_btn.has_focus():
+			break
+		await tree.process_frame
+	check(result._next_btn != null and result._next_btn.has_focus(), "Next Mission receives focus after recovery")
 	check(Progression.get_banked_rp() == bank + Progression.pending_end_stats.rp_earned and Progression.pending_end_stats.story_bonus_shards == 15, "Retry displays the banked Story bonus")
 	tree.current_scene = null
 	result.queue_free()
