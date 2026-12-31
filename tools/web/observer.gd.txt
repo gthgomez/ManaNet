@@ -41,6 +41,7 @@ func _process(delta: float) -> void:
 				show_control(out, "deck", menu._base_btn)
 				show_control(out, "archive", menu._archive)
 				show_control(out, "story", menu._story_btn)
+				show_control(out, "quickPlay", menu._quick_play)
 				show_control(out, "continueRun", menu._resume)
 				show_control(out, "city", menu._operations)
 				show_control(out, "record", menu._record)
@@ -59,11 +60,12 @@ func _process(delta: float) -> void:
 			show_control(out, "nextMaps", scene._next)
 			show_control(out, "prevMaps", scene._previous)
 			show_control(out, "mapRange", scene._count)
-			show_control(out, "quickPlay", scene._quick_play_btn)
+			show_control(out, "filterMaps", scene._filter_toggle)
 			for fkey in scene._filter_btns:
 				show_control(out, "filter_%s" % fkey, scene._filter_btns[fkey])
 			for i in scene._play_btns.size():
 				show_control(out, "map%d" % i, scene._play_btns[i])
+				show_control(out, "favorite%d" % i, scene._cards[i].fav_btn)
 			if is_instance_valid(scene._detail) and scene._detail.is_visible_in_tree():
 				var d = scene._detail
 				out.detail = true

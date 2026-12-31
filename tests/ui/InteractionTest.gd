@@ -591,11 +591,21 @@ func _test_modifier_clicks() -> void:
 	Progression.set_active_modifier("")
 	var maps: Node = await _mount("res://scenes/MapSelectScreen.tscn")
 	await get_tree().process_frame
-	_check(maps._mod_btns.has("mod_iron_economy"), "map select renders owned modifier chips")
-	if maps._mod_btns.has("mod_iron_economy"):
-		await _click_control(maps._mod_btns["mod_iron_economy"])
-		_check(Progression.get_active_modifier() == "mod_iron_economy",
-			"clicking a modifier chip activates it")
+	await _click_control(maps._play_btns[0])
+	var detail = maps._detail
+	_check(is_instance_valid(detail) and detail._mod_btns.has("mod_iron_economy"), "briefing offers owned modifiers")
+	await _click_control(detail._customize)
+	var modifier: Button = detail._mod_btns["mod_iron_economy"]
+	detail._right_scroll.ensure_control_visible(modifier)
+	await get_tree().process_frame
+	await _click_control(modifier)
+	_check(Progression.get_active_modifier() == "mod_iron_economy", "clicking a modifier chip activates it")
+	await _click_control(detail._back_btn)
+	await _click_control(maps._filter_toggle)
+	var last_filter: Button = maps._filter_btns.uncompleted
+	_check(last_filter.get_node(last_filter.focus_next) == maps._filter_btns.all, "filter Tab wraps without entering the gallery")
+	await _click_control(maps._filter_btns.all)
+	_check(not maps._filter_popup.visible and maps._active_filter == "all", "filter collapses after selection")
 	Progression.set_setting("reduce_motion",true)
 	var first: Button = maps._play_btns[0]
 	var plaza: Button = maps._play_btns[3]
@@ -611,8 +621,13 @@ func _test_modifier_clicks() -> void:
 	plaza.grab_focus()
 	await get_tree().process_frame
 	_check(maps._scroll.get_global_rect().encloses(plaza.get_global_rect()),"keyboard focus reveals the full Plaza action")
+	maps._cards[0].fav_btn.grab_focus()
+	maps._step_by(1)
+	await get_tree().process_frame
+	_check(maps._cards[6].fav_btn.has_focus(), "paging keeps favorite focus on the visible page")
+	_check(maps._scroll.scroll_horizontal == maps._step, "Next opens districts 7 to 12")
 	await _click_control(maps._previous)
-	_check(maps._scroll.scroll_horizontal < maps._step * (4-maps._columns), "Previous browses back without launching a map")
+	_check(maps._scroll.scroll_horizontal == 0, "Previous browses back without launching a map")
 	Progression.set_setting("reduce_motion",false)
 	await _unmount(maps)
 	Progression.set_active_modifier("")

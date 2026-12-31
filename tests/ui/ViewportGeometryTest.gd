@@ -142,13 +142,15 @@ func _check_map_rotation() -> void:
 		var region: Rect2 = maps._scroll.get_global_rect()
 		_check(plaza.has_focus() and region.encloses(plaza.get_global_rect()),
 			"%s: Plaza stays focused and visible after resizing" % str(dimensions))
-		_check(region.end.y <= maps._mod_scroll.get_global_rect().position.y,
-			"%s: returning players can reach challenge controls" % str(dimensions))
+		_check(region.end.y <= maps._filter_toggle.get_global_rect().position.y,
+			"%s: filters leave the map previews clear" % str(dimensions))
+		var visible_cards := 0
 		for card in maps._card_container.get_children():
-			var d: Label = card.description
-			_check(d.visible and d.get_visible_line_count() == d.get_line_count()
-				and not card.difficulty.get_rect().intersects(card.title.get_rect()),
+			if region.grow(1).encloses(card.get_global_rect()):
+				visible_cards += 1
+			_check(card.title.visible and card.thumb.visible and card.title.get_rect().position.y >= card.thumb.get_rect().end.y - 2.,
 				"%s: readable %s card with challenges unlocked" % [str(dimensions),card.title.text])
+		_check(visible_cards == 6, "six districts fit %s after resizing" % dimensions)
 	await _unmount(maps)
 	profile.unlocked = original
 
@@ -484,9 +486,17 @@ func _check_menu_and_end(label: String, w: int, h: int) -> void:
 	for child in map_sel._card_container.get_children():
 		if child is PanelContainer:
 			cards += 1
-			var d: Label = child.description
-			_check(d.visible and d.get_rect().end.y < child.play.position.y and d.get_visible_line_count() == d.get_line_count(),
-				"%s: full description fits above Play for %s" % [label, child.title.text])
+			_check(child.play.get_global_rect().encloses(child.thumb.get_global_rect()) and child.thumb.size.y >= 48.,
+				"%s: map artwork is a full touch target for %s" % [label, child.title.text])
+	if mvp.x >= 490:
+		var gallery: Rect2 = map_sel._scroll.get_global_rect().grow(1.)
+		for idx in 6:
+			var tile: Control = map_sel._cards[idx]
+			_check(gallery.encloses(tile.get_global_rect()), "%s: district %d fully visible" % [label, idx])
+			if idx >= 3:
+				var upper: Control = map_sel._cards[idx - 3]
+				_check(tile.position.x == upper.position.x and tile.position.y >= upper.get_rect().end.y,
+					"%s: two non-overlapping rows in column %d" % [label, idx - 3])
 	var expected_maps: int = preload("res://data/maps.gd").MAPS.size()
 	_check(cards == expected_maps, "%s: map select shows %d maps (got %d)" % [label, expected_maps, cards])
 	# Every Play button must be reachable at every supported landscape size.

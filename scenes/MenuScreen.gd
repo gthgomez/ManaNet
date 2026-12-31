@@ -26,6 +26,7 @@ var _archive := UI.button("Threat Archive", _open_archive, "nav", 15)
 var _operations := UI.button("City grid", _open_grid, "on", 15)
 var _story_btn := UI.button("Story", _open_story, "gold", 15)
 var _resume: Button
+var _quick_play: Button
 var _library: PanelContainer
 var _billboard := 0.
 var _messages: Array[String] = []
@@ -42,6 +43,18 @@ func _process(delta: float) -> void:
 		_billboard = 0.
 		_messages.append(_messages.pop_front())
 		_sentinel.text = _messages[0]
+
+func _replay_last(map_id: int, mode: String) -> void:
+	if has_meta("leaving") or Progression.has_pending_run():
+		return
+	if not Progression.checkpoint().is_empty():
+		_resume_checkpoint()
+		return
+	Progression.pending_map_id = map_id
+	Progression.pending_mode = mode
+	Progression.pending_resume = ""
+	Progression.pending_story_mission_id = ""
+	UI.go(self, "res://scenes/GameScreen.tscn")
 
 func _resume_checkpoint() -> void:
 	var record := Progression.checkpoint()
@@ -145,6 +158,17 @@ func _ready() -> void:
 		order.insert(4, _resume)
 		_play_btn.text = "Map Explorer"
 		UI.style(_play_btn, "nav", 20)
+	if saved.is_empty() and not Progression.has_pending_run():
+		var prefs := preload("res://ui/MapExplorerData.gd").load_prefs()
+		var last_id := int(prefs.last_map_id)
+		if last_id >= 0 and last_id < Maps.MAPS.size():
+			var mode := str(prefs.last_mode)
+			_quick_play = UI.button("Quick Play  ·  %s  /  %s" % [Maps.MAPS[last_id].name, mode.capitalize()],
+				_replay_last.bind(last_id, mode), "nav", 15)
+			_quick_play.clip_text = true
+			_actions.add_child(_quick_play)
+			_actions.move_child(_quick_play, 1)
+			order.insert(5, _quick_play)
 	if Progression.has_pending_run():
 		_retry = UI.button(BrandCopy.SAVE_RETRY, _retry_save, "warn")
 		_retry.name = "RetrySaveBtn"
@@ -217,7 +241,7 @@ func _apply_layout() -> void:
 	var play_h := action_h if _resume else (50 if small else 70)
 	if _resume:
 		_resume.custom_minimum_size.y = action_h
-	var actions_h := play_h+(action_h+gap)*(2+int(_retry != null)+int(_resume != null))
+	var actions_h := play_h+(action_h+gap)*(2+int(_retry != null)+int(_resume != null)+int(_quick_play != null))
 	var footer := 0 if small else 68
 	var y := minf(h*.47,h-actions_h-footer-Layout.bottom_margin(size,self))
 	_actions.add_theme_constant_override("separation",gap)

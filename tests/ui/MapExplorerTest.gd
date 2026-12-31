@@ -239,7 +239,7 @@ func _test_gallery_and_filters() -> void:
 			"district %d uses the playable road" % card.map_id)
 	screen._seek(0, false)
 	screen._step_by(1)
-	_check(screen._destination == screen._columns, "Next moves one full gallery page")
+	_check(screen._destination == 6, "Next moves one full gallery page")
 	screen._seek(0, false)
 
 	# Favorites empty state and recovery
@@ -308,17 +308,13 @@ func _test_detail_and_save_protection() -> void:
 	var screen: Node = get_tree().current_scene
 	if not is_instance_valid(screen) or str(screen.name) != "MapSelectScreen":
 		screen = await _open_explorer_scene()
-	# Quick Play with an active save must route to detail view (never silently overwrite).
+	# A save takes priority over the home shortcut, including after selecting another map.
 	Data.remember_selection(0, "hard")
-	screen._prefs = Data.load_prefs()
-	if screen._quick_play_btn != null:
-		screen._quick_play()
-		await get_tree().process_frame
-		_check(is_instance_valid(screen._detail) and screen._detail.map_id == 0, "Quick Play with existing save opens detail view safely")
-		if is_instance_valid(screen._detail):
-			screen._detail._handle_back()
-			await get_tree().process_frame
-
+	var home = load("res://scenes/MenuScreen.tscn").instantiate()
+	get_tree().root.add_child(home)
+	await get_tree().process_frame
+	_check(home._quick_play == null and is_instance_valid(home._resume), "Continue replaces Quick Play when a checkpoint exists")
+	await _unmount(home)
 	var s_curve_idx: int = screen.ORDER.find(0)
 	screen._reveal_map(0)
 	await get_tree().process_frame

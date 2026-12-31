@@ -215,8 +215,10 @@ def mobile_purchase():
     """A complete small-screen purchase with real inputs and no state injection."""
     wait("h.play", 90)
     tap("play")
-    wait("h.nextMaps && h.map3.x > h.width")
+    wait("h.nextMaps && h.map3.x < h.width && h.map3.y > h.map0.y && h.map6.x > h.width")
     tap("nextMaps")
+    wait("h.map11.x < h.width && h.map3.x < 0")
+    tap("prevMaps")
     wait("h.map3.x > 0 && h.map3.x < h.width")
     capture("plaza-page")
     open_detail_and_start("map3", "Arcana Plaza", action=tap, capture_name="plaza-detail")
@@ -288,7 +290,7 @@ def swipe_to_plaza():
     tap("back")
     wait("h.play")
     tap("play")
-    wait("h.map3 && h.map3.x > h.width")
+    wait("h.map3 && h.map3.x < h.width && h.map6.x > h.width")
 
     # Playwright's touchscreen.tap has no drag companion. Use Chromium's
     # input domain to send a finger across the center of the card row.
@@ -301,7 +303,10 @@ def swipe_to_plaza():
         page.wait_for_timeout(32)
     session.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
     session.detach()
-    wait("h.map3.x > 0 && h.map3.x < h.width && h.map0.x < 0")
+    wait("h.map6.x > 0 && h.map11.x < h.width && h.map0.x < 0")
+    capture("swipe-second-page")
+    tap("prevMaps")
+    wait("h.map3.x > 0 && h.map3.x < h.width && h.prevMaps.disabled")
     capture("swipe-plaza")
     open_detail_and_start("map3", "Arcana Plaza", "beginner", action=tap, capture_name="touch-plaza-detail")
     capture("touch-plaza")
@@ -495,7 +500,7 @@ def browse_menus():
     click("back")
     wait("h.play")
     click("play")
-    wait("h.nextMaps && h.map3.x > h.width")
+    wait("h.nextMaps && h.map3.x < h.width && h.map3.y > h.map0.y && h.map6.x > h.width")
     capture("sectors")
     page.mouse.move(350, 210)
     page.mouse.wheel(0, 110)
