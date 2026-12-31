@@ -200,9 +200,14 @@ func _test_all_16_ui_launches() -> void:
 				await get_tree().process_frame
 			_check(d.selected_mode == mode, "matrix UI selected mode %s on map %d" % [mode, map_id])
 			var expected := Data.starting_summary(map_id, mode, Progression.get_run_config())
-			_check(str(Maps.MAPS[map_id].name) in d._summary_lbl.text, "matrix summary includes map name for %d/%s" % [map_id, mode])
-			_check(str(expected.gold) + "c" in d._summary_lbl.text, "matrix summary includes gold %dc for %d/%s" % [expected.gold, map_id, mode])
-			_check(str(expected.lives) + " HP" in d._summary_lbl.text, "matrix summary includes lives %d for %d/%s" % [expected.lives, map_id, mode])
+			_check(str(Maps.MAPS[map_id].name).to_upper() == d._title_lbl.text, "briefing identifies map %d" % map_id)
+			_check(d._credits.text == "%d starting Credits" % expected.gold, "starting Credits match %d/%s" % [map_id, mode])
+			_check("%d Integrity" % expected.lives in diff_btn.text and "%d waves" % expected.waves in diff_btn.text, "card shows real run conditions")
+			_check(d._start_btn.text == "Start " + mode.capitalize() and diff_btn.button_pressed, "Start names selected difficulty")
+			_check(not d._detail_panel.visible and not d._mode_row.visible, "advanced details collapsed")
+			d._rules.pressed.emit()
+			_check(d._detail_panel.visible and "Wave %d boss" % expected.waves in d._detail_lbl.text, "boss details match selected goal")
+			d._rules.pressed.emit()
 			# Press the real Start button and wait for the production scene transition.
 			d._start_btn.emit_signal("pressed")
 			var game := await _wait_for_scene("GameScreen")
@@ -339,8 +344,8 @@ func _test_detail_and_save_protection() -> void:
 		d._start_btn.emit_signal("pressed")
 		await get_tree().process_frame
 		_check(d._confirming_overwrite, "overwrite confirmation re-opened for Escape test")
-		var handled: bool = d.handle_cancel()
-		_check(handled and not d._confirming_overwrite and is_instance_valid(screen._detail), "Escape cancels confirmation without closing detail view")
+		await _escape()
+		_check(is_instance_valid(screen._detail) and not d._confirming_overwrite, "Escape cancels confirmation without closing detail view")
 		Progression.load_profile()
 		var after_cancel := Progression.checkpoint()
 		_check(int(after_cancel.get("map", -1)) == int(before_snap.get("map", -2))
@@ -348,16 +353,21 @@ func _test_detail_and_save_protection() -> void:
 			and int(after_cancel.get("wave", -1)) == int(before_snap.get("wave", -2))
 			and str(after_cancel.get("id", "")) == str(before_snap.get("id", "")),
 			"reloaded profile preserves original checkpoint verbatim after cancel")
-		# Strategic intel toggle
-		d._toggle_intel()
+		d._rules.pressed.emit()
+		await _escape()
+		_check(is_instance_valid(screen._detail) and not d._detail_panel.visible, "Escape closes only boss details")
+		d._customize.pressed.emit()
+		d._intel_toggle.pressed.emit()
 		_check(d._intel_box.visible, "strategic intel toggles open")
 		# Tower Codex opens and closes cleanly
-		screen._open_codex()
+		d._codex_btn.pressed.emit()
 		await get_tree().process_frame
 		_check(is_instance_valid(screen._codex), "Tower Codex opens from MapDetailView")
-		screen._close_codex()
+		await _escape()
 		await get_tree().process_frame
 		_check(not is_instance_valid(screen._codex) and is_instance_valid(screen._detail), "Tower Codex closes back to MapDetailView")
+		await _escape()
+		_check(is_instance_valid(screen._detail) and d._diff_grid.visible and d.selected_mode == "hard", "Escape leaves Customize and restores selection")
 		# Back returns to gallery and preserves focus
 		d._back_btn.emit_signal("pressed")
 		await get_tree().process_frame
@@ -420,6 +430,14 @@ func _test_detail_and_save_protection() -> void:
 	Progression.get_profile()["checkpoint"] = {}
 	Progression.save_profile()
 
+func _escape() -> void:
+	for down in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = KEY_ESCAPE
+		event.pressed = down
+		get_viewport().push_input(event)
+		await get_tree().process_frame
+
 func _test_viewports() -> void:
 	for vp in VIEWPORTS:
 		get_tree().root.content_scale_size = vp
@@ -432,4 +450,8 @@ func _test_viewports() -> void:
 		await get_tree().process_frame
 		_check(is_instance_valid(screen._detail) and screen._detail.size.x <= vp.x + 1.0, "%s detail fits viewport width" % str(vp))
 		_check(screen._detail._start_btn.get_global_rect().end.y <= vp.y + 1.0, "%s Start CTA visible inside viewport" % str(vp))
+		var detail = screen._detail
+		for card in detail._diff_btns.values():
+			_check(detail._right_scroll.get_global_rect().grow(1).encloses(card.get_global_rect()), "%s visible %s" % [vp, card.text])
+		_check(detail._right_scroll.get_global_rect().grow(1).encloses(detail._rules.get_global_rect()), "%s rules visible without scrolling" % str(vp))
 		await _unmount(screen)

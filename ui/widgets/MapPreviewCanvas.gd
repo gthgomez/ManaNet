@@ -134,7 +134,7 @@ func _draw() -> void:
 			draw_line(tip - dir * 6.0 - side * 4.5, tip, Color("eff6ffaa"), 1.5, true)
 
 	# Animated pulse dots (only when motion allowed)
-	if _animate and _show_overlays:
+	if _animate:
 		for k in 3:
 			var t := fposmod(_pulse + float(k) / 3.0, 1.0)
 			var p := offset + _sample(t) * s

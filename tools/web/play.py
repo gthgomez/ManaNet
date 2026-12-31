@@ -182,8 +182,20 @@ def open_detail_and_start(map_key, expected_title, mode="beginner", action=None,
     for m in ("beginner", "standard", "hard", "expert"):
         if f"diff_{m}" not in hud():
             raise RuntimeError(f"Missing difficulty card diff_{m} on {expected_title}")
+    if capture_name:
+        wait("h.startingCredits && h.detailRules && !h.detailInfo && !h.network")
+        act("diff_expert")
+        wait("h.detailStart.text === 'Start Expert' && !h.credits")
+        act("detailRules")
+        wait("h.detailInfo && h.detailInfo.text.includes('Wave 60 boss')")
+        act("detailRules")
+        wait("!h.detailInfo")
+        act("customize")
+        wait("h.network && h.detailOverlay && !h.diff_beginner")
+        act("customize")
+        wait("h.diff_beginner && !h.network && h.detailStart.text === 'Start Expert'")
     act(f"diff_{mode}")
-    wait(f"h.detailInfo && h.detailInfo.text.toLowerCase().includes({json.dumps(mode)})", 10)
+    wait(f"h.detailStart.text === {json.dumps('Start ' + mode.capitalize())} && !h.credits", 10)
     if capture_name:
         capture(capture_name)
     act("detailStart")

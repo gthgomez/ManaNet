@@ -102,7 +102,7 @@ static func load_prefs() -> Dictionary:
 		"last_map_id": -1,
 		"last_mode": "beginner",
 		"recent_maps": [],
-		"show_overlays": true,
+		"show_overlays": false,
 	}
 	var path := _prefs_path()
 	if not FileAccess.file_exists(path):

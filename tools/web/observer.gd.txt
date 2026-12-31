@@ -77,6 +77,8 @@ func _process(delta: float) -> void:
 				show_control(out, "detailConfirmGo", d._confirm_go_btn)
 				show_control(out, "detailSummary", d._summary_lbl)
 				show_control(out, "detailInfo", d._detail_lbl)
+				show_control(out, "detailRules", d._rules)
+				show_control(out, "startingCredits", d._credits)
 				show_control(out, "customize", d._customize)
 				show_control(out, "network", d._network_btn)
 				show_control(out, "detailFavorite", d._fav_btn)

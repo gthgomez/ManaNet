@@ -139,6 +139,8 @@ func _ready() -> void:
 	resized.connect(_apply_layout)
 	_apply_layout()
 	var requested := ORDER.find(Progression.focus_sector)
+	if requested < 0:
+		requested = ORDER.find(int(_prefs.last_map_id))
 	Progression.focus_sector = -1
 	_play_btns[maxi(requested, 0)].grab_focus()
 
@@ -404,15 +406,6 @@ func _input(event: InputEvent) -> void:
 			_step_by(1 if event.button_index in [MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_WHEEL_RIGHT] else -1)
 			get_viewport().set_input_as_handled()
 
-func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("ui_cancel"):
-		if is_instance_valid(_codex):
-			_close_codex()
-			get_viewport().set_input_as_handled()
-		elif is_instance_valid(_detail):
-			if _detail.handle_cancel():
-				get_viewport().set_input_as_handled()
-
 func _on_card_selected(map_id: int) -> void:
 	var button: Button = _play_btns[ORDER.find(map_id)]
 	if _filter_popup.visible or has_meta("leaving") or not _scroll.visible or not _scroll.get_global_rect().has_point(button.get_global_rect().get_center()):
@@ -480,6 +473,8 @@ func _close_codex() -> void:
 	_codex = null
 	if is_instance_valid(_detail):
 		_detail.show()
+		if _detail._codex_btn.is_visible_in_tree():
+			_detail._codex_btn.grab_focus()
 
 func _set_gallery_visible(vis: bool) -> void:
 	_top_bar.visible = vis
@@ -498,6 +493,8 @@ func _set_gallery_visible(vis: bool) -> void:
 		_rebuild_visible_order()
 
 func _on_back_signal() -> void:
+	# FocusManager routes Escape and controller Back through this single path.
+	get_viewport().set_input_as_handled()
 	if is_instance_valid(_codex):
 		_close_codex()
 	elif is_instance_valid(_detail):
