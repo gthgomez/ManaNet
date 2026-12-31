@@ -96,7 +96,12 @@ func _ready() -> void:
 	_settings_btn.pressed.connect(UI.go.bind(self, "res://scenes/SettingsScreen.tscn"))
 	add_child(_archive)
 	add_child(_operations)
-	add_child(_story_btn)
+	_settings_btn.reparent(self)
+	_actions.add_child(_story_btn)
+	_actions.move_child(_story_btn, 1)
+	_story_btn.text = "Story campaign"
+	UI.style(_story_btn, "selected", 20)
+	_play_btn.accessibility_description = "Choose a district and campaign difficulty"
 	add_child(_rp_pill)
 	_mute_pill.add_theme_stylebox_override("panel", UI.plate(Color("0c192bef"), UI.EDGE))
 	_mute_btn.text = "Sound"
@@ -109,13 +114,13 @@ func _ready() -> void:
 	_mute_pill.add_child(_mute_btn)
 	add_child(_mute_pill)
 	_refresh_history()
-	var order := [_mute_btn,_story_btn,_archive,_operations,_play_btn,_base_btn,_settings_btn]
+	var order := [_mute_btn,_settings_btn,_archive,_operations,_play_btn,_story_btn,_base_btn]
 	var saved := Progression.checkpoint()
 	var online := 0
 	for district in preload("res://ui/widgets/CityNetwork.gd").districts(Progression.get_profile()):
 		online += int(district.saved > 0)
 	var next_unlock := preload("res://ui/MapExplorerData.gd").next_unlock_summary(Progression.get_profile())
-	var greeting := "SENTINEL-07 READY — SELECT A DISTRICT" if Progression.get_profile().get("run_history", []).is_empty() else BrandCopy.sentinel_status_line()
+	var greeting := "CHOOSE A MAP OR FOLLOW THE STORY" if Progression.get_profile().get("run_history", []).is_empty() else BrandCopy.sentinel_status_line()
 	_messages.assign([greeting, "%d / %d DISTRICTS ONLINE" % [online, Maps.MAPS.size()]])
 	if int(next_unlock.get("cost", 0)) > 0:
 		var unlock_msg := "READY: %s" % next_unlock.label if bool(next_unlock.ready) else "NEXT: %s (%d/%d)" % [next_unlock.label, int(next_unlock.banked), int(next_unlock.cost)]
@@ -137,7 +142,7 @@ func _ready() -> void:
 		_messages.push_front(saved_meta)
 		_actions.add_child(_resume)
 		_actions.move_child(_resume, 0)
-		order.insert(3, _resume)
+		order.insert(4, _resume)
 		_play_btn.text = "Map Explorer"
 		UI.style(_play_btn, "nav", 20)
 	if Progression.has_pending_run():
@@ -151,7 +156,7 @@ func _ready() -> void:
 	FocusManager.set_neighbor(_mute_btn,"right",_play_btn)
 	resized.connect(_apply_layout)
 	_apply_layout()
-	FocusManager.register_initial_focus(_resume if _resume else _play_btn)
+	FocusManager.register_initial_focus(_retry if _retry else (_resume if _resume else _play_btn))
 
 func _toggle_sound(enabled: bool) -> void:
 	if not Progression.set_setting("audio_muted", not enabled):
@@ -206,9 +211,9 @@ func _apply_layout() -> void:
 	var narrow := w < 520
 	var available := w-2*margin
 	var logo_w := minf(available, minf(w*(.77 if narrow else .47),h*.93))
-	var bw := minf(available,clampf(w*.32,250,430))
+	var bw := minf(available,clampf(w*.36,250,450))
 	var gap := 6 if small else 12
-	var action_h := 48 if small else 53
+	var action_h := 48 if small else 60
 	var play_h := action_h if _resume else (50 if small else 70)
 	if _resume:
 		_resume.custom_minimum_size.y = action_h
@@ -218,13 +223,13 @@ func _apply_layout() -> void:
 	_actions.add_theme_constant_override("separation",gap)
 	_play_btn.custom_minimum_size.y = play_h
 	_play_btn.add_theme_font_size_override("font_size",18 if _resume else (25 if small else 34))
-	for btn in [_base_btn, _settings_btn]:
+	for btn in [_base_btn, _story_btn]:
 		btn.custom_minimum_size.y = action_h
 		btn.add_theme_font_size_override("font_size",17 if small else 20)
 	_center(_actions,y,bw,actions_h)
 	_logo.visible = y > top+74
 	_center(_logo,maxf(top+53,y*.39),logo_w,maxf(0.,minf(logo_w/8.,minf(y-top-58,y*.31))))
-	_tagline.visible = not small and not narrow and y > 215
+	_tagline.visible = not small and not narrow and y > 252
 	_tagline.add_theme_font_size_override("font_size",clampi(int(w*.014),12,18))
 	_center(_tagline,y*.69,w,28)
 	_sentinel.visible = y > 183
@@ -238,15 +243,21 @@ func _apply_layout() -> void:
 	UI.compact_balance(_rp_pill,narrow)
 	var pw := 94.0 if narrow else 154.0
 	Layout.apply_rect(_rp_pill,Rect2(w-margin-pw,top,pw,48))
-	var block := minf(420.,available-pw-126.)
+	var block := minf(520.,available-pw-126.)
 	var aw := floorf((block-10.)/3.)
-	_story_btn.text = "Story"
-	_operations.text = "City grid" if aw >= 104 else "City"
-	for button in [_story_btn,_archive,_operations]:
+	_settings_btn.text = "Settings" if aw >= 104 else ""
+	_settings_btn.tooltip_text = "Settings"
+	_settings_btn.accessibility_name = "Settings"
+	for state in ["normal", "hover", "pressed", "disabled"]:
+		var surface := _settings_btn.get_theme_stylebox(state)
+		surface.content_margin_left = 6
+		surface.content_margin_right = 6
+	_operations.text = "City & trials" if aw >= 135 else "City"
+	for button in [_settings_btn,_archive,_operations]:
 		button.add_theme_font_size_override("font_size",12 if aw < 95 else 14)
-	_archive.text = "Intel & Towers" if aw >= 132 else "Intel"
+	_archive.text = "Armory & threats" if aw >= 146 else "Intel"
 	var start := margin+118+(available-118-pw-block)*.5
-	Layout.apply_rect(_story_btn, Rect2(start,top,aw,48))
+	Layout.apply_rect(_settings_btn, Rect2(start,top,aw,48))
 	Layout.apply_rect(_archive, Rect2(start+aw+5,top,aw,48))
 	Layout.apply_rect(_operations, Rect2(start+(aw+5)*2,top,aw,48))
 	Layout.apply_rect(_mute_pill,Rect2(margin,top,118,48))
@@ -297,7 +308,7 @@ func _open_archive() -> void:
 	_mute_pill.hide()
 	_archive.hide()
 	_operations.hide()
-	_story_btn.hide()
+	_settings_btn.hide()
 	_library = PanelContainer.new()
 	var frame_style := UI.plate(Color("0c192b"), UI.EDGE)
 	frame_style.set_content_margin_all(12)
@@ -381,7 +392,7 @@ func _close_archive() -> void:
 	_mute_pill.show()
 	_archive.show()
 	_operations.show()
-	_story_btn.show()
+	_settings_btn.show()
 	_archive.grab_focus()
 
 func _unhandled_input(event: InputEvent) -> void:

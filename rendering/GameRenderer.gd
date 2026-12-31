@@ -552,7 +552,7 @@ func _draw_mana_network(now_ms: int, shake: Vector2, motion: bool) -> void:
 		else:
 			draw_dashed_line(a, b, col, 2.2, 8.0)
 	# Placement-time connection preview
-	if view_state and view_state.placement_active and view_state.placement_tower_type != "":
+	if view_state and view_state.placement_active and not view_state.waiting_for_move and view_state.placement_tower_type != "":
 		var gpos: Vector2 = view_state.placement_ghost_pos
 		var gtype: String = view_state.placement_tower_type
 		for tower in game_state.towers:
@@ -617,7 +617,7 @@ func _draw() -> void:
 	_draw_effects(now_ms, shake)
 	if view_state == null or view_state.particles:
 		_draw_particles(now_ms, shake)
-	if view_state and view_state.placement_active and view_state.placement_tower_type != "":
+	if view_state and view_state.placement_active and not view_state.waiting_for_move and view_state.placement_tower_type != "":
 		draw_placement_ghost(
 			view_state.placement_ghost_pos,
 			view_state.placement_tower_type,

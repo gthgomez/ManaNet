@@ -47,7 +47,7 @@ func _init(map: Dictionary, launch: Callable, p_progress: Dictionary = {}, p_fav
 		sub_txt = "BEST W%d · %s" % [best_w, sub_txt]
 	subtitle = UI.label(sub_txt, 11, UI.MINT if best_w > 0 else UI.DIM, true)
 	UI.font(subtitle, best_w > 0, 1)
-	description = UI.label(str(map.desc), 14, UI.BODY, false, true)
+	description = UI.label(str(map.desc), 16, UI.BODY, false, true)
 	description.clip_text = true
 	difficulty = UI.label(RANK[rank], 11, TONE[rank], true)
 	difficulty.tooltip_text = "Map complexity (independent of campaign difficulty): %s" % Data.MAP_RECOMMEND_REASON.get(map.id, Data.COMPLEXITY_HINT.get(rank, ""))
@@ -56,11 +56,13 @@ func _init(map: Dictionary, launch: Callable, p_progress: Dictionary = {}, p_fav
 	play = UI.button("SELECT", launch, "gold", 18)
 	play.accessibility_name = "Select %s" % map.name
 	play.tooltip_text = "Explore %s and choose difficulty" % map.name
-	fav_btn = UI.button("Fav" if _is_fav else "+ Fav", _toggle_fav, "gold" if _is_fav else "quiet", 11)
+	fav_btn = UI.button("Fav" if _is_fav else "+ Fav", _toggle_fav, "gold" if _is_fav else "quiet", 14)
 	fav_btn.accessibility_name = "Remove %s from favorites" % map.name if _is_fav else "Favorite %s" % map.name
 	fav_btn.tooltip_text = fav_btn.accessibility_name
 	for item in [thumb, title, subtitle, difficulty, medals, description, play, fav_btn]:
 		body.add_child(item)
+		if item != play and item != fav_btn:
+			item.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		if item is Label:
 			item.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			item.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -78,6 +80,17 @@ func _init(map: Dictionary, launch: Callable, p_progress: Dictionary = {}, p_fav
 		save_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		save_badge.tooltip_text = "Saved %s · %s" % [p_saved.get("label", ""), str(p_saved.get("mode", "")).capitalize()]
 		body.add_child(save_badge)
+	# Use button release semantics so a swipe through the gallery never opens a map.
+	var inspect := Button.new()
+	inspect.flat = true
+	inspect.focus_mode = Control.FOCUS_NONE
+	inspect.mouse_filter = Control.MOUSE_FILTER_PASS
+	inspect.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	inspect.accessibility_name = play.accessibility_name
+	inspect.pressed.connect(launch)
+	body.add_child(inspect)
+	body.move_child(inspect, 0)
+	inspect.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	play.focus_entered.connect(_highlight)
 	play.focus_exited.connect(_highlight)
 	play.mouse_entered.connect(_highlight)
@@ -88,7 +101,7 @@ func _init(map: Dictionary, launch: Callable, p_progress: Dictionary = {}, p_fav
 func set_favorite(fav: bool) -> void:
 	_is_fav = fav
 	fav_btn.text = "Fav" if fav else "+ Fav"
-	UI.style(fav_btn, "gold" if fav else "quiet", 11)
+	UI.style(fav_btn, "gold" if fav else "quiet", 14)
 	fav_btn.tooltip_text = "Remove from favorites" if fav else "Add to favorites"
 	fav_btn.accessibility_name = fav_btn.tooltip_text
 
@@ -119,9 +132,9 @@ func _arrange() -> void:
 	var width := w - pad * 2.0
 	var ph := 48.0 if compact else 50.0
 	var title_h := 30.0
-	var sub_h := 20.0 if detail else 0.0
+	var sub_h := 24.0 if detail else 0.0
 	var medal_h := 24.0
-	var desc_h := 48.0 if compact else 64.0
+	var desc_h := 36.0 if compact else 48.0
 	var art_h := clampf(h - pad * 2.0 - ph - title_h - sub_h - medal_h - desc_h - 42.0, 0.0, 220.0)
 	var y := pad
 	thumb.visible = art_h >= 40.0
@@ -137,8 +150,8 @@ func _arrange() -> void:
 		save_badge.visible = true
 		save_badge.position = Vector2(12, (40.0 if flag and flag.visible else 12.0)) if thumb.visible else Vector2(pad, 6)
 		save_badge.size = Vector2(116, 23)
-	fav_btn.position = Vector2(w - 64.0, 10)
-	fav_btn.size = Vector2(54, 34)
+	fav_btn.position = Vector2(w - 82.0, 10)
+	fav_btn.size = Vector2(72, 46)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", clampi(int(width / 10.0), 15, 22) if not compact else 16)
 	title.position = Vector2(pad, y)
@@ -146,7 +159,7 @@ func _arrange() -> void:
 	y += title_h
 	subtitle.visible = detail
 	if detail:
-		subtitle.add_theme_font_size_override("font_size", 10 if w < 265 else 11)
+		subtitle.add_theme_font_size_override("font_size", 12 if w < 265 else 14)
 		subtitle.position = Vector2(pad, y)
 		subtitle.size = Vector2(width, sub_h)
 		y += sub_h

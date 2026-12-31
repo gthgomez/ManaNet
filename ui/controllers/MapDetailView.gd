@@ -56,11 +56,11 @@ var _detail_panel: PanelContainer
 var _detail_lbl: Label
 
 var _mode_row: HBoxContainer
-var _campaign_btn: Button
 var _endless_btn: Button
 var _network_btn: Button
 var _mode_hint: Label
 
+var _customize: Button
 var _mod_wrap: HFlowContainer
 var _mod_btns: Dictionary = {}
 var _mod_note: Label
@@ -187,7 +187,7 @@ func _build_ui() -> void:
 	info_row.add_theme_constant_override("separation", 6)
 	_left_col.add_child(info_row)
 
-	_desc_lbl = UI.label(str(map_def.desc), 13, UI.BODY, false, true)
+	_desc_lbl = UI.label(str(map_def.desc), 16, UI.BODY, false, true)
 	_desc_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	info_row.add_child(_desc_lbl)
 
@@ -211,7 +211,7 @@ func _build_ui() -> void:
 	_right_col.add_theme_constant_override("separation", 7)
 	_right_scroll.add_child(_right_col)
 
-	var diff_hdr := UI.label("CHOOSE DIFFICULTY", 12, UI.SUN, true)
+	var diff_hdr := UI.label("CHOOSE DIFFICULTY", 16, UI.SUN, true)
 	_right_col.add_child(diff_hdr)
 
 	_diff_grid = GridContainer.new()
@@ -234,22 +234,17 @@ func _build_ui() -> void:
 	_detail_panel.add_theme_stylebox_override("panel", UI.plate(Color("0e2035"), Color("354d67"), 1, 8, 8))
 	_right_col.add_child(_detail_panel)
 
-	_detail_lbl = UI.label("", 12, UI.BODY, false, true)
+	_detail_lbl = UI.label("", 16, UI.BODY, false, true)
 	_detail_panel.add_child(_detail_lbl)
-
-	# --- Game Mode ---
-	var mode_hdr := UI.label("GAME MODE", 12, UI.MINT, true)
-	_right_col.add_child(mode_hdr)
 
 	_mode_row = HBoxContainer.new()
 	_mode_row.add_theme_constant_override("separation", 6)
 	_right_col.add_child(_mode_row)
 
-	_campaign_btn = UI.button("Campaign", func(): pass, "selected", 12)
-	_campaign_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_campaign_btn.clip_text = true
-	_campaign_btn.custom_minimum_size = Vector2(0, 40)
-	_mode_row.add_child(_campaign_btn)
+	_customize = UI.button("Customize  +", _toggle_options, "selected", 16)
+	_customize.custom_minimum_size.y = 56
+	_customize.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_mode_row.add_child(_customize)
 
 	_endless_btn = UI.button("Endless", _on_endless_pressed, "quiet", 12)
 	_endless_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -262,16 +257,13 @@ func _build_ui() -> void:
 	_network_btn.clip_text = true
 	_network_btn.custom_minimum_size = Vector2(0, 40)
 	_network_btn.tooltip_text = "Opt-in ruleset: nearby compatible defenders link (max 2 links) for mechanical synergies."
-	_mode_row.add_child(_network_btn)
+	_right_col.add_child(_network_btn)
 
-	_mode_hint = UI.label("", 11, UI.DIM, false, true)
+	_mode_hint = UI.label("", 15, UI.DIM, false, true)
 	_right_col.add_child(_mode_hint)
 
 	# --- Modifiers / Challenges ---
 	var unlocked: Array = Progression.get_profile().get("unlocked", [])
-	var mod_hdr := UI.label("CHALLENGES", 12, UI.ICE, true)
-	_right_col.add_child(mod_hdr)
-
 	_mod_wrap = HFlowContainer.new()
 	_mod_wrap.add_theme_constant_override("h_separation", 6)
 	_mod_wrap.add_theme_constant_override("v_separation", 6)
@@ -289,13 +281,16 @@ func _build_ui() -> void:
 		_mod_wrap.add_child(mbtn)
 		_mod_btns[mid] = mbtn
 
-	_mod_note = UI.label("", 11, UI.DIM, false, true)
+	_mod_note = UI.label("", 15, UI.DIM, false, true)
 	_right_col.add_child(_mod_note)
 	if _mod_btns.is_empty():
-		mod_hdr.text = "CHALLENGES (UNLOCK IN CYBER-DECK)"
 		_mod_note.text = "No challenge modifiers unlocked yet. Earn Shards to unlock modifiers in Cyber-Deck."
 		_mod_wrap.hide()
 
+	_mod_note.hide()
+	_mod_wrap.hide()
+	_mode_hint.hide()
+	_network_btn.hide()
 	# --- Optional Strategic Intel & Tower Codex ---
 	var intel_row := HBoxContainer.new()
 	intel_row.add_theme_constant_override("separation", 6)
@@ -327,7 +322,7 @@ func _build_ui() -> void:
 	_footer_vbox.add_theme_constant_override("separation", 5)
 	_footer.add_child(_footer_vbox)
 
-	_summary_lbl = UI.label("", 12, UI.ICE, true, true)
+	_summary_lbl = UI.label("", 15, UI.ICE, true, true)
 	_footer_vbox.add_child(_summary_lbl)
 
 	_cta_row = HBoxContainer.new()
@@ -370,12 +365,13 @@ func _wire_focus() -> void:
 	FocusManager.setup_dpad_neighbors(diff_list, false)
 	for b in diff_list:
 		b.focus_neighbor_top = _back_btn.get_path()
-		b.focus_neighbor_bottom = _start_btn.get_path()
+		b.focus_neighbor_bottom = _customize.get_path()
 	_back_btn.focus_neighbor_right = _fav_btn.get_path()
 	_back_btn.focus_neighbor_bottom = diff_list[0].get_path()
 	_fav_btn.focus_neighbor_left = _back_btn.get_path()
 	_fav_btn.focus_neighbor_bottom = diff_list[0].get_path()
-	_start_btn.focus_neighbor_top = diff_list[0].get_path()
+	_customize.focus_neighbor_top = diff_list[0].get_path()
+	_start_btn.focus_neighbor_top = _customize.get_path()
 	_resume_btn.focus_neighbor_top = diff_list[0].get_path()
 	_resume_btn.focus_neighbor_right = _start_btn.get_path()
 	_start_btn.focus_neighbor_left = _resume_btn.get_path()
@@ -404,10 +400,10 @@ func _apply_layout() -> void:
 	_summary_lbl.visible = not tiny
 	for m in _diff_btns:
 		var b: Button = _diff_btns[m]
-		b.custom_minimum_size.y = 42 if tiny else 56
-		b.add_theme_font_size_override("font_size", 11 if tiny else 13)
-	_start_btn.custom_minimum_size.y = 44 if tiny else Layout.MIN_TOUCH_HEIGHT
-	_resume_btn.custom_minimum_size.y = 44 if tiny else Layout.MIN_TOUCH_HEIGHT
+		b.custom_minimum_size.y = 48 if tiny else 68
+		b.add_theme_font_size_override("font_size", 13 if tiny or w < 810 else 16)
+	_start_btn.custom_minimum_size.y = 48 if tiny else 70
+	_resume_btn.custom_minimum_size.y = 48 if tiny else 70
 
 func _select_mode(mode: String) -> void:
 	selected_mode = mode
@@ -427,6 +423,21 @@ func _toggle_overlays() -> void:
 	Data.set_overlay_pref(next)
 	_preview.set_overlays(next)
 	_refresh_overlay_btn()
+
+func _toggle_options() -> void:
+	var expanded := not _mod_note.visible
+	_mod_note.visible = expanded
+	_mod_wrap.visible = expanded and not _mod_btns.is_empty()
+	_mode_hint.visible = expanded
+	_network_btn.visible = expanded
+	_customize.text = "Customize  -" if expanded else "Customize  +"
+	if not expanded:
+		_right_scroll.scroll_vertical = 0
+		return
+	# Wait for the newly visible rows to affect the scroll range.
+	await get_tree().process_frame
+	if is_inside_tree() and _mod_note.visible:
+		_right_scroll.scroll_vertical = int(_mode_row.position.y)
 
 func _toggle_intel() -> void:
 	_intel_box.visible = not _intel_box.visible
@@ -468,7 +479,7 @@ func _refresh_favorite() -> void:
 func _refresh_overlay_btn() -> void:
 	var on := bool(_prefs.get("show_overlays", true))
 	_overlay_btn.text = "Grid On" if on else "Grid Off"
-	UI.style(_overlay_btn, "selected" if on else "quiet", 11)
+	UI.style(_overlay_btn, "selected" if on else "quiet", 14)
 
 func _refresh_all() -> void:
 	_saved_info = Data.checkpoint_info(Progression.checkpoint())
@@ -499,12 +510,13 @@ func _refresh_all() -> void:
 		var s := Data.starting_summary(map_id, mode, cfg)
 		var earned := bool(medals.get(mode, false))
 		var status: String = str(Data.DIFFICULTY_RANK[mode]) + " Won" if earned else ("Best W%d" % int(best_by_mode.get(mode, 0)) if int(best_by_mode.get(mode, 0)) > 0 else "Unplayed")
-		btn.text = "%s  ·  %dW\n%d INT · %s" % [Data.DIFFICULTY_LABEL[mode], s.waves, s.lives, status]
+		var record := "Won" if earned else ("W%d" % int(best_by_mode[mode]) if int(best_by_mode.get(mode, 0)) > 0 else "New")
+		btn.text = "%s  /  %d waves\n%d Integrity  ·  %s" % [Data.DIFFICULTY_LABEL[mode], s.waves, s.lives, record]
 		btn.tooltip_text = "%s: %s" % [Data.DIFFICULTY_LABEL[mode], Data.DIFFICULTY_DESC[mode]]
 		btn.accessibility_name = "%s difficulty, %d waves, %d integrity, %s" % [Data.DIFFICULTY_LABEL[mode], s.waves, s.lives, status]
 		var accent: Color = DIFFICULTY_TONE.get(mode, UI.CYAN)
 		var is_sel: bool = mode == selected_mode
-		var fsize := 11 if size.y < 390 else 12
+		var fsize := 13 if size.y < 390 or size.x < 810 else 16
 		UI.style(btn, "selected" if is_sel else "nav", fsize)
 		var bg := Color(accent, 0.20) if is_sel else Color("0d1c30")
 		var border := accent if is_sel else Color(accent, 0.55)
@@ -518,21 +530,15 @@ func _refresh_all() -> void:
 	var final_boss_name := str(Director.ROSTER.get(final_boss_id, [final_boss_id])[0]) if final_boss_id != "" else ""
 	var int_note := " (override)" if sel.lives_override else ((" (-%d mod)" % sel.lives_penalty) if sel.lives_penalty > 0 else "")
 	var detail_lines := PackedStringArray([
-		"%s (%s medal) — %s" % [Data.DIFFICULTY_LABEL[selected_mode], Data.DIFFICULTY_RANK[selected_mode], Data.DIFFICULTY_DESC[selected_mode]],
-		"Start: %dc Credits (%dc base%s%s)  ·  %d Integrity%s  ·  %d waves  ·  %.1fx Shards" % [
-			sel.gold, sel.base_gold,
-			(" +%dc map" % sel.deployment_bonus) if sel.deployment_bonus > 0 else "",
-			(" %+dc perks/mods" % sel.extra_gold) if sel.extra_gold != 0 else "",
-			sel.lives,
-			int_note,
-			sel.waves, sel.rp_mult,
-		],
+		"%s  /  %.1fx Shards  /  %d Credits  /  %d Integrity%s" % [
+			Data.DIFFICULTY_LABEL[selected_mode], sel.rp_mult, sel.gold, sel.lives, int_note],
+		Data.DIFFICULTY_DESC[selected_mode],
 	])
 	if final_boss_name != "":
-		detail_lines.append("Final boss (Wave %d): %s" % [int(sel.waves), final_boss_name])
-	var dist_mech := preload("res://simulation/core/DistrictMechanics.gd").mechanic_summary(map_id)
-	if dist_mech != "":
-		detail_lines.append("District: " + dist_mech)
+		detail_lines.append("Wave %d boss  /  %s" % [int(sel.waves), final_boss_name])
+	var district := preload("res://simulation/core/DistrictMechanics.gd").mechanic_summary(map_id)
+	if district != "":
+		_desc_lbl.text = district
 	if sel.sell_disabled:
 		detail_lines.append("Modifier rule: selling disabled.")
 	if not (sel.disabled_towers as Array).is_empty():
@@ -550,16 +556,16 @@ func _refresh_all() -> void:
 	_endless_btn.disabled = not endless_ready
 	if endless_ready:
 		_endless_btn.text = "Endless W%d" % int(_saved_info.wave)
-		UI.style(_endless_btn, "gold", 12)
+		UI.style(_endless_btn, "gold", 15)
 		_mode_hint.text = "Your saved Wave 60 victory on this map can enter Endless (6 Shards per 5 clears)."
 	else:
-		_endless_btn.text = "Endless"
-		UI.style(_endless_btn, "quiet", 12)
-		_mode_hint.text = "Clear a campaign victory checkpoint (Wave 60) to enter Endless mode."
+		_endless_btn.text = "Endless  /  Clear W60"
+		UI.style(_endless_btn, "quiet", 14)
+		_mode_hint.text = "Endless opens at a saved wave 60 victory. Links pair nearby defenders for bonuses."
 	var net_on := bool(Progression.get_settings().get("mana_network_enabled", false))
 	if _network_btn:
-		_network_btn.text = "Net: ON" if net_on else "Net: OFF"
-		UI.style(_network_btn, "selected" if net_on else "quiet", 12)
+		_network_btn.text = "Links on" if net_on else "Links off"
+		UI.style(_network_btn, "selected" if net_on else "quiet", 15)
 		if net_on:
 			_mode_hint.text += " Mana Network active (Cryo+Tesla, Cryo+Nova, Tesla+Plasma, Flux+Nova)."
 
@@ -590,6 +596,8 @@ func _refresh_all() -> void:
 	for entry in Progression.MAP_MODIFIERS:
 		if entry[0] in active:
 			mod_names.append(str(entry[2]))
+	if net_on:
+		mod_names.append("Links on")
 	var mod_str := "No modifiers" if mod_names.is_empty() else ", ".join(mod_names)
 	_summary_lbl.text = "%s  ·  %s  ·  Campaign (%dW)  ·  %dc / %d HP  ·  %s" % [
 		map_name, Data.DIFFICULTY_LABEL[selected_mode], sel.waves, sel.gold, sel.lives, mod_str

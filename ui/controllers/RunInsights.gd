@@ -20,13 +20,16 @@ static func analyze(gs: GameState) -> Dictionary:
 	var unspent := int(eco.get("remaining", gs.gold))
 	var recs: Array[String] = []
 	if gs.game_state != "won" and unspent >= 100:
-		recs.append("You ended with %dc unspent Credits — deploy or upgrade earlier." % unspent)
+		recs.append("%d Credits left. Spend them on a defender or upgrade before the next wave." % unspent)
 	if gs.first_leak > 0:
-		recs.append("First leak occurred on wave %d — reinforce before that wave." % gs.first_leak)
+		recs.append("First leak on wave %d. Cover the exit before it starts." % gs.first_leak)
 	if gs.mana_network_enabled and gs.network_links.is_empty() and gs.towers.size() >= 2:
 		recs.append("Mana Network was active with 0 links — place compatible defenders closer together.")
 	if recs.is_empty():
-		recs.append("Solid execution! Try a higher difficulty or add a Challenge modifier for more Shards.")
+		if gs.game_state == "won":
+			recs.append("Try a higher difficulty or add a Challenge modifier for more Shards.")
+		else:
+			recs.append("Review the last wave in the Breach Lab to find gaps in coverage.")
 	return {
 		"top_defender": top_name,
 		"top_kills": top_kills,

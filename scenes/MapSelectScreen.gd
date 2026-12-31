@@ -215,7 +215,7 @@ func _refresh_filter_buttons() -> void:
 		var btn: Button = _filter_btns[fkey]
 		var active: bool = fkey == _active_filter
 		btn.set_pressed_no_signal(active)
-		UI.style(btn, "selected" if active else "quiet", 12)
+		UI.style(btn, "selected" if active else "quiet", 16 if size.y >= 380 else 12)
 
 func _rebuild_visible_order() -> void:
 	_visible_order.clear()
@@ -264,11 +264,11 @@ func _apply_layout() -> void:
 	var tiny := size.y < 380
 	UI.compact_balance(_shards_pill, w < 540)
 	UI.place_header(_top_bar, area)
-	var filter_h := 30.0 if tiny else 38.0
+	var filter_h := 30.0 if tiny else 48.0
 	for fkey in FILTERS:
 		var fbtn: Button = _filter_btns[fkey]
-		fbtn.custom_minimum_size = Vector2(72 if tiny else 78, 28 if tiny else 36)
-		fbtn.add_theme_font_size_override("font_size", 11 if tiny else 12)
+		fbtn.custom_minimum_size = Vector2(72 if tiny else 116, 28 if tiny else 46)
+		fbtn.add_theme_font_size_override("font_size", 12 if tiny else 16)
 	if _quick_play_btn:
 		_quick_play_btn.custom_minimum_size = Vector2(140 if tiny else 150, 28 if tiny else 36)
 	var top := area.position.y + (50.0 if tiny else 58.0)
@@ -319,7 +319,7 @@ func _cancel_slide() -> void:
 
 func _step_by(direction: int) -> void:
 	var start := _destination if _slide_tween and _slide_tween.is_running() else _index()
-	_seek(start + direction)
+	_seek(start + direction * _columns)
 
 func _seek(index: int, animate := true) -> void:
 	_cancel_slide()
@@ -363,10 +363,10 @@ func _update_controls(_value := 0.0) -> void:
 	_previous.disabled = i == 0 or total <= _columns
 	_next.disabled = i + _columns >= total or total <= _columns
 	var short := size.x < 510
-	_previous.text = "‹" if short else ("‹  Previous" if _previous.disabled else "‹  " + str(Maps.MAPS[_visible_order[i - 1]].name))
-	_next.text = "›" if short else ("Next  ›" if _next.disabled else str(Maps.MAPS[_visible_order[i + _columns]].name) + "  ›")
-	_previous.accessibility_name = "Previous map"
-	_next.accessibility_name = "Next map"
+	_previous.text = "<" if short else "<  Previous"
+	_next.text = ">" if short else "Next  >"
+	_previous.accessibility_name = "Previous page of maps"
+	_next.accessibility_name = "Next page of maps"
 	if total == 0:
 		_count.text = "0 / 0"
 	else:

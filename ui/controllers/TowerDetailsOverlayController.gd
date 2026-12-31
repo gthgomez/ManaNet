@@ -90,10 +90,11 @@ func open(tower: Tower, game_state: GameState) -> void:
 	title.size.x = 170
 	labels.add_child(title)
 	close_btn = UI.button("×", _close_via_resolver, "nav", 24)
-	close_btn.custom_minimum_size.x = 48
+	close_btn.custom_minimum_size = Vector2(64, 56)
 	close_btn.tooltip_text = "Close upgrade paths"
 	header.add_child(close_btn)
 
+	var roomy := Layout.viewport_size(_hud_layer).y >= 500
 	var focus_order := [close_btn]
 	for path in _MAPS.PATH_KEYS:
 		var row := HBoxContainer.new()
@@ -102,18 +103,20 @@ func open(tower: Tower, game_state: GameState) -> void:
 		var level: int = tower.tracker.path_levels[path]
 		var emblem := preload("res://ui/widgets/TierBadge.gd").new()
 		emblem.set_tier(tower.ttype,path,mini(5,level+1))
-		var tier := "%d→%d" % [level, level + 1] if level < 5 else "MAX"
+		var tier := "%d to %d" % [level, level + 1] if level < 5 else "MAX"
 		var is_locked := not tower.tracker.can_attempt_upgrade(path) and level < 5
 		var state_tag := "LOCKED" if is_locked else tier
 		var summary := "%s  [%s]  ·  %s\n%s" % [data.name, state_tag, Guide.title(tower, path, mini(5, level + 1)), _UP.change(tower, path).replace("→", "to")]
-		var expand := UI.button(summary, _expand.bind(tower, path), "quiet" if is_locked else "nav", 13)
+		var expand := UI.button(summary, _expand.bind(tower, path), "quiet" if is_locked else "nav", 17 if roomy else 13)
+		expand.custom_minimum_size.y = 72 if roomy else 48
 		expand.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		expand.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		expand.clip_text = true
 		row.add_child(expand)
 		row.add_child(emblem)
 		var buy := UI.button("", _buy.bind(path), "gold", 14)
-		buy.custom_minimum_size.x = 152
+		buy.custom_minimum_size.x = 182 if roomy else 152
+		buy.add_theme_font_size_override("font_size", 17 if roomy else 14)
 		row.add_child(buy)
 		_purchases[path] = buy
 		focus_order.append_array([expand, buy])
@@ -122,8 +125,8 @@ func open(tower: Tower, game_state: GameState) -> void:
 	UI.list(scroll)
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(scroll)
-	_overview = "Tap a path for all tiers   ·   " + Guide.NOTES[tower.ttype] + "\n" + Guide.report(tower)
-	_tier_text = UI.label(_overview, 15, UI.BODY, false, true)
+	_overview = "Select a path to compare tiers\n" + Guide.NOTES[tower.ttype] + "\n" + Guide.report(tower)
+	_tier_text = UI.label(_overview, 18 if roomy else 15, UI.BODY, false, true)
 	_tier_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(_tier_text)
 	FocusManager.setup_dpad_neighbors(focus_order, true)
@@ -160,7 +163,7 @@ func reflow() -> void:
 	if overlay == null:
 		return
 	var vp := Layout.viewport_size(_hud_layer)
-	Layout.apply_modal(overlay, Layout.modal_rect(vp, Vector2(692, 640), _hud_layer))
+	Layout.apply_modal(overlay, Layout.modal_rect(vp, Vector2(840, 640), _hud_layer))
 
 func close(game_state: GameState) -> void:
 	if overlay == null:

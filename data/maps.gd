@@ -160,6 +160,10 @@ const WIDTH: int = 900
 const HEIGHT: int = 600
 const PATH_RADIUS: int = 28
 const TOWER_RADIUS: int = 22
+# Inclusive limits for a defender's center, shared with the tactical preview.
+const BUILD_MIN := Vector2(25, 25)
+const BUILD_MAX := Vector2(WIDTH - 25, HEIGHT - 135)
+const LANE_CLEARANCE := PATH_RADIUS + TOWER_RADIUS - 4
 const MAX_WAVE: int = 15
 const FPS: int = 60
 const PATH_KEYS: Array = ["Top", "Middle", "Bottom"]

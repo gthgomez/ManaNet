@@ -110,8 +110,12 @@ static func load_prefs() -> Dictionary:
 	var f := FileAccess.open(path, FileAccess.READ)
 	if f == null:
 		return defaults
-	var parsed = JSON.parse_string(f.get_as_text())
+	var parser := JSON.new()
+	var result := parser.parse(f.get_as_text())
 	f.close()
+	if result != OK:
+		return defaults
+	var parsed: Variant = parser.data
 	if not parsed is Dictionary:
 		return defaults
 	var favs := []

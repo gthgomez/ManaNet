@@ -7,6 +7,7 @@ extends Control
 const Maps := preload("res://data/maps.gd")
 const UI := preload("res://ui/theme/MenuTheme.gd")
 
+var _terrain: Control
 var _map_def: Dictionary = {}
 var _show_overlays := true
 var _pulse := 0.0
@@ -22,6 +23,13 @@ func _init(map_def: Dictionary = {}) -> void:
 		set_map(map_def)
 
 func set_map(map_def: Dictionary) -> void:
+	if _terrain == null:
+		_terrain = preload("res://rendering/ui/MapScenicThumb.gd").new(map_def)
+		_terrain.show_behind_parent = true
+		add_child(_terrain)
+		_terrain.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	else:
+		_terrain.set_map(map_def)
 	_map_def = map_def
 	_cum_len = PackedFloat32Array([0.0])
 	_total_len = 0.0
@@ -74,20 +82,16 @@ func _draw() -> void:
 	var draw_size := map_size * s
 	var offset := (size - draw_size) * 0.5
 
-	# Background field
-	draw_rect(Rect2(Vector2.ZERO, size), Color("071322"))
-	draw_rect(Rect2(offset, draw_size), Color("0c1d31"))
-
 	# Grid representing buildable terrain space
 	var step := 60.0 * s
-	if step >= 12.0:
+	if _show_overlays and step >= 12.0:
 		var gx := offset.x + step
 		while gx < offset.x + draw_size.x - 1.0:
-			draw_line(Vector2(gx, offset.y), Vector2(gx, offset.y + draw_size.y), Color("162b44"), 1.0)
+			draw_line(Vector2(gx, offset.y), Vector2(gx, offset.y + draw_size.y), Color("a8dfff24"), 1.0)
 			gx += step
 		var gy := offset.y + step
 		while gy < offset.y + draw_size.y - 1.0:
-			draw_line(Vector2(offset.x, gy), Vector2(offset.x + draw_size.x, gy), Color("162b44"), 1.0)
+			draw_line(Vector2(offset.x, gy), Vector2(offset.x + draw_size.x, gy), Color("a8dfff24"), 1.0)
 			gy += step
 
 	var path: Array = _map_def.get("path", [])
@@ -96,19 +100,25 @@ func _draw() -> void:
 
 	var pts := PackedVector2Array()
 	for p in path:
-		var v := Vector2(p).clamp(Vector2(-20, 0), map_size + Vector2(20, 0))
+		var v := Vector2(p)
 		pts.append(offset + v * s)
 
-	var road_w := Maps.PATH_RADIUS * 2.0 * s
 	if _show_overlays:
-		# Restricted placement margin (road + tower radius)
-		var margin_w := (Maps.PATH_RADIUS + Maps.TOWER_RADIUS * 0.85) * 2.0 * s
-		draw_polyline(pts, Color("ff678022"), margin_w, true)
-	draw_polyline(pts, Color("203854"), road_w + 3.0, true)
-	draw_polyline(pts, Color("315173"), road_w, true)
-	draw_polyline(pts, Color("7ee8ff"), maxf(1.8, 2.5 * s), true)
-
-	if _show_overlays:
+		# Show the placement limits on an empty battlefield.
+		var radius := Maps.LANE_CLEARANCE * s
+		var blocked := Color("ff678036")
+		for i in range(1, pts.size()):
+			draw_line(pts[i - 1], pts[i], blocked, radius * 2., true)
+		for point in pts:
+			draw_circle(point, radius, blocked)
+		var lo := offset + Maps.BUILD_MIN * s
+		var hi := offset + Maps.BUILD_MAX * s
+		var shade := Color("070f20a6")
+		draw_rect(Rect2(0, 0, size.x, lo.y), shade)
+		draw_rect(Rect2(0, hi.y, size.x, size.y - hi.y), shade)
+		draw_rect(Rect2(0, lo.y, lo.x, hi.y - lo.y), shade)
+		draw_rect(Rect2(hi.x, lo.y, size.x - hi.x, hi.y - lo.y), shade)
+		draw_rect(Rect2(lo, hi - lo), Color("b0f7ff88"), false, 1.)
 		# Directional chevrons along the route
 		var chevrons := 6
 		for k in range(1, chevrons):
@@ -130,21 +140,8 @@ func _draw() -> void:
 			var p := offset + _sample(t) * s
 			draw_circle(p, maxf(3.0, 5.0 * s), Color("64f5d0"))
 
-	# Entry (breach) & exit (Cyber-Deck) nodes
-	var entry_p := offset + _sample(0.02) * s
-	var exit_p := offset + _sample(0.98) * s
-	var marker_r := maxf(5.5, 9.0 * s)
-	draw_circle(entry_p, marker_r + 2.0, Color("071322"))
-	draw_circle(entry_p, marker_r, Color("ff6780"))
-	draw_circle(exit_p, marker_r + 2.0, Color("071322"))
-	draw_circle(exit_p, marker_r, Color("ffce6c"))
-
 	if size.y >= 110 and _show_overlays:
-		var font := ThemeDB.fallback_font
-		var fsize := 11 if size.x < 360 else 12
-		draw_string(font, offset + Vector2(8, 16), "IN", HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, Color("ff8fa3"))
-		draw_string(font, offset + Vector2(draw_size.x - 44, 16), "DECK", HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, Color("ffce6c"))
-		draw_string(font, offset + Vector2(8, draw_size.y - 8), "GRID: BUILDABLE", HORIZONTAL_ALIGNMENT_LEFT, -1, fsize - 1, Color("64f5d0bb"))
+		draw_string(ThemeDB.fallback_font, Vector2(12, size.y - 12), "Build inside the frame, clear of pink" if size.x > 286 else "Pink blocks placement", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("ffd0db"))
 
 	# Frame border
 	draw_rect(Rect2(offset, draw_size), Color("506885"), false, 1.2)

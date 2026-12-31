@@ -40,6 +40,8 @@ func _process(delta: float) -> void:
 				show_control(out, "play", menu._play_btn)
 				show_control(out, "deck", menu._base_btn)
 				show_control(out, "archive", menu._archive)
+				show_control(out, "story", menu._story_btn)
+				show_control(out, "continueRun", menu._resume)
 				show_control(out, "city", menu._operations)
 				show_control(out, "record", menu._record)
 				show_control(out, "bank", menu._rp_pill_label)
@@ -73,13 +75,23 @@ func _process(delta: float) -> void:
 				show_control(out, "detailConfirmGo", d._confirm_go_btn)
 				show_control(out, "detailSummary", d._summary_lbl)
 				show_control(out, "detailInfo", d._detail_lbl)
+				show_control(out, "customize", d._customize)
+				show_control(out, "network", d._network_btn)
 				show_control(out, "detailFavorite", d._fav_btn)
 				show_control(out, "detailOverlay", d._overlay_btn)
 				show_control(out, "detailIntelToggle", d._intel_toggle)
 				show_control(out, "detailCodex", d._codex_btn)
 				for mode in d._diff_btns:
 					show_control(out, "diff_%s" % mode, d._diff_btns[mode])
+		"StoryCampaignScreen":
+			show_control(out, "back", scene._back_btn)
+			for button in scene._list.find_children("*", "Button", true, false):
+				if not button.disabled:
+					show_control(out, "deploy", button)
+					break
+			out.replacement = is_instance_valid(scene._confirmation) and scene._confirmation.visible
 		"CyberDeckScreen":
+			show_control(out, "bonus", scene._bonus)
 			show_control(out, "back", scene._back_btn)
 			for key in scene._tab_btns:
 				show_control(out, key, scene._tab_btns[key])
@@ -128,6 +140,8 @@ func _process(delta: float) -> void:
 			show_control(out, "upgrade", scene._base_upg_btn)
 			show_control(out, "closePanel", scene._close_panel_btn)
 			show_control(out, "confirm", scene._confirm_placement_btn)
+			show_control(out, "cycleSpeed", scene._cycle_speed)
+			show_control(out, "fold", scene._fold)
 			for i in scene._speed_btns.size():
 				show_control(out, "speed%d" % (i + 1), scene._speed_btns[i])
 			for key in scene._shop_btns:

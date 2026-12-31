@@ -18,6 +18,7 @@ var _tabs := HBoxContainer.new()
 var _tab_btns: Array[Button] = []
 var _summary_lbl := UI.label("", 13, UI.BODY, false, true)
 var _scroll := ScrollContainer.new()
+var _confirmation: ConfirmationDialog
 var _list := VBoxContainer.new()
 
 func _ready() -> void:
@@ -112,11 +113,11 @@ func _select_chapter(index: int) -> void:
 		var badge := "CLEARED" if cleared else ("READY" if unlocked else "LOCKED")
 		var badge_col := UI.MINT if cleared else (UI.SUN if unlocked else UI.DIM)
 		copy.add_child(UI.label("%s  ·  %s  [%s]" % [mid, str(m.title), badge], 15, badge_col, true, true))
-		copy.add_child(UI.label(str(m.objective), 13, UI.ICE if unlocked else UI.DIM, false, true))
+		copy.add_child(UI.label(str(m.objective), 16, UI.ICE if unlocked else UI.DIM, false, true))
 		copy.add_child(UI.label("%s  ·  %s  ·  %d waves  ·  %d+ INT  ·  First clear: +%d Shards" % [
-			map_name, str(m.mode).capitalize(), int(m.goal_waves), int(m.min_integrity), int(m.shards)], 12, UI.BODY if unlocked else UI.DIM, false, true))
-		var play := UI.button("Replay" if cleared else ("Deploy" if unlocked else "Locked"), _launch.bind(m), "nav" if cleared else ("gold" if unlocked else "quiet"), 13)
-		play.custom_minimum_size = Vector2(96, 44)
+			map_name, str(m.mode).capitalize(), int(m.goal_waves), int(m.min_integrity), int(m.shards)], 15, UI.BODY if unlocked else UI.DIM, false, true))
+		var play := UI.button("Replay" if cleared else ("Deploy" if unlocked else "Locked"), _launch.bind(m), "nav" if cleared else ("gold" if unlocked else "quiet"), 16)
+		play.custom_minimum_size = Vector2(122, 60)
 		play.disabled = not unlocked
 		play.size_flags_vertical = SIZE_SHRINK_CENTER
 		row.add_child(play)
@@ -129,6 +130,24 @@ func _select_chapter(index: int) -> void:
 func _launch(mission: Dictionary) -> void:
 	if has_meta("leaving"):
 		return
+	var saved := Progression.checkpoint()
+	if saved.is_empty():
+		_deploy(mission)
+		return
+	if is_instance_valid(_confirmation):
+		_confirmation.queue_free()
+	_confirmation = ConfirmationDialog.new()
+	_confirmation.title = "Replace saved run?"
+	_confirmation.dialog_text = "Your next checkpoint will replace %s, wave %d.\nDeploy this story mission?" % [
+		Maps.MAPS[int(saved.map)].name, int(saved.wave)]
+	_confirmation.ok_button_text = "Deploy"
+	_confirmation.cancel_button_text = "Keep save"
+	_confirmation.confirmed.connect(_deploy.bind(mission), CONNECT_ONE_SHOT)
+	add_child(_confirmation)
+	_confirmation.popup_centered()
+	_confirmation.get_cancel_button().grab_focus()
+
+func _deploy(mission: Dictionary) -> void:
 	Progression.pending_resume = ""
 	Progression.pending_map_id = int(mission.map_id)
 	Progression.pending_mode = str(mission.mode)

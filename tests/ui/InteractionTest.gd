@@ -312,6 +312,11 @@ func _test_game_screen_clicks() -> void:
 	_check(tower.pos.distance_to(world_pos) < 40.0,
 		"tower lands near the clicked map position (%.1f px)" % tower.pos.distance_to(world_pos))
 
+	_check(game.view_state.waiting_for_move and not game._placement_hint_text().contains("INVALID"),
+		"successful repeat placement leaves a neutral cursor")
+	game.view_state.placement_ghost_pos += Vector2(20, 10)
+	_check(not game.view_state.waiting_for_move, "moving resumes placement validation")
+
 	# Click the tower and upgrade it through the panel button.
 	await _click_control(game._shop_btns["archer"])   # placement on; click tower cancels into selection
 	await _click_at(game._world_to_screen(tower.pos))
@@ -528,6 +533,14 @@ func _test_settings_and_deck_clicks() -> void:
 		_check(Progression.get_run_config().starting_tower_type == "archer", "equipped starter reaches run config")
 		_check(deck._cards.start_choice.action.disabled, "unimplemented choice cannot spend Shards")
 	await _click_control(deck._tab_btns["perks"])
+	await get_tree().process_frame
+	deck._scroll.ensure_control_visible(deck._bonus)
+	await get_tree().process_frame
+	var bonus_before: bool = Progression.get_settings().gold_efficiency_enabled
+	await _click_control(deck._bonus)
+	_check(Progression.get_settings().gold_efficiency_enabled != bonus_before, "Cyber-Deck toggles the spending bonus")
+	await _click_control(deck._bonus)
+	_check(Progression.get_settings().gold_efficiency_enabled == bonus_before, "spending bonus can be restored")
 	_check(deck._cards.unlock_geomancer.action.disabled, "play-earned Geomancer cannot charge Shards")
 	await _click_control(deck._tab_btns["variants"])
 	var equip: Button = deck._cards.archer_veteran.action

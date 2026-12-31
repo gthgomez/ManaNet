@@ -186,6 +186,12 @@ func _test_all_16_ui_launches() -> void:
 			_check(get_tree().current_scene == screen, "gameplay did not start prematurely before Start press for %d/%s" % [map_id, mode])
 			if not is_instance_valid(d):
 				continue
+			_check(d._preview._terrain._map.path == Maps.MAPS[map_id].path,
+				"detail preview tracks district %d" % map_id)
+			_check(not d._network_btn.visible, "links hidden until customization")
+			d._customize.pressed.emit()
+			_check(d._network_btn.visible and d._mod_note.visible, "customization reveals optional rules")
+			d._customize.pressed.emit()
 			# Press the real difficulty control button (not internal _select_mode).
 			var diff_btn: Button = d._diff_btns.get(mode)
 			_check(is_instance_valid(diff_btn), "real difficulty button exists for %s" % mode)
@@ -227,6 +233,14 @@ func _test_gallery_and_filters() -> void:
 	_check(screen._cards.size() == Maps.MAPS.size(), "all %d playable maps rendered" % Maps.MAPS.size())
 	_check(screen._title.text == "MAP EXPLORER", "Map Explorer header title shown")
 	_check(screen._filter_btns.size() == 4, "4 lightweight filter buttons shown")
+
+	for card in screen._cards:
+		_check(card.thumb._map.path == Maps.MAPS[card.map_id].path and card.thumb._road.mesh != null,
+			"district %d uses the playable road" % card.map_id)
+	screen._seek(0, false)
+	screen._step_by(1)
+	_check(screen._destination == screen._columns, "Next moves one full gallery page")
+	screen._seek(0, false)
 
 	# Favorites empty state and recovery
 	screen._set_filter("favorites")

@@ -84,7 +84,7 @@ static func detail(t: Tower, path: String) -> String:
 	if t.tracker.can_attempt_upgrade(path):
 		var next_tier := level + 1
 		var next_cost: int = Types.PATH_UPGRADE_COSTS[next_tier - 1]
-		lines.append("NEXT · %s (%dc): %s" % [title(t, path, next_tier), next_cost, Up.change(sample, path)])
+		lines.append("NEXT · %s (%dc): %s" % [title(t, path, next_tier), next_cost, Up.change(sample, path).replace("→", "to")])
 		sample.tracker.path_levels[path] = next_tier
 		lines.append(stats(sample))
 	# Layer 2 — Strategic: purpose and crosspath commitment consequence.
