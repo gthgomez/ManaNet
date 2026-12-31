@@ -32,6 +32,7 @@ func _init() -> void:
 	_test_interrupted_save_ignores_orphan_temp()
 	_test_obstructed_parked_backup_preserves_progress()
 	_test_failed_quarantine_reports_failure()
+	_test_prior_settings_recovery()
 	_test_settings_persist_across_reload()
 	_test_purchase_persists_across_reload()
 	_test_run_record_persists_for_all_outcomes()
@@ -324,6 +325,24 @@ func _test_failed_quarantine_reports_failure() -> void:
 # ---------------------------------------------------------------------------
 # Persistence contracts — values must survive a real reload
 # ---------------------------------------------------------------------------
+
+func _test_prior_settings_recovery() -> void:
+	var path := _path("previous_settings.json")
+	var p := _fresh("previous_settings.json")
+	var profile: Dictionary = p._default_profile()
+	profile.settings.audio_muted = true
+	for key in ProgressionScript.PATCH_AUDIO_SETTINGS:
+		profile.settings.erase(key)
+	_write_text(path, JSON.stringify(profile))
+	var result: Dictionary = p._inspect_save_file(path, true)
+	_check(result.kind == "supported" and result.profile.settings.audio_muted
+		and not result.profile.settings.smart_auto_patch and result.profile.settings.music_enabled,
+		"Recovery accepts a complete prior profile and preserves master mute")
+	profile.settings.music_enabled = true
+	_write_text(path, JSON.stringify(profile))
+	_check(p._inspect_save_file(path, true).kind == "corrupt",
+		"Recovery rejects partially serialized new settings")
+	p.free()
 
 func _test_settings_persist_across_reload() -> void:
 	var path := _path("settings.json")

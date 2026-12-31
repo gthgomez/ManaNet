@@ -1,34 +1,29 @@
-# Sound effects
+# ManaNet audio
 
-Original procedural SFX synthesized for ManaNet — no sampled or licensed audio.
-Every cue is peak-normalized by the generator so frequent events (button press,
-enemy death) stay quiet while milestone cues (promotion, boss, victory) carry
-weight. Files match the `JuiceManager.SFX` paths in
-`feedback/JuiceManager.gd`.
+The soundtrack and all 15 effects are original procedural renders made with
+Motif Atlas 2.0.0. No sampled recordings or external tracks are required.
+The game ships the Ogg files and has no runtime engine dependency.
 
-| Cue | Length | Peak |
-| --- | --- | --- |
-| btn_press | 0.05 s | −13 dBFS |
-| tower_place | 0.18 s | −8 dBFS |
-| tower_upgrade | 0.40 s | −6 dBFS |
-| tower_promote | 0.91 s | −5 dBFS |
-| tower_sell | 0.44 s | −9 dBFS |
-| enemy_death | 0.17 s | −14 dBFS |
-| boss_appear | 1.00 s | −5 dBFS |
-| wave_start | 0.45 s | −10 dBFS |
-| wave_clear | 0.55 s | −7 dBFS |
-| wave_shop | 0.32 s | −12 dBFS |
-| integrity_lost | 0.34 s | −10 dBFS |
-| error | 0.16 s | −12 dBFS |
-| purchase | 0.48 s | −7 dBFS |
-| game_over | 1.40 s | −6 dBFS |
-| win | 1.16 s | −5 dBFS |
+## Signal Grid
 
-Regenerate deterministically (requires Python 3, numpy, soundfile):
+A 120 BPM D minor loop lasts 32 bars (64 seconds). The backing, beat and
+melody share the same transport. Build mode drops the beat, waves restore
+it, and bosses bring the lead forward. Pause lowers the backing. The main
+menu mute covers music and effects. Adjust them separately under Settings
+→ Audio & motion.
 
-```bash
-python3 tools/audio/generate_sfx.py
+## Rebuilding
+
+Use a local build of Motif Atlas, Python 3 with numpy, soundfile and
+Playwright, and Chromium. Set ATLAS_BROWSER=msedge to use installed Edge.
+
+```sh
+python tools/audio/atlas.py /path/to/dist-engine/index.js /tmp/mananet-audio
 ```
 
-Toggle: Settings → **Sound Effects** (`sfx_enabled` in progression save). Master
-mute on the menu still silences all output.
+The generator intercepts browser requests locally. It writes the editable
+score to score.json and validates the lengths and peaks of decoded renders.
+Review the mix and copy the Ogg files from music/ and sfx/ into their
+matching folders under assets/. The cue table in atlas.py defines tuning
+and peak targets. Frequent events like enemy deaths sit below warnings
+and purchases. The older generate_sfx.py produces the legacy sound set.

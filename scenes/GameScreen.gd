@@ -302,6 +302,7 @@ func _ready() -> void:
 	FocusManager.register_initial_focus(_wave_btn if _wave_btn.visible else _shop_btns.values()[0])
 
 func _exit_tree() -> void:
+	JuiceManager.set_music_phase(JuiceManager.Music.MENU)
 	if game_state:
 		game_state.dispose()
 
@@ -1715,6 +1716,12 @@ func _update_hud(now_ms: int) -> void:
 	# Live clear count in the persistent top bar; the only old progress cue was
 	# a 5px bar near the shop.
 	var in_wave: bool = not game_state.wave_ready and not game_state.wave_shop_pending
+	var phase := JuiceManager.Music.BUILD
+	if game_state.paused or game_state.game_state != "playing":
+		phase = JuiceManager.Music.QUIET
+	elif in_wave:
+		phase = JuiceManager.Music.BOSS if game_state._is_boss_wave() else JuiceManager.Music.COMBAT
+	JuiceManager.set_music_phase(phase)
 	# The wave counter advances *before* the Patch screen. Wait for combat.
 	var wave_started := in_wave and (not _was_in_wave or game_state.wave != _prev_wave)
 	_prev_wave = game_state.wave

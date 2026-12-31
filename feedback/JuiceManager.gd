@@ -1,7 +1,19 @@
 extends Node
 
 # Global audio + haptics manager.
-# Add res://assets/sfx/*.ogg files to activate sounds — missing files are silently skipped.
+# Keep all three Motif Atlas stems running on the same clock across scene changes.
+enum Music { MENU, BUILD, COMBAT, BOSS, QUIET }
+const _LAYERS := ["bed", "drive", "theme"]
+const _MIX := {
+	Music.MENU: [0.8, 0.0, 0.6],
+	Music.BUILD: [0.75, 0.0, 0.15],
+	Music.COMBAT: [0.85, 0.72, 0.45],
+	Music.BOSS: [1.0, 1.0, 1.0],
+	Music.QUIET: [0.35, 0.0, 0.0],
+}
+var _music: Array[AudioStreamPlayer] = []
+var _phase := Music.MENU
+var _music_gain := 0.0
 
 enum SFX {
 	BTN_PRESS,
@@ -68,6 +80,44 @@ func _ready() -> void:
 	_preload_streams()
 	configure_from_progression()
 
+func set_music_phase(phase: Music) -> void:
+	if phase != _phase:
+		_phase = phase
+		set_process(not _music.is_empty())
+
+func _configure_music(enabled: bool, db: float) -> void:
+	if not enabled:
+		for layer in _music:
+			layer.stop()
+			layer.queue_free()
+		_music.clear()
+		set_process(false)
+		return
+	_music_gain = db_to_linear(clampf(db, -48., 0.))
+	if _music.is_empty():
+		for id in _LAYERS:
+			var player := AudioStreamPlayer.new()
+			var stream: AudioStreamOggVorbis = load("res://assets/music/%s.ogg" % id)
+			stream.loop = true
+			player.stream = stream
+			player.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
+			player.volume_db = -80.
+			add_child(player)
+			_music.append(player)
+		for player in _music:
+			player.play()
+	set_process(true)
+
+func _process(delta: float) -> void:
+	var fading := false
+	for i in _music.size():
+		var player := _music[i]
+		var target := maxf(0.0001, _music_gain * float(_MIX[_phase][i]))
+		var gain := move_toward(db_to_linear(player.volume_db), target, delta)
+		player.volume_db = linear_to_db(gain)
+		fading = fading or not is_equal_approx(gain, target)
+	set_process(fading)
+
 func _ensure_sfx_bus() -> void:
 	if AudioServer.get_bus_index("SFX") >= 0:
 		return
@@ -80,6 +130,7 @@ func stop_all() -> void:
 	_release_audio()
 
 func _release_audio() -> void:
+	_configure_music(false, 0.)
 	# Stop while the audio server is still running. Doing this only inside
 	# tree_exiting is too late: Godot has already detached the Ogg playback.
 	# Leave the SFX bus in place. Removing it during shutdown races the
@@ -104,6 +155,8 @@ func configure_from_progression() -> void:
 	# at exit. CI still validates the OGG assets directly in tests/audio.
 	var headless: bool = DisplayServer.get_name() == "headless"
 	configure(sfx_on and not master_muted and not headless)
+	_configure_music(not master_muted and not headless and settings.get("music_enabled", true),
+		float(settings.get("music_volume_db", -6.)))
 	# Reconcile the Master bus here as well: previously only the menu button
 	# changed it, so "Reset Settings" left playback enabled but the bus muted.
 	var master_idx: int = AudioServer.get_bus_index("Master")

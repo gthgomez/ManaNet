@@ -27,12 +27,38 @@ func _ready() -> void:
 	Progression.set_save_path(SANDBOX_PATH)
 	Progression.load_profile()
 	Progression.reset_settings()
+	_test_music()
 	await _run()
 	_verify_real_save_untouched()
 	print("--- RESULTS ---")
 	print("PASS: %d" % _pass)
 	print("FAIL: %d" % _fail)
 	get_tree().quit(1 if _fail > 0 else 0)
+
+func _test_music() -> void:
+	# Exercise the playback path even on the headless dummy driver.
+	JuiceManager._configure_music(true, -6.)
+	var layers := JuiceManager._music
+	_check(layers.size() == 3, "Music starts three layers")
+	JuiceManager._configure_music(true, -6.)
+	_check(layers.size() == 3, "Settings refresh does not duplicate players")
+	for player in layers:
+		_check(player.playing and player.stream.loop, "Music loops across phase changes")
+	JuiceManager.set_music_phase(JuiceManager.Music.BUILD)
+	JuiceManager._process(2.)
+	_check(layers[1].volume_db < -70., "Planning keeps percussion quiet")
+	JuiceManager.set_music_phase(JuiceManager.Music.BOSS)
+	JuiceManager._process(2.)
+	_check(is_equal_approx(layers[1].volume_db, -6.), "Boss brings in full percussion at chosen volume")
+	JuiceManager._configure_music(true, 0.)
+	JuiceManager._process(1.)
+	JuiceManager._configure_music(true, -24.)
+	JuiceManager._process(1.)
+	_check(is_equal_approx(layers[1].volume_db, -24.), "Music reaches quiet volume within one second")
+	JuiceManager.set_music_phase(JuiceManager.Music.MENU)
+	JuiceManager._configure_music(false, -6.)
+	_check(layers.is_empty(), "Disabling music releases all layers")
+	JuiceManager.configure_from_progression()
 
 func _check(ok: bool, message: String) -> void:
 	if ok:

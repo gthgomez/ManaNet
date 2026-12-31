@@ -88,7 +88,7 @@ Run from the repository root.
 - Input-driven player journey: `godot --headless tests/ui/InputJourneyTest.tscn`
 - Economy probe (prints wave-by-wave resource curves): `godot --headless -s tests/simulation/economy_probe.gd`
 - UI regression harness: `godot --headless tests/ui/UIRegressionTest.tscn`
-- Audio SFX regeneration: `python3 tools/audio/generate_sfx.py` (requires numpy + soundfile)
+- Music and effects regeneration using Motif Atlas is documented in [ManaNet audio](../assets/sfx/README.md).
 - Player journey through real scenes: `godot --headless tests/ui/PlayerJourneyTest.tscn`
 - Viewport geometry across desktop/mobile sizes: `godot --headless tests/ui/ViewportGeometryTest.tscn`
 - Interaction clicks (real mouse events at real control rects): `godot --headless tests/ui/InteractionTest.tscn`
