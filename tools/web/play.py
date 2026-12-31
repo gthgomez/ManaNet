@@ -183,7 +183,9 @@ def open_detail_and_start(map_key, expected_title, mode="beginner", action=None,
         if f"diff_{m}" not in hud():
             raise RuntimeError(f"Missing difficulty card diff_{m} on {expected_title}")
     if capture_name:
-        wait("h.startingCredits && h.detailRules && !h.detailInfo && !h.network")
+        wait("h.startingCredits && h.detailRules && !h.detailInfo && h.network && h.network.text === 'Links OFF'")
+        act("network")
+        wait("h.network.text === 'Links ON' && !h.credits")
         act("diff_expert")
         wait("h.detailStart.text === 'Start Expert' && !h.credits")
         act("detailRules")
@@ -191,9 +193,11 @@ def open_detail_and_start(map_key, expected_title, mode="beginner", action=None,
         act("detailRules")
         wait("!h.detailInfo")
         act("customize")
-        wait("h.network && h.detailOverlay && !h.diff_beginner")
+        wait("h.network && h.network.text === 'Links ON' && h.detailOverlay && !h.diff_beginner")
         act("customize")
-        wait("h.diff_beginner && !h.network && h.detailStart.text === 'Start Expert'")
+        wait("h.diff_beginner && h.network && h.network.text === 'Links ON' && h.detailStart.text === 'Start Expert'")
+        act("network")
+        wait("h.network.text === 'Links OFF' && h.detailStart.text === 'Start Expert' && !h.credits")
     act(f"diff_{mode}")
     wait(f"h.detailStart.text === {json.dumps('Start ' + mode.capitalize())} && !h.credits", 10)
     if capture_name:
@@ -298,7 +302,7 @@ def swipe_to_plaza():
     tap("deck")
     wait("h.variants")
     tap("variants")
-    wait("h.hint.text.includes('both goals')")
+    wait("h.hint.text.includes('placements') && h.hint.text.includes('kills')")
     tap("back")
     wait("h.play")
     tap("play")
@@ -501,10 +505,12 @@ def browse_menus():
     click("deck")
     wait("h.variants")
     capture("starters")
-    for key, phrase in [("perks", "every run"), ("mods", "Select Map"), ("variants", "both goals")]:
+    for key, phrase in [("perks", "highest tier owned"), ("mods", "two compatible challenges"),
+                        ("links", "2 links per defender"), ("variants", "one per defender")]:
         click(key)
         wait(f"h.hint.text.includes({json.dumps(phrase)})")
         capture(key)
+    wait("h.hint.text.includes('placements') && h.hint.text.includes('kills')")
     page.mouse.move(450, 300)
     page.mouse.wheel(0, 620)
     page.wait_for_timeout(600)
