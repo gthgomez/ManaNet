@@ -35,12 +35,15 @@ func _play(seed_value: int, particle_scale: int, burn_global: bool) -> Dictionar
 	for spot in spots:
 		gs.apply_action(
 			{"type": "place_tower", "tower_type": "archer", "pos": spot}, gs.sim_now())
+	gs.lives = 1000 # Keep this RNG fixture alive through the first Patch.
 	gs.start_wave()
 	var spawns: Array = []
 	var offers: Array = []
 	var wall := 10_000
 	var ticks := 0
-	while gs.game_state == "playing" and gs.wave == 1 and ticks < 20000:
+	while gs.game_state == "playing" and gs.wave <= 5 and ticks < 20000:
+		if gs.wave_ready:
+			gs.start_wave()
 		if burn_global:
 			for _i in range(25):
 				randf()

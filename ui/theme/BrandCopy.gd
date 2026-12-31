@@ -4,7 +4,7 @@ extends RefCounted
 ## Player-facing copy for ManaNet identity (network defense / patches).
 ## Code may keep gold/lives/rp; UI must use these helpers.
 
-const FANTASY_SUBTITLE := "Choose a sector and a wave goal. Patch between waves."
+const FANTASY_SUBTITLE := "Defend your sector. Earn a Patch every 5 waves."
 
 ## Product wordmark. The shipped title_logo.png still reads "Tactical Tower
 ## Defense" and is asset-locked (AGES: no overwriting shipped sprites without a

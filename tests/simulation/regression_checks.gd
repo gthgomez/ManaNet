@@ -18,6 +18,7 @@ func _init() -> void:
 	_test_late_pressure()
 	_test_event_queue()
 	_test_wave_shop_gate()
+	_test_patch_schedule_and_advice()
 	_test_frost_vanguard_timing()
 	_test_boss_shield_brute_absorbs_damage()
 	_test_boss_wave_trash_density()
@@ -86,6 +87,54 @@ func _test_event_queue() -> void:
 	_check(state.pending_events.is_empty(), "drain_events clears the queue")
 	_check(state.drain_events().is_empty(), "second drain returns empty")
 	state.dispose()
+
+func _test_patch_schedule_and_advice() -> void:
+	var gs := _make_state()
+	var offers_seen := 0
+	for cleared in range(1, 66):
+		var rng_before := gs._offer_rng.state
+		gs.stat_waves_survived = cleared
+		gs._prepare_next_wave()
+		var due := cleared % 5 == 0
+		_check(gs.wave_shop_pending == due and gs.wave_ready != due, "Patch gate after clear %d" % cleared)
+		if not due:
+			_check(gs.get_wave_shop_offers().is_empty() and gs._offer_rng.state == rng_before, "No draw on clear %d" % cleared)
+			continue
+		offers_seen += 1
+		var offers := gs.get_wave_shop_offers()
+		var ids := {}
+		for offer in offers:
+			ids[offer.id] = true
+		var choice := gs.recommended_patch()
+		_check(ids.size() == 3 and ids.has(choice.id), "Three distinct offers and a legal recommendation")
+		_check(gs.apply_action({"type":"wave_shop_pick","card_id":choice.id},0).success, "Smart pick uses normal gate")
+		_check(gs.recommended_patch().is_empty() and not gs.apply_action({"type":"wave_shop_pick","card_id":choice.id},0).success, "No duplicate Patch")
+	_check(offers_seen == 13, "Thirteen milestones through wave 65")
+	gs.dispose()
+
+	gs = _make_state()
+	gs.wave = 6
+	gs.stat_waves_survived = 5
+	gs.wave_ready = false
+	gs.wave_shop_pending = true
+	gs.towers.append(gs._configure_tower(Tower.new(Vector2(300,240), "archer", 1)))
+	gs._wave_shop_offers = [{"id":"dmg_wave","label":"Power Surge"},{"id":"windfall","label":"Windfall"},{"id":"life_recover","label":"Repair"}]
+	var stream := gs._offer_rng.state
+	gs.lives = 1
+	gs.gold = 0
+	_check(gs.recommended_patch().id == "life_recover", "Critical Integrity outranks an empty wallet")
+	gs.lives = gs.starting_capacity
+	_check(gs.recommended_patch().id == "windfall", "Low Credits prioritize immediate money")
+	gs.gold = 300
+	_check(gs.recommended_patch().id == "dmg_wave", "A weak defense gets damage")
+	gs.lives -= 1
+	gs.towers[0].tracker.path_levels.Top = 4
+	_check(gs.recommended_patch().id == "life_recover", "Upgraded defenses can afford a repair")
+	_check(gs._offer_rng.state == stream and gs.wave_shop_pending and gs.gold == 300, "Advice cannot reroll or spend")
+	gs._active_modifier_ids = ["mod_sudden_death"]
+	gs.lives = 1
+	_check(gs.recommended_patch().id != "life_recover", "Sudden Death never recommends healing")
+	gs.dispose()
 
 func _test_wave_shop_gate() -> void:
 	var state: GameState = _make_state()

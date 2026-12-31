@@ -11,6 +11,7 @@ const GROUPS := {
 		["fast_promotion_enabled","Fast Promotion","Double-tap a branch to promote without opening a confirmation."],
 		["pause_on_tower_info","Pause for details","Pause combat while you read upgrade details."],
 		["boss_slowdown","Boss slowdown","Switch to 1× for a boss wave. Restore your pace on clear."],
+		["smart_auto_patch","Smart Auto Patch","Every 5 waves, pick from the offers based on Integrity, Credits and defender strength. Off lets you choose."],
 		["show_upgrade_tutorial","Interactive tutorial","Show guided first-run steps during your opening defense."],
 	],
 	"Controls": [
@@ -24,6 +25,8 @@ const GROUPS := {
 	],
 	"Audio & motion": [
 		["audio_muted","Mute all sound","Also controls the Sound switch on the main menu."],
+		["music_enabled","Music","Layer in percussion during combat and bring out the melody on boss waves."],
+		["music_volume_db","Music volume","Balance the soundtrack against battle sounds.",["−24 dB","−12 dB","−6 dB","Full"],[-24.,-12.,-6.,0.]],
 		["sfx_enabled","Sound effects","Play menu clicks and battle sounds when sound is on."],
 		["sfx_volume_db","Effect volume","Set the volume of menu and battle sounds.",["−24 dB","−12 dB","−6 dB","Full"],[-24.,-12.,-6.,0.]],
 		["haptics_enabled","Vibration","Feel heavy impacts and Integrity loss on Android."],
@@ -189,7 +192,7 @@ func _change(row: Array, step := 1) -> void:
 		value = not current
 	var saved := Progression.set_setting(key,value)
 	_status.text = "Saved" if saved else "Save failed"
-	if saved and key in ["sfx_enabled","audio_muted","sfx_volume_db","haptics_enabled"]:
+	if saved and key in ["music_enabled","music_volume_db","sfx_enabled","audio_muted","sfx_volume_db","haptics_enabled"]:
 		JuiceManager.configure_from_progression()
 	_refresh()
 

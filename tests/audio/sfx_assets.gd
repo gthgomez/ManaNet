@@ -2,7 +2,7 @@ extends SceneTree
 
 # Asset gate for the original SFX set: every cue JuiceManager can play must
 # exist, import, decode, and be longer than a single-frame blip. Loudness is
-# normalized by tools/audio/generate_sfx.py; this gate catches missing or
+# normalized by tools/audio/atlas.py; this gate catches missing or
 # truncated files in CI.
 
 const CUES: Array[String] = [
@@ -15,6 +15,10 @@ var _pass: int = 0
 var _fail: int = 0
 
 func _initialize() -> void:
+	for layer in ["bed","drive","theme"]:
+		var music := load("res://assets/music/%s.ogg" % layer) as AudioStreamOggVorbis
+		_check(music != null and absf(music.get_length() - 64.) < 0.001,
+			"%s spans the synchronized 32-bar loop" % layer)
 	for cue in CUES:
 		var path := "res://assets/sfx/%s.ogg" % cue
 		_check(ResourceLoader.exists(path, "AudioStream"), "%s exists" % cue)

@@ -311,7 +311,7 @@ func _check_game_screen(label: String, w: int, h: int, supported: bool) -> void:
 		"%s: pause body is wide enough for readable text (%.0fpx)" % [label, gs._pause_body.size.x])
 	var pause_scroll: ScrollContainer = gs._pause_body.get_parent()
 	for btn in [gs._resume_btn, gs._restart_btn, gs._quit_btn,
-			gs._placement_mode_btn, gs._placement_confirm_toggle_btn]:
+			gs._placement_mode_btn, gs._placement_confirm_toggle_btn, gs._auto_patch_btn]:
 		_check(btn.get_global_rect().size.y >= MIN_TOUCH - 1.0,
 			"%s: pause control '%s' is touch-sized (%.0fpx)"
 				% [label, btn.text, btn.get_global_rect().size.y])

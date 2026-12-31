@@ -408,6 +408,12 @@ func _ready() -> void:
 # Default profile / settings
 # ---------------------------------------------------------------------------
 
+const PATCH_AUDIO_SETTINGS := {
+	"smart_auto_patch": false,
+	"music_enabled": true,
+	"music_volume_db": -6.0,
+}
+
 const COMMAND_SETTINGS := {
 	"left_handed":               false,
 	"hud_scale":                 1.0,
@@ -441,6 +447,7 @@ func _default_settings() -> Dictionary:
 		"mana_network_enabled":      false,
 	}
 	defaults.merge(COMMAND_SETTINGS)
+	defaults.merge(PATCH_AUDIO_SETTINGS)
 	return defaults
 
 func _default_profile() -> Dictionary:
@@ -579,13 +586,9 @@ func _inspect_save_file(path: String, require_serialized_profile: bool = false) 
 	# Never fill gaps in a partially written replacement or relax write verification.
 	if require_serialized_profile and parsed.get("settings") is Dictionary:
 		var settings: Dictionary = parsed.settings
-		var legacy := true
-		for key in COMMAND_SETTINGS:
-			if settings.has(key):
-				legacy = false
-				break
-		if legacy:
-			settings.merge(COMMAND_SETTINGS)
+		for group in [COMMAND_SETTINGS, PATCH_AUDIO_SETTINGS]:
+			if not group.keys().any(func(key): return settings.has(key)):
+				settings.merge(group)
 	if require_serialized_profile and not _profile_schema_ok(parsed):
 		return {"kind": "corrupt"}
 	var default := _default_profile()
