@@ -2,7 +2,7 @@ extends Node
 
 # Global audio + haptics manager.
 # Keep all three Motif Atlas stems running on the same clock across scene changes.
-enum Music { MENU, BUILD, COMBAT, BOSS, QUIET }
+enum Music { MENU, BUILD, COMBAT, BOSS, QUIET, CITY, WON, LOST }
 const _LAYERS := ["bed", "drive", "theme"]
 const _MIX := {
 	Music.MENU: [0.8, 0.0, 0.6],
@@ -10,10 +10,24 @@ const _MIX := {
 	Music.COMBAT: [0.85, 0.72, 0.45],
 	Music.BOSS: [1.0, 1.0, 1.0],
 	Music.QUIET: [0.35, 0.0, 0.0],
+	Music.CITY: [0.45, 0., 0.],
+	Music.WON: [0.45, 0., 0.],
+	Music.LOST: [0.35, 0., 0.],
 }
 var _music: Array[AudioStreamPlayer] = []
 var _phase := Music.MENU
 var _music_gain := 0.0
+# Only one district/scene arrangement is decoded on top of the three
+# synchronized Black Relay stems. Silent players are released on mute.
+var _score: AudioStreamPlayer
+var _current_cue := ""
+var _wanted_cue := "sentinel"
+var _last_weapon_ms := -1000
+const WEAPON_GROUPS := {
+	"sniper": "rail", "prism": "rail", "archer": "servo", "foundry": "servo",
+	"lightning": "arc", "frost": "arc", "chrono": "arc", "conduit": "arc",
+	"mage": "pulse", "cannon": "pulse", "firewall": "pulse", "entropy": "pulse",
+}
 
 enum SFX {
 	BTN_PRESS,
@@ -31,9 +45,16 @@ enum SFX {
 	INTEGRITY_LOST,
 	ERROR,
 	PURCHASE,
+	LINK, SHIELD_BREAK, RAIL, SERVO, ARC, PULSE,
 }
 
 const _SFX_PATHS: Dictionary = {
+	SFX.LINK: "res://assets/sfx/link.ogg",
+	SFX.SHIELD_BREAK: "res://assets/sfx/shield_break.ogg",
+	SFX.RAIL: "res://assets/sfx/rail.ogg",
+	SFX.SERVO: "res://assets/sfx/servo.ogg",
+	SFX.ARC: "res://assets/sfx/arc.ogg",
+	SFX.PULSE: "res://assets/sfx/pulse.ogg",
 	SFX.BTN_PRESS:       "res://assets/sfx/btn_press.ogg",
 	SFX.TOWER_PLACE:     "res://assets/sfx/tower_place.ogg",
 	SFX.TOWER_UPGRADE:   "res://assets/sfx/tower_upgrade.ogg",
@@ -80,10 +101,56 @@ func _ready() -> void:
 	_preload_streams()
 	configure_from_progression()
 
-func set_music_phase(phase: Music) -> void:
-	if phase != _phase:
+func weapon_volley(towers: Array, sim_ms: int, now_ms: int) -> void:
+	# Never let dense waves push warning/purchase cues out of the voice pool.
+	if not _sfx_enabled or now_ms - _last_weapon_ms < 145:
+		return
+	for t in towers:
+		if t.last_shot_ms > sim_ms - 65 and t.last_shot_ms <= sim_ms:
+			_last_weapon_ms = now_ms
+			play(SFX[WEAPON_GROUPS[t.ttype].to_upper()])
+			return
+
+func cue_for(phase: Music, wave: int, district: int, critical: bool) -> String:
+	match phase:
+		Music.MENU: return "sentinel"
+		Music.CITY: return "city"
+		Music.WON: return "restored"
+		Music.LOST: return "lost"
+		Music.BOSS: return "singularity" if wave >= 60 else "root"
+		Music.COMBAT:
+			if critical:
+				return "collapse"
+			if district in [6, 8]:
+				return "dead_channel"
+			if wave >= 30:
+				return "overclock"
+			if wave < 5:
+				return "access"
+		Music.BUILD:
+			if district in [6, 8]:
+				return "dead_channel"
+	return ""
+
+func set_music_phase(phase: Music, wave := 0, district := -1, critical := false) -> void:
+	var cue := cue_for(phase, wave, district, critical)
+	if phase != _phase or _wanted_cue != cue:
 		_phase = phase
+		_wanted_cue = cue
 		set_process(not _music.is_empty())
+
+func _swap_score() -> void:
+	_score.stop()
+	_score.stream = null
+	_current_cue = _wanted_cue
+	if _current_cue.is_empty():
+		return
+	var stream := load("res://assets/music/%s.ogg" % _current_cue) as AudioStreamOggVorbis
+	stream.loop = _phase not in [Music.WON, Music.LOST]
+	_score.stream = stream
+	_score.volume_db = -80.
+	var beat := _music[0].get_playback_position() + AudioServer.get_time_since_last_mix()
+	_score.play(fposmod(beat, stream.get_length()) if stream.loop else 0.)
 
 func _configure_music(enabled: bool, db: float) -> void:
 	if not enabled:
@@ -91,6 +158,12 @@ func _configure_music(enabled: bool, db: float) -> void:
 			layer.stop()
 			layer.queue_free()
 		_music.clear()
+		if is_instance_valid(_score):
+			_score.stop()
+			_score.stream = null
+			_score.queue_free()
+			_score = null
+		_current_cue = ""
 		set_process(false)
 		return
 	_music_gain = db_to_linear(clampf(db, -48., 0.))
@@ -104,15 +177,32 @@ func _configure_music(enabled: bool, db: float) -> void:
 			player.volume_db = -80.
 			add_child(player)
 			_music.append(player)
+		_score = AudioStreamPlayer.new()
+		_score.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
+		_score.volume_db = -80.
+		add_child(_score)
 		for player in _music:
 			player.play()
 	set_process(true)
 
 func _process(delta: float) -> void:
+	if _music.is_empty():
+		return
 	var fading := false
+	var changing := _current_cue != _wanted_cue
+	var score_gain := db_to_linear(_score.volume_db)
+	if changing and score_gain <= .00011:
+		_swap_score()
+		changing = false
+	var desired := .0001 if changing or _current_cue.is_empty() else _music_gain * (.4 if _phase == Music.BOSS else .74)
+	var level := move_toward(score_gain, desired, delta * 1.65)
+	_score.volume_db = linear_to_db(maxf(.0001, level))
+	fading = changing or not is_equal_approx(level, desired)
 	for i in _music.size():
 		var player := _music[i]
 		var target := maxf(0.0001, _music_gain * float(_MIX[_phase][i]))
+		if not _wanted_cue.is_empty() and i != 1:
+			target = maxf(.0001, target * .56)
 		var gain := move_toward(db_to_linear(player.volume_db), target, delta)
 		player.volume_db = linear_to_db(gain)
 		fading = fading or not is_equal_approx(gain, target)

@@ -8,7 +8,7 @@ extends SceneTree
 const CUES: Array[String] = [
 	"btn_press", "tower_place", "tower_upgrade", "tower_promote", "tower_sell",
 	"enemy_death", "boss_appear", "wave_start", "wave_clear", "wave_shop",
-	"integrity_lost", "error", "purchase", "game_over", "win",
+	"integrity_lost", "error", "purchase", "game_over", "win", "rail", "servo", "arc", "pulse", "link", "shield_break",
 ]
 
 var _pass: int = 0
@@ -19,6 +19,10 @@ func _initialize() -> void:
 		var music := load("res://assets/music/%s.ogg" % layer) as AudioStreamOggVorbis
 		_check(music != null and absf(music.get_length() - 64.) < 0.001,
 			"%s spans the synchronized 32-bar loop" % layer)
+	for name in ["sentinel", "city", "access", "dead_channel", "overclock", "root", "collapse", "singularity", "restored", "lost"]:
+		var stream := load("res://assets/music/%s.ogg" % name) as AudioStreamOggVorbis
+		var seconds := 8 if name in ["restored", "lost"] else (64 if name in ["overclock", "singularity"] else 32)
+		_check(stream != null and absf(stream.get_length() - seconds) < .001, "%s arrangement duration" % name)
 	for cue in CUES:
 		var path := "res://assets/sfx/%s.ogg" % cue
 		_check(ResourceLoader.exists(path, "AudioStream"), "%s exists" % cue)
