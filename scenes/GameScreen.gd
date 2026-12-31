@@ -248,7 +248,7 @@ func _ready() -> void:
 		run_config = game_state._run_config
 	_active_modifier_id = run_config.get("modifier_id", "")
 	if renderer.arcana:
-		renderer.district.install(self,renderer,game_state.path)
+		renderer.district.install(self, renderer, game_state.path, game_state.map_id)
 	else:
 		_backdrop_texture = load(_MAP_BG_PATHS.get(map_id, _MAP_BG_PATHS[0]))
 
