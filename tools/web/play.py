@@ -823,7 +823,7 @@ def play():
             if first_leak is None and ((integrity and integrity != wave_integrity) or
                                        "GAME OVER" in current.get("result", {}).get("text", "").upper()):
                 first_leak = wave
-            if current.get("patch0") or current.get("result"):
+            if current.get("start") or current.get("patch0") or current.get("result"):
                 break
             if time.monotonic() > deadline:
                 raise TimeoutError(f"Wave {wave} did not resolve")
@@ -870,18 +870,21 @@ def play():
                 click(continuation)
                 if not args.stop_after or continuation != "next":
                     continuation = None
-                wait("h.start || h.patch0")
-                if "patch0" in hud():
-                    pick_patch()
+                wait("h.patch0")
+                pick_patch()
                 continue
             click("menu")
             wait("h.play")
             capture("returned")
             return
-        capture(f"{wave:02}-patch")
+        patch_due = wave % 5 == 0
+        if bool(current.get("patch0")) != patch_due:
+            raise RuntimeError(f"Unexpected Patch cadence after wave {wave}")
+        capture(f"{wave:02}-patch" if patch_due else f"{wave:02}-cleared")
         if args.stop_after == wave:
             if goal is None:
-                pick_patch()
+                if patch_due:
+                    pick_patch()
                 wait("h.start && !h.patch0")
                 if not re.search(rf"\b{wave + 1}\s*/\s*Endless", hud()["wave"]["text"]):
                     raise RuntimeError("Generated boss did not resolve")
@@ -900,7 +903,8 @@ def play():
                 print("Retired after", wave, "bank", actual, "secured", secured, flush=True)
             print(f"Stopped after wave {wave}, no victory claimed", flush=True)
             return
-        pick_patch()
+        if patch_due:
+            pick_patch()
 
 
 server = None

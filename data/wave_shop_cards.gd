@@ -1,7 +1,7 @@
 extends Node
 
 # Between-wave upgrade card pool for in-run player choices.
-# Standard pool drawn every wave; milestone pool drawn at boss waves 5 / 10 / 15.
+# Both pools contribute to the Patch offered after every five clears.
 
 const CARDS: Array = [
 	{
@@ -69,7 +69,7 @@ const CARDS: Array = [
 	},
 ]
 
-# Offered exclusively at boss waves 5, 10, 15.
+# Milestone rewards after waves 5, 10, 15 and so on.
 const MILESTONE_CARDS: Array = [
 	{
 		"id":    "adrenaline",

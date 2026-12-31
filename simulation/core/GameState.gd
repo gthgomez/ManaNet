@@ -231,6 +231,7 @@ var _perm_range_mult: float = 1.0    # targeting matrix stacks
 var _perm_kill_bonus: int = 0        # bounty contract stacks (flat g/kill)
 
 # Wave shop gate — set true when wave ends (non-final); cleared by player card pick
+const PATCH_INTERVAL := 5
 var wave_shop_pending: bool = false
 
 # The authoritative set of cards offered for the pending wave shop. The UI
@@ -848,12 +849,11 @@ func get_wave_shop_offers() -> Array:
 		_wave_shop_offers = _draw_wave_shop_offers()
 	return _wave_shop_offers
 
-## Build the offer list for the current wave. Milestone waves use the milestone
-## pool; otherwise the standard pool filtered by active modifiers. Healing is
-## excluded under Sudden Death from BOTH pools (see C2).
+## Two milestone rewards and one ordinary tactical card after each five clears.
+## Preserve the ordinary pool for older saves that were waiting for a pick.
 func _draw_wave_shop_offers() -> Array:
 	var ordinary: Array = _WAVE_CARDS_DATA.filtered_pool(_active_modifier_ids)
-	var pool: Array = _WAVE_CARDS_DATA.milestone_pool(_active_modifier_ids) if _is_boss_wave() else ordinary
+	var pool: Array = _WAVE_CARDS_DATA.milestone_pool(_active_modifier_ids)
 	var capped := {
 		"life_recover": lives >= starting_capacity + 2,
 		"emergency_protocol": lives > starting_capacity,
@@ -861,16 +861,71 @@ func _draw_wave_shop_offers() -> Array:
 		"targeting_matrix": _perm_range_mult >= 1.28,
 		"bounty_contract": _perm_kill_bonus >= 8
 	}
+	ordinary = ordinary.filter(func(card): return not capped.get(card.id, false))
+	_shuffle_with(ordinary, _offer_rng)
+	if (wave - 1) % PATCH_INTERVAL != 0:
+		return ordinary.slice(0, WAVE_SHOP_OFFER_COUNT)
 	pool = pool.filter(func(card): return not capped.get(card.id, false))
 	_shuffle_with(pool, _offer_rng)
-	if pool.size() < WAVE_SHOP_OFFER_COUNT:
-		_shuffle_with(ordinary, _offer_rng)
-		for card in ordinary:
-			if not capped.get(card.id, false):
-				pool.append(card)
-			if pool.size() >= WAVE_SHOP_OFFER_COUNT:
-				break
-	return pool.slice(0, WAVE_SHOP_OFFER_COUNT)
+	var offers := pool.slice(0, WAVE_SHOP_OFFER_COUNT - 1)
+	offers.append_array(ordinary.slice(0, WAVE_SHOP_OFFER_COUNT - offers.size()))
+	return offers
+
+## Pure ranking over the current offer. Use only checkpointed state so a reload
+## gives the same answer. Equal scores keep the first displayed card.
+func recommended_patch() -> Dictionary:
+	if not wave_shop_pending or _wave_shop_offers.is_empty():
+		return {}
+	var cheapest := 2147483647
+	for kind in _TT.TOWER_TYPES_LIST:
+		if kind not in _disabled_towers:
+			cheapest = mini(cheapest, _tower_purchase_cost(kind))
+	var short_on_gold := gold < cheapest * 2
+	var missing := starting_capacity - lives
+	var critical := missing > 0 and (lives <= 2 or lives * 2 <= starting_capacity)
+	var investment := 0
+	for tower: Tower in towers:
+		investment += tower.level
+		for tier in tower.tracker.path_levels.values():
+			investment += int(tier)
+	# A sparse or under-upgraded defense falls behind as waves get harder.
+	var weak := not towers.is_empty() and investment < 2 + ceili(float(wave) / 3.)
+	var best := {}
+	var best_score := -1
+	for card in _wave_shop_offers:
+		var id := str(card.id)
+		var score := 0
+		var reason := ""
+		match id:
+			"life_recover", "emergency_protocol":
+				if "mod_sudden_death" in _active_modifier_ids:
+					continue
+				score = (120 if critical else (76 if missing > 0 else 25)) + (2 if id == "emergency_protocol" else 1)
+				reason = "Low Integrity" if missing > 0 else "Extra Integrity"
+			"windfall", "war_chest":
+				score = (100 if short_on_gold or towers.is_empty() else 30) + int(patch_preview(id).gain / 10)
+				reason = "Low Credits" if short_on_gold else "Build funds"
+			"adrenaline", "dmg_wave", "expose":
+				score = (90 if weak else 60) + int({"adrenaline": 3, "dmg_wave": 2, "expose": 1}[id])
+				reason = "Low firepower" if weak else "More damage"
+			"bounty_contract", "gold_wave":
+				score = (94 if short_on_gold and not towers.is_empty() else 45) + (5 if id == "bounty_contract" else 0)
+				reason = "Kill income"
+			"discount":
+				score = 99 if short_on_gold and gold >= int(cheapest * 0.75) else 32
+				reason = "Cheaper builds"
+			"targeting_matrix":
+				score = 58
+				reason = "More coverage"
+			"slow_wave", "rapid_spawn", "frost_vanguard":
+				score = 70 if critical or weak else 39
+				reason = "More time to fire"
+			_:
+				continue
+		if score > best_score:
+			best_score = score
+			best = {"id": id, "label": card.label, "reason": reason}
+	return best
 
 func _shuffle_with(pool: Array, stream: RandomNumberGenerator) -> void:
 	for i in range(pool.size() - 1, 0, -1):
@@ -2006,10 +2061,10 @@ func _prepare_next_wave() -> void:
 	_ws_spawn_interval_mult = 1.0
 	_ws_frost_vanguard_remaining = 0
 	_ws_expose_active = false
-	# Show wave shop instead of immediately readying
-	wave_shop_pending = true
-	_wave_shop_offers = _draw_wave_shop_offers()
-	last_message = "Wave %d ready — choose a bonus!" % wave
+	wave_shop_pending = (wave - 1) % PATCH_INTERVAL == 0 and exercise.is_empty()
+	wave_ready = not wave_shop_pending
+	_wave_shop_offers = _draw_wave_shop_offers() if wave_shop_pending else []
+	last_message = "Wave %d ready" % wave
 
 # ---------------------------------------------------------------------------
 # Particle burst helper

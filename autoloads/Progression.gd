@@ -422,6 +422,7 @@ func _default_settings() -> Dictionary:
 	var defaults := {
 		"gold_efficiency_enabled":   true,
 		"show_upgrade_tutorial":     true,
+		"smart_auto_patch":          false,
 		"fast_promotion_enabled":    false,
 		"confirm_restart":           true,
 		"confirm_sell":              true,

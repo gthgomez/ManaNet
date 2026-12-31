@@ -161,15 +161,16 @@ func _journey_play_and_end_screen() -> void:
 			break
 	_check(replacement_id >= 0, "a replacement tower can be placed after selling")
 
-	# Start and finish a wave, then confirm the wave-shop gate appears and the
-	# modal is what the UI shows.
-	gs.wave_enemy_total = 6
-	gs.start_wave()
-	var guard: int = 0
-	while not gs.wave_shop_pending and guard < 20000:
-		gs.update_simulation(gs.wall_now() + 16)
-		guard += 1
-	_check(gs.wave_shop_pending, "finishing a wave opens the wave-shop gate")
+	# Keep the single-defender fixture alive through five real encounters.
+	gs.lives = 500
+	var guard := 0
+	for wave in range(1, 6):
+		gs.start_wave()
+		while gs.wave == wave and gs.game_state == "playing" and guard < 40000:
+			gs.update_simulation(gs.wall_now() + 50)
+			guard += 1
+		_check(gs.wave == wave + 1 and gs.wave_shop_pending == (wave == 5), "Patch cadence after wave %d" % wave)
+	_check(gs.wave_shop_pending, "clearing wave five opens the wave-shop gate")
 	var offers: Array = gs.get_wave_shop_offers()
 	_check(offers.size() == 3, "wave shop offers 3 cards (got %d)" % offers.size())
 

@@ -59,6 +59,13 @@ and use the Threat Archive to review enemies and modifiers.
   time estimates the share of combat spent reloading. Support counts are
   applications, including refreshes. These diagnostics reset on load.
   Back returns to pause.
+- After clearing waves 5, 10, 15 and every fifth wave thereafter, choose
+  one of three Patches or skip. A chapter-ending Patch appears if you
+  continue. Other clears still pay Credits and return to the build phase.
+- **Settings → Gameplay → Smart Auto Patch** is off by default. Enable it
+  to apply the suggested card automatically. You can switch it in Pause too. It weighs missing Integrity,
+  available Credits and defender upgrades against the next wave. A short
+  message explains the choice. It never buys a tower or starts a wave.
 - Under **Settings** you can mirror the tray, scale the HUD, reduce effects,
   switch off mastery crests, or slow boss waves automatically. Drag the
   name in a defender sheet to move it.

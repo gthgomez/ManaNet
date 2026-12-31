@@ -814,7 +814,7 @@ func _test_campaign_checkpoint() -> void:
 		_check(restored.towers.size() == 1 and restored.towers[0].target_mode == "last" and restored.towers[0].tracker.path_levels.Bottom == 1,
 			"Defender targeting and upgrade survive")
 		var pending := Snapshot.decode(Snapshot.encode(restored))
-		_check(pending != null and pending.get_wave_shop_offers() == restored.get_wave_shop_offers(),
+		_check(pending != null and pending.get_wave_shop_offers().size() == 3 and pending.get_wave_shop_offers() == restored.get_wave_shop_offers() and pending.recommended_patch() == restored.recommended_patch(),
 			"Pending Patch choices survive without reroll")
 		if pending != null:
 			pending.dispose()

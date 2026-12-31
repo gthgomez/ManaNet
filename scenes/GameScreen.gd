@@ -98,6 +98,7 @@ var _pause_modal: PanelContainer = null
 var _pause_title: Label = null
 var _pause_sector: Label
 var _pause_snapshot := []
+var _auto_patch_btn: Button
 var _pause_status_lbl: Label = null
 var _save_btn: Button
 var _resume_btn: Button = null
@@ -192,7 +193,6 @@ var _prev_wave: int = 0
 var _was_in_wave := false
 var _wave_banner := preload("res://ui/widgets/WaveBanner.gd").new()
 var _prev_kills: int = 0
-var _prev_wave_shop_pending: bool = false
 
 # ---------------------------------------------------------------------------
 # Lifecycle
@@ -272,7 +272,6 @@ func _ready() -> void:
 	_prev_wave = game_state.wave
 	_was_in_wave = false
 	_prev_kills = game_state.stat_enemies_killed
-	_prev_wave_shop_pending = game_state.wave_shop_pending
 
 	# Show active modifier(s) as a persistent instruction for the first few seconds
 	var mod_ids: Array = game_state._active_modifier_ids
@@ -903,6 +902,9 @@ func _build_pause_modal() -> void:
 	_restart_confirm_bar.add_theme_stylebox_override("background", UI.plate(UI.INK, UI.INK, 0))
 	_restart_confirm_bar.add_theme_stylebox_override("fill", UI.plate(UI.ROSE, UI.ROSE, 0))
 	_pause_body.add_child(_restart_confirm_bar)
+	_auto_patch_btn = UI.button("", _toggle_auto_patch, "nav", 14)
+	_auto_patch_btn.tooltip_text = "Choose a suggested Patch automatically every five clears."
+	_pause_body.add_child(_auto_patch_btn)
 	var keys_lbl := UI.label("Keys: " + "  ·  ".join(PackedStringArray(_SHORTCUTS.format_lines().slice(0, 4))) + "\n" + "  ·  ".join(PackedStringArray(_SHORTCUTS.format_lines().slice(4))), 10, UI.DIM, false, true)
 	keys_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_pause_body.add_child(keys_lbl)
@@ -966,6 +968,12 @@ func _pause_pair(a: Button, b: Button) -> void:
 		action.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(action)
 
+func _toggle_auto_patch() -> void:
+	var enabled := bool(Progression.get_settings().get("smart_auto_patch", false))
+	if not Progression.set_setting("smart_auto_patch", not enabled):
+		view_state.show_toast("Could not save Auto Patch", Time.get_ticks_msec(), 3000)
+	_pause_snapshot.clear()
+
 func _refresh_pause(now_ms: int) -> void:
 	_undo_btn.disabled = not game_state.can_undo_placement()
 	var small := _pause_modal.size.x < 400
@@ -982,6 +990,10 @@ func _refresh_pause(now_ms: int) -> void:
 	if snapshot == _pause_snapshot:
 		return
 	_pause_snapshot = snapshot
+	var auto_patch := bool(Progression.get_settings().get("smart_auto_patch", false))
+	_auto_patch_btn.visible = game_state.exercise.is_empty()
+	_auto_patch_btn.text = "Smart Auto Patch  /  " + ("On" if auto_patch else "Off")
+	_pause_finish(_auto_patch_btn, "on" if auto_patch else "nav", small)
 	var sector: String = _MAPS.MAPS[game_state.map_id]["name"]
 	if game_state.endless:
 		sector += "  ·  +6 Shards / 5 waves"
@@ -1098,7 +1110,7 @@ func _wire_hud_dpad() -> void:
 
 	FocusManager.setup_dpad_neighbors([_placement_mode_btn, _placement_confirm_toggle_btn], false)
 	FocusManager.setup_dpad_neighbors([_restart_btn, _quit_btn], false)
-	FocusManager.setup_dpad_neighbors([_resume_btn, _scan_btn, _placement_mode_btn, _restart_btn], true)
+	FocusManager.setup_dpad_neighbors([_resume_btn, _scan_btn, _placement_mode_btn, _restart_btn, _auto_patch_btn], true)
 	FocusManager.setup_dpad_neighbors([_placement_confirm_toggle_btn, _quit_btn], true)
 	FocusManager.set_neighbor(_placement_confirm_toggle_btn, "top", _scan_btn)
 	FocusManager.setup_dpad_neighbors([_scan_btn,_undo_btn],false)
@@ -1125,6 +1137,19 @@ func _dpad_return_focus() -> void:
 	elif not _shop_btns.is_empty():
 		_shop_btns.values()[0].grab_focus()
 
+func _try_auto_patch(now_ms: int) -> void:
+	if not game_state.exercise.is_empty() or game_state.paused:
+		return
+	if not Progression.get_settings().get("smart_auto_patch", false):
+		return
+	var choice := game_state.recommended_patch()
+	if choice.is_empty():
+		return
+	var result := game_state.apply_action({"type": "wave_shop_pick", "card_id": choice.id}, now_ms)
+	if result.get("success", false):
+		view_state.show_toast("Auto: %s · %s" % [choice.label, choice.reason], now_ms, 4000)
+		_save_patch_boundary()
+
 func _show_wave_shop(now_ms: int) -> void:
 	if _wave_shop == null or _wave_shop.modal == null:
 		return
@@ -1137,7 +1162,7 @@ func _show_wave_shop(now_ms: int) -> void:
 	_wave_shop.finish_open()
 
 func _save_patch_boundary() -> void:
-	if game_state.stat_waves_survived % 5 == 0 and game_state.wave_ready:
+	if game_state.wave_ready and game_state.stat_waves_survived % GameState.PATCH_INTERVAL == 0:
 		if not Progression.store_checkpoint(game_state):
 			view_state.show_toast("Checkpoint failed · Retry from pause", Time.get_ticks_msec(), 5000)
 
@@ -1602,8 +1627,10 @@ func _process(_delta: float) -> void:
 		game_state.resume_clock(now_ms)
 		_world_frozen = false
 	view_state.tick(now_ms)
+	var previous_clears := game_state.stat_waves_survived
 	game_state.update_simulation(now_ms)
-	if not game_state.exercise.is_empty() and game_state.wave_shop_pending:
+	var cleared := game_state.stat_waves_survived > previous_clears
+	if not game_state.exercise.is_empty() and cleared:
 		_on_run_ended()
 		return
 	if not game_state.wave_ready and not game_state.wave_shop_pending:
@@ -1612,16 +1639,18 @@ func _process(_delta: float) -> void:
 	if game_state.stat_enemies_killed > _prev_kills:
 		JuiceManager.play(JuiceManager.SFX.ENEMY_DEATH)
 	_prev_kills = game_state.stat_enemies_killed
-	if (game_state.wave_shop_pending or game_state.game_state == "won") and _before_boss > 0:
+	if cleared and _before_boss > 0:
 		game_state.set_speed(_before_boss)
 		_before_boss = 0.
-	if game_state.wave_shop_pending and not _prev_wave_shop_pending:
+	if cleared:
 		_discard_promotion_preview()
 		JuiceManager.play(JuiceManager.SFX.WAVE_CLEAR)
-		if game_state.stat_waves_survived % 5 == 0:
+		if game_state.wave_shop_pending:
 			if not Progression.store_checkpoint(game_state):
 				view_state.show_toast("Checkpoint failed · Retry from pause", now_ms, 5000)
-	_prev_wave_shop_pending = game_state.wave_shop_pending
+	# Also handles a saved, unresolved offer before its first rendered frame.
+	if game_state.wave_shop_pending and not _wave_shop_modal.visible:
+		_try_auto_patch(now_ms)
 	if _onboarding != null:
 		if not game_state.wave_ready and game_state.wave >= 1:
 			_onboarding.notify("observe_combat")
@@ -2762,7 +2791,6 @@ func _restart_current_run() -> void:
 	_prev_wave = game_state.wave
 	_was_in_wave = false
 	_prev_kills = game_state.stat_enemies_killed
-	_prev_wave_shop_pending = game_state.wave_shop_pending
 	_hud_rects_ready = false
 	if _onboarding != null:
 		_onboarding.maybe_start(not str(game_state._run_config.get("story_mission_id", "")).is_empty(), not game_state.exercise.is_empty())

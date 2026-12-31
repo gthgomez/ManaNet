@@ -11,6 +11,7 @@ const GROUPS := {
 		["fast_promotion_enabled","Fast Promotion","Double-tap a branch to promote without opening a confirmation."],
 		["pause_on_tower_info","Pause for details","Pause combat while you read upgrade details."],
 		["boss_slowdown","Boss slowdown","Switch to 1× for a boss wave. Restore your pace on clear."],
+		["smart_auto_patch","Smart Auto Patch","Every 5 waves, pick from the offers based on Integrity, Credits and defender strength. Off lets you choose."],
 		["show_upgrade_tutorial","Interactive tutorial","Show guided first-run steps during your opening defense."],
 	],
 	"Controls": [
