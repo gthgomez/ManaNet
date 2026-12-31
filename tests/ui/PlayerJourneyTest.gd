@@ -184,7 +184,13 @@ func _journey_play_and_end_screen() -> void:
 	_check(pick.get("success", false), "a UI-rendered offer is accepted by the simulation")
 	_check(not gs.wave_shop_pending, "wave-shop gate closes after a pick")
 
-	# Abandonment goes back to the menu after the actual confirmation.
+	# Abandon during combat. A final hit during the menu fade must never turn
+	# the just-recorded abandon into a second result.
+	gs.start_wave()
+	gs_screen._on_pause_pressed()
+	gs_screen._update_hud(Time.get_ticks_msec())
+	_check(gs.paused and not gs.wave_ready and gs_screen._pause_modal.visible,
+		"quit starts from a paused active wave")
 	var rp_before: int = Progression.get_banked_rp()
 	get_tree().current_scene = gs_screen
 	gs_screen._on_quit_pressed()
@@ -193,6 +199,18 @@ func _journey_play_and_end_screen() -> void:
 	gs_screen._on_quit_pressed()
 	_check(gs_screen._run_recorded and Progression.get_banked_rp() >= rp_before,
 		"abandoning a run banks progression without losing RP")
+	var stopped_at := gs.sim_now()
+	gs.resume_clock(Time.get_ticks_msec() - 50)
+	gs_screen._process(0.05)
+	_check(gs_screen.has_meta("leaving") and gs.paused and gs.sim_now() == stopped_at,
+		"combat stays frozen through the menu fade")
+	var resume := InputEventKey.new()
+	resume.keycode = KEY_P
+	resume.pressed = true
+	gs_screen._input(resume)
+	_check(gs.paused, "pause shortcut cannot reactivate the outgoing run")
+	gs_screen._handle_back(Time.get_ticks_msec())
+	_check(gs.paused, "Android Back cannot reactivate the outgoing run")
 	var tree := get_tree()
 	for _frame in 240:
 		await tree.process_frame

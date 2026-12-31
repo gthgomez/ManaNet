@@ -1599,6 +1599,10 @@ var _last_speed_mult: float = -1.0
 var _shop_visual_state: Dictionary = {}
 
 func _process(_delta: float) -> void:
+	# UI.go owns the fade and clears this flag if loading the next scene fails.
+	# An abandoned or saved run must never resolve a final hit while leaving.
+	if has_meta("leaving"):
+		return
 	if not _hud_rects_ready:
 		_refresh_hud_rects()
 		_hud_rects_ready = true
@@ -2287,6 +2291,8 @@ func _notification(what: int) -> void:
 		get_viewport().set_input_as_handled()
 
 func _handle_back(now_ms: int) -> void:
+	if has_meta("leaving"):
+		return
 	if _protocol_modal != null and _protocol_modal.is_open():
 		_protocol_modal.modal.visible = false
 		_protocol_modal.skipped.emit()
@@ -2319,6 +2325,9 @@ func _handle_back(now_ms: int) -> void:
 		_on_pause_pressed()
 
 func _input(event: InputEvent) -> void:
+	if has_meta("leaving"):
+		get_viewport().set_input_as_handled()
+		return
 	if _protocol_modal != null and _protocol_modal.is_open():
 		if event.is_action_pressed("ui_cancel"):
 			_handle_back(Time.get_ticks_msec())
@@ -2629,7 +2638,7 @@ func _leave_run_to_menu() -> void:
 	# A failed save keeps its pending retry on Progression; it is not a result card.
 	if not Progression.has_pending_run():
 		Progression.pending_end_stats = {}
-	game_state.paused = false
+	game_state.paused = true
 	_fade_to_scene("res://scenes/MenuScreen.tscn")
 
 func _on_placement_mode_toggle() -> void:
