@@ -98,14 +98,7 @@ func validate(gs: GameState) -> Dictionary:
 func preview_links(gs: GameState) -> Array:
 	if not gs.mana_network_enabled:
 		return []
-	var combined: Array = []
-	for t in gs.towers:
-		combined.append({"id": int(t.id), "ttype": str(t.ttype), "pos": t.pos})
-	var next_id := 100000
-	for e in entries:
-		combined.append({"id": next_id, "ttype": str(e.tower_type), "pos": e.pos})
-		next_id += 1
-	return ManaNet.compute_links(combined)
+	return ManaNet.compute_links(ManaNet.with_plan(gs.towers, gs.tower_id_counter, entries))
 
 ## Atomically validate and commit every ghost placement in order.
 ## Optional `fail_at_index` supports isolated failure-injection testing.

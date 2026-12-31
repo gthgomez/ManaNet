@@ -99,6 +99,34 @@ static func compute_links(towers: Array) -> Array:
 		links.append(cand)
 	return links
 
+static func with_plan(towers: Array, next_id: int, entries: Array) -> Array:
+	var combined := towers.duplicate()
+	for e in entries:
+		combined.append({"id": next_id, "ttype": e.tower_type, "pos": e.pos})
+		next_id += 1
+	return combined
+
+## Use the next real placement ID for tie breaks, including displaced edges
+## between older defenders. A ghost never mutates the actual tower list.
+static func preview(towers: Array, active: Array, next_id: int, pos: Vector2, kind: String, entries := []) -> Dictionary:
+	var combined := with_plan(towers, next_id, entries)
+	if not entries.is_empty():
+		active = compute_links(combined)
+		next_id += entries.size()
+	combined.append({"id": next_id, "pos": pos, "ttype": kind})
+	var gained: Array = []
+	var lost: Array = []
+	var retained := {}
+	for link in compute_links(combined):
+		if link.a == next_id or link.b == next_id:
+			gained.append(link)
+		else:
+			retained[Vector2i(link.a, link.b)] = true
+	for old in active:
+		if not retained.has(Vector2i(old.a, old.b)):
+			lost.append(old)
+	return {"gained": gained, "lost": lost}
+
 ## Returns active synergy IDs for a specific tower ID from a computed links array.
 static func synergies_for_tower(links: Array, tower_id: int) -> Array[String]:
 	var out: Array[String] = []

@@ -320,28 +320,34 @@ static func ordered_map_ids() -> Array:
 			out.append(id)
 	return out
 
-## Concise "next meaningful unlock" summary for the Main Menu Command Center.
-static func next_unlock_summary(profile: Dictionary) -> Dictionary:
+## Offer only cards that the Cyber-Deck can actually sell. The choice starter
+## is reserved and Geomancer comes from defender mastery.
+static func next_unlock_summary(profile: Dictionary, group := "") -> Dictionary:
 	var banked := int(profile.get("banked_rp", 0))
 	var unlocked: Array = profile.get("unlocked", [])
 	var prog_data := preload("res://autoloads/Progression.gd")
 	var candidates: Array = []
 	for entry in prog_data.STARTING_TOWER_CHAIN:
-		if entry[0] not in unlocked:
-			candidates.append({"label": str(entry[3]), "cost": int(entry[1]), "category": "Starter"})
+		if entry[0] not in unlocked and entry[2] != "choice" and group in ["", "shop"]:
+			candidates.append({"key": entry[0], "group": "shop", "label": entry[3], "cost": entry[1], "category": "Starter"})
 			break
 	for entry in prog_data.CONVENIENCE_UPGRADES:
-		if entry[0] not in unlocked:
-			candidates.append({"label": str(entry[2]), "cost": int(entry[1]), "category": "Upgrade"})
+		if entry[0] in unlocked or entry[0] == "unlock_geomancer" or group not in ["", "perks"]:
+			continue
+		if (entry[0] == "bonus_gold_10" and "bonus_gold_25" in unlocked) or (entry[0] == "bonus_life_1" and "bonus_life_2" in unlocked):
+			continue
+		candidates.append({"key": entry[0], "group": "perks", "label": entry[2], "cost": entry[1], "category": "Upgrade"})
 	for entry in prog_data.MAP_MODIFIERS:
-		if entry[0] not in unlocked:
-			candidates.append({"label": str(entry[2]), "cost": int(entry[1]), "category": "Challenge"})
+		if entry[0] not in unlocked and group in ["", "mods"]:
+			candidates.append({"key": entry[0], "group": "mods", "label": entry[2], "cost": entry[1], "category": "Challenge"})
 	if candidates.is_empty():
-		return {"label": "All Cyber-Deck unlocks owned", "cost": 0, "banked": banked, "ready": false, "progress": 1.0}
+		return {"label": "All Shard upgrades owned", "cost": 0, "banked": banked, "ready": false, "progress": 1.0}
 	candidates.sort_custom(func(a, b): return a.cost < b.cost)
 	var pick: Dictionary = candidates[0]
 	var cost: int = maxi(1, int(pick.cost))
 	return {
+		"key": str(pick.key),
+		"group": str(pick.group),
 		"label": str(pick.label),
 		"cost": int(pick.cost),
 		"category": str(pick.category),

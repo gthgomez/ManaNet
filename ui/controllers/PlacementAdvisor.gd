@@ -7,7 +7,7 @@ const ManaNet := preload("res://simulation/core/ManaNetwork.gd")
 const Types := preload("res://data/tower_types.gd")
 const Maps := preload("res://data/maps.gd")
 
-static func analyze(gs: GameState, pos: Vector2, ttype: String) -> Dictionary:
+static func analyze(gs: GameState, pos: Vector2, ttype: String, entries := []) -> Dictionary:
 	var preview := gs.preview_tower(ttype)
 	var reach := preview.effective_range_at(pos)
 	var can_detect := preview.can_see_stealth()
@@ -42,23 +42,17 @@ static func analyze(gs: GameState, pos: Vector2, ttype: String) -> Dictionary:
 			if multi_bend:
 				break
 	var links: Array[String] = []
+	var forecast := {"gained": [], "lost": []}
 	if gs.mana_network_enabled:
-		var virtual := Tower.new(pos, ttype, -999)
-		var sim_towers: Array = gs.towers.duplicate()
-		sim_towers.append(virtual)
-		for link in ManaNet.compute_links(sim_towers):
-			var other_id := -1
-			if int(link.a) == -999:
-				other_id = int(link.b)
-			elif int(link.b) == -999:
-				other_id = int(link.a)
-			if other_id >= 0:
-				var other := gs.get_tower_by_id(other_id)
-				if other != null:
-					var other_name := str(Types.TOWER_TYPES.get(other.ttype, {}).get("name", other.ttype.capitalize()))
-					links.append("%s (%s)" % [other_name, str(link.name)])
+		forecast = ManaNet.preview(gs.towers, gs.network_links, gs.tower_id_counter, pos, ttype, entries)
+		for link in forecast.gained:
+			var id := int(link.a if link.a != gs.tower_id_counter + entries.size() else link.b)
+			var kind: String = entries[id - gs.tower_id_counter].tower_type if id >= gs.tower_id_counter else gs.get_tower_by_id(id).ttype
+			links.append("%s (%s)" % [Types.TOWER_TYPES[kind].name, str(link.name)])
 	var cost := gs._tower_purchase_cost(ttype) if Types.TOWER_TYPES.has(ttype) else 0
 	var remaining := gs.gold - cost
+	for e in entries:
+		remaining -= gs._tower_purchase_cost(e.tower_type)
 	var tips := PackedStringArray()
 	if multi_bend:
 		tips.append("Covers both sides of this bend.")
@@ -74,6 +68,7 @@ static func analyze(gs: GameState, pos: Vector2, ttype: String) -> Dictionary:
 		"covered_px": roundi(covered_len),
 		"multi_bend": multi_bend,
 		"links": links,
+		"forecast": forecast,
 		"remaining_credits": remaining,
 		"tips": Array(tips),
 		"headline": tips[0] if not tips.is_empty() else "",

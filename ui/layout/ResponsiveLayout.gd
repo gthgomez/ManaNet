@@ -27,6 +27,10 @@ static func viewport_size(node: Node) -> Vector2:
 
 ## Logical safe-area insets (left, top, right, bottom) in viewport pixels.
 static func compute_safe_insets(node: Node, viewport: Vector2) -> Vector4:
+	# Desktop window clipping or a taskbar on another monitor is not a notch.
+	# Reflowing for it can switch a landscape game to the stacked phone layout.
+	if OS.get_name() in ["Windows", "Linux", "macOS"] and DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_WINDOWED:
+		return Vector4.ZERO
 	if viewport.x <= 1.0 or viewport.y <= 1.0:
 		return Vector4.ZERO
 	var window_size: Vector2i = DisplayServer.window_get_size()

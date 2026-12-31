@@ -16,6 +16,7 @@ const Deck := preload("res://ui/ArcanaDeck.gd")
 var buy_path: Callable
 var _purchases := {}
 var _tier_text: Label
+var _demo: Control
 var _overview := ""
 var _expanded := ""
 var close_btn: Button
@@ -128,7 +129,17 @@ func open(tower: Tower, game_state: GameState) -> void:
 	_overview = "Select a path to compare tiers\n" + Guide.NOTES[tower.ttype] + "\n" + Guide.report(tower)
 	_tier_text = UI.label(_overview, 18 if roomy else 15, UI.BODY, false, true)
 	_tier_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(_tier_text)
+	var preview := VBoxContainer.new()
+	preview.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(preview)
+	_demo = preload("res://ui/widgets/TowerDemo.gd").new()
+	_demo.custom_minimum_size = Vector2(132, 55)
+	_demo.set_process(false)
+	_demo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_demo.hide()
+	preview.add_child(_tier_text)
+	header.add_child(_demo)
+	header.move_child(_demo, close_btn.get_index())
 	FocusManager.setup_dpad_neighbors(focus_order, true)
 	reflow()
 	close_btn.grab_focus()
@@ -150,9 +161,20 @@ func _expand(tower: Tower, path: String) -> void:
 	_expanded = "" if _expanded == path else path
 	if _expanded == "":
 		_tier_text.text = _overview
+		_demo.hide()
+		_demo.set_process(false)
 		return
+	var projected := tower.preview_copy()
+	var allowed := tower.tracker.can_attempt_upgrade(path)
+	if allowed:
+		projected.tracker.path_levels[path] += 1
+	# The visual is illustrative, while the adjacent stats use the real build.
 	_tier_text.text = Guide.detail(tower, path)
-	(_tier_text.get_parent() as ScrollContainer).scroll_vertical = 0
+	if not allowed:
+		_tier_text.text = _UP.restriction(tower, path) + "  /  Current build  /  " + Guide.stats(projected) + "\n" + _tier_text.text
+	_demo.show_build(projected, not Progression.get_settings().get("reduce_motion",false))
+	_demo.visible = Layout.viewport_size(_hud_layer).x >= 520.
+	(_tier_text.get_parent().get_parent() as ScrollContainer).scroll_vertical = 0
 
 func _buy(path: String) -> void:
 	if buy_path.is_valid() and resolve_game_state.is_valid():
@@ -175,6 +197,7 @@ func close(game_state: GameState) -> void:
 	_purchases.clear()
 	_expanded = ""
 	_tier_text = null
+	_demo = null
 	overlay.queue_free()
 	overlay = null
 	close_btn = null

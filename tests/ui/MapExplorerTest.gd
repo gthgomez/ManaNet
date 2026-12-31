@@ -188,7 +188,14 @@ func _test_all_16_ui_launches() -> void:
 				continue
 			_check(d._preview._terrain._map.path == Maps.MAPS[map_id].path,
 				"detail preview tracks district %d" % map_id)
-			_check(not d._network_btn.visible, "links hidden until customization")
+			_check(d._network_btn.is_visible_in_tree() and d._network_btn.get_parent() == d._cta_row,
+				"Links are discoverable alongside Start on a fresh run")
+			if map_id == 0 and mode == "beginner":
+				var before_links := bool(Progression.get_run_config().get("mana_network_enabled", false))
+				d._network_btn.pressed.emit()
+				_check(bool(Progression.get_run_config().mana_network_enabled) != before_links, "Links toggle updates actual run rules")
+				d._network_btn.pressed.emit()
+				_check(bool(Progression.get_run_config().mana_network_enabled) == before_links, "Links toggle restores Classic")
 			d._customize.pressed.emit()
 			_check(d._network_btn.visible and d._mod_note.visible, "customization reveals optional rules")
 			d._customize.pressed.emit()

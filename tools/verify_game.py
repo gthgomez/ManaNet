@@ -251,6 +251,8 @@ def main():
         ("combat correctness checks",
          ["--headless", "--path", REPO_ROOT, "--script",
           "tests/simulation/combat_correctness_checks.gd"]),
+        ("first contact", ["--headless", "--path", REPO_ROOT, "res://tests/ui/FirstContactTest.tscn"]),
+        ("operator progression", ["--headless", "--path", REPO_ROOT, "res://tests/ui/OperatorProgressTest.tscn"]),
         ("systems integration",
          ["--headless", "--path", REPO_ROOT,
           "res://tests/ui/SystemsIntegrationTest.tscn"]),

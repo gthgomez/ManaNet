@@ -80,6 +80,10 @@ var pending_events: Array
 var mana_network_enabled: bool = false
 var network_links: Array = []
 var network_trigger_count: int = 0
+var shield_breaks := 0
+var network_power_added := 0
+var network_pulses := {}
+var network_activations := {}
 var active_protocols: Array = []
 var energy_debt_paid_block: int = -1
 var _in_bonus_hit: bool = false
@@ -103,6 +107,8 @@ func is_mana_storm_warning(sim_ms: int = -1) -> bool:
 	return phase >= MANA_STORM_WARN_START_MS and phase < MANA_STORM_DISTURB_START_MS
 
 func recompute_network_links() -> void:
+	# No activity pulses should transfer to links created by a new layout.
+	network_pulses.clear()
 	if not mana_network_enabled:
 		network_links.clear()
 		return
@@ -1333,8 +1339,11 @@ func apply_hit(tower: Tower, target: Enemy, damage: int, now_ms: int) -> void:
 	# Boss shield absorption — BossShieldBrute absorbs entire hits until shield_hp reaches 0
 	if target is Enemy.BossShieldBrute and target.shield_hp > 0:
 		target.shield_hp -= 1
+		if target.shield_hp == 0:
+			shield_breaks += 1
+			add_effect("ring", target.pos, now_ms, 440, -1, 40, Color("66fdee"))
 		add_effect("banner", target.pos, now_ms, 500, -1, 26, Color(0.5, 0.75, 1.0),
-				   "SHIELD %d" % target.shield_hp)
+				   "SHIELD %d" % target.shield_hp if target.shield_hp > 0 else "GUARD DOWN")
 		add_effect("ring", target.pos, now_ms, 320, -1, target.radius + 10, Color(0.5, 0.75, 1.0))
 		_add_particle_burst(target.pos, "spark", Color(0.6, 0.85, 1.0), 14, now_ms)
 		return
@@ -1433,6 +1442,7 @@ func apply_hit(tower: Tower, target: Enemy, damage: int, now_ms: int) -> void:
 	if mana_network_enabled and not network_links.is_empty() and not is_mana_storm_disturbed(now_ms):
 		_t_syns = ManaNet.synergies_for_tower(network_links, tower.id)
 		if not _t_syns.is_empty():
+			var initial_power := damage
 			var syn_scale := Protocols.synergy_scale(active_protocols)
 			var net_mult := ManaNet.damage_multiplier(_t_syns, _chilled, tower.ttype)
 			if not is_equal_approx(net_mult, 1.0):
@@ -1456,6 +1466,16 @@ func apply_hit(tower: Tower, target: Enemy, damage: int, now_ms: int) -> void:
 				target.ward_hp = 0
 				add_effect("ring", target.pos, now_ms, 240, -1, target.radius + 9, Color(0.32, 0.90, 1.0))
 				network_trigger_count += 1
+			# Report pre-mitigation attack power, never award it as dealt damage.
+			network_power_added += maxi(0, damage - initial_power)
+			for sid in _t_syns:
+				var ids := [sid]
+				if ManaNet.damage_multiplier(ids, _chilled, tower.ttype) > 1.0 or (
+						_arc_residue_saved_armor > 0 and ManaNet.armor_ignore_bonus(ids, tower.ttype) > 0):
+					if not network_pulses.has(tower.id):
+						network_pulses[tower.id] = {}
+					network_pulses[tower.id][sid] = now_ms
+					network_activations[sid] = int(network_activations.get(sid, 0)) + 1
 	var dist_dmg_mult := DistrictMech.damage_multiplier(map_id, tower.pos, now_ms)
 	if not is_equal_approx(dist_dmg_mult, 1.0):
 		damage = maxi(1, int(round(float(damage) * dist_dmg_mult)))
@@ -1946,7 +1966,15 @@ func _advance_combat(now_ms: int, sim_dt_ms: float) -> void:
 		if not enemy.death_processed:
 			_credit_kill(enemy, enemy.burn_source_type if enemy.burn_source_type != "" else enemy.last_damage_type)
 		enemies.erase(enemy)
-		add_effect("banner", enemy.pos, now_ms, 260, -1, 18, Color(1.0, 0.843, 0.0), "+%d" % reward)
+		if reward > 0:
+			add_effect("banner", enemy.pos, now_ms, 260, -1, 18, Color(1.0, 0.843, 0.0), "+%d" % reward)
+		if enemy.type_name.begins_with("Boss"):
+			add_effect("collapse", enemy.pos, now_ms, 720, -1, 66, Color("ffbc51"))
+		elif effects.size() < 90:
+			var tint := Color("c493ff") if enemy.stealthed else Color("63e3fb")
+			if enemy.armor > 0.:
+				tint = Color("ff935e")
+			add_effect("packet", enemy.pos, now_ms, 310, -1, 19, tint)
 
 		if "Volatile" in enemy.modifiers and not enemy.summoned and sim_ms >= enemy.disrupt_until:
 			_release_fragments(enemy, 2)

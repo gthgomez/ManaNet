@@ -14,6 +14,7 @@ var last_sample := -1
 var outcome := {}
 var started_wave := 0
 var opening_kills := 0
+var opening_by_type := {}
 var opening_credits := 0
 
 func reset() -> void:
@@ -32,6 +33,7 @@ func begin(gs: GameState) -> void:
 	outcome.clear()
 	started_wave = gs.wave
 	opening_kills = gs.stat_enemies_killed
+	opening_by_type = gs.stat_tower_kills_by_type.duplicate()
 	opening_credits = gs.stat_gold_earned
 	last_sample = -1
 	sample(gs,true)
@@ -62,7 +64,7 @@ func finish(gs: GameState) -> void:
 	started_wave = 0
 
 func queue(record: Dictionary, kind: String) -> bool:
-	if kind not in ["Practice","Daily","Challenge"]:
+	if kind not in ["Practice","Daily","Challenge","Sandbox"]:
 		return false
 	var gs := Snapshot.decode(record)
 	if gs == null:
@@ -81,12 +83,31 @@ func take() -> GameState:
 	var gs := Snapshot.decode(origin)
 	if gs != null and not pending.is_empty():
 		gs.exercise = pending
-		gs.changes_left = -1 if pending == "Practice" else 3
+		gs.changes_left = -1 if pending in ["Practice", "Sandbox"] else 3
 		pending = ""
 		return gs
 	if gs != null:
 		gs.dispose()
 	return null
+
+# A single real wave with a fixed seed and a deliberately generous test
+# budget. The exercise path cannot save, replace a run or award any Shards.
+static func sandbox(map_id: int, wave: int, links: bool) -> Dictionary:
+	if map_id < 0 or map_id >= Maps.MAPS.size() or wave < 1 or wave > GameState.Director.CHAPTERS.back():
+		return {}
+	var cfg := {"rng_seed": 7007, "run_id": "sandbox", "mode": "expert", "mana_network_enabled": links}
+	var gs := GameState.new(Maps.MAPS[map_id].path, cfg, map_id)
+	for i in range(1, wave):
+		gs._prepare_next_wave()
+		if gs.wave_shop_pending:
+			gs.apply_action({"type":"wave_shop_skip"}, 0)
+	gs.stat_waves_survived = wave - 1
+	gs.gold = 50000
+	gs.stat_starting_gold = gs.gold
+	gs.stat_gold_earned = gs.gold
+	var record := Snapshot.encode(gs)
+	gs.dispose()
+	return record
 
 static func daily(date: String) -> Dictionary:
 	var day := int(date.replace("-",""))

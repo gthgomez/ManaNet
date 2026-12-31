@@ -81,6 +81,15 @@ jobs:
           mkdir -p "$(dirname "$MANANET_PROFILE_PATH")"
           godot --headless --path . -s res://tests/simulation/combat_correctness_checks.gd 2>&1 | tee combat_correctness.log
 
+      - name: First contact, operations and profile isolation
+        env:
+          MANANET_PROFILE_PATH: ${{ runner.temp }}/ci-profile-contact/td_progression.json
+        run: |
+          set -o pipefail
+          mkdir -p "$(dirname "$MANANET_PROFILE_PATH")"
+          godot --headless --path . res://tests/ui/FirstContactTest.tscn 2>&1 | tee first_contact.log
+          godot --headless --path . res://tests/ui/OperatorProgressTest.tscn 2>&1 | tee operator_progress.log
+
       - name: Systems Integration checks (45J)
         env:
           MANANET_PROFILE_PATH: ${{ runner.temp }}/ci-profile-systems/td_progression.json
@@ -215,7 +224,7 @@ jobs:
           # Deliberate classification: SCRIPT ERROR is always fatal. Resource
           # leaks at exit are fatal for the harnesses that own their state, which
           # is what caught the undisposed SimTest GameState.
-          LOGS="regression.log next_evolution.log combat_correctness.log systems_integration.log roster_expansion.log player_experience.log speed_parity.log save_faults.log full_run.log clock.log rng.log victory.log simtest.log uiregression.log map_explorer.log journey.log input_journey.log geometry.log interaction.log audio.log benchmark.log verify.log"
+          LOGS="first_contact.log operator_progress.log regression.log next_evolution.log combat_correctness.log systems_integration.log roster_expansion.log player_experience.log speed_parity.log save_faults.log full_run.log clock.log rng.log victory.log simtest.log uiregression.log map_explorer.log journey.log input_journey.log geometry.log interaction.log audio.log benchmark.log verify.log"
           if grep -n "SCRIPT ERROR" $LOGS 2>/dev/null; then
             echo "::error::A headless run reported SCRIPT ERROR; see logs."
             exit 1

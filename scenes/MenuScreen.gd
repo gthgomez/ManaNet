@@ -170,6 +170,9 @@ func _ready() -> void:
 			_actions.move_child(_quick_play, 1)
 			order.insert(5, _quick_play)
 	if Progression.has_pending_run():
+		for btn in [_play_btn, _story_btn, _operations]:
+			btn.disabled = true
+			btn.tooltip_text = BrandCopy.UNSAVED_MENU
 		_retry = UI.button(BrandCopy.SAVE_RETRY, _retry_save, "warn")
 		_retry.name = "RetrySaveBtn"
 		_retry.tooltip_text = BrandCopy.UNSAVED_MENU
@@ -194,11 +197,7 @@ func _retry_save() -> void:
 		return
 	_retry.text = BrandCopy.SAVE_OK
 	_retry.disabled = true
-	if not Progression.checkpoint().is_empty():
-		UI.go(self, "res://scenes/MenuScreen.tscn")
-		return
-	_refresh_history()
-	_play_btn.grab_focus()
+	UI.go(self, "res://scenes/MenuScreen.tscn")
 
 func _refresh_history() -> void:
 	_rp_pill_label.text = str(Progression.get_banked_rp())
@@ -269,7 +268,9 @@ func _apply_layout() -> void:
 	Layout.apply_rect(_rp_pill,Rect2(w-margin-pw,top,pw,48))
 	var block := minf(520.,available-pw-126.)
 	var aw := floorf((block-10.)/3.)
-	_settings_btn.text = "Settings" if aw >= 104 else ""
+	_settings_btn.text = "Settings" if aw >= 64 else ""
+	_settings_btn.icon = preload("res://assets/sprites/production/ui/settings.svg") if aw >= 104 or aw < 64 else null
+	_settings_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER if aw < 64 else HORIZONTAL_ALIGNMENT_LEFT
 	_settings_btn.tooltip_text = "Settings"
 	_settings_btn.accessibility_name = "Settings"
 	for state in ["normal", "hover", "pressed", "disabled"]:

@@ -5,16 +5,16 @@ extends RefCounted
 ## and guarantees rewards cannot be claimed more than once.
 
 const STEPS: Array = [
-	{"id": "place_defender", "title": "Deploy a Defender", "prompt": "Select a defender and place it near a bend."},
-	{"id": "check_coverage", "title": "Inspect Coverage", "prompt": "Select your defender to inspect its lane coverage."},
-	{"id": "start_wave", "title": "Launch Wave 1", "prompt": "Press Start Wave when your defense is ready."},
-	{"id": "observe_combat", "title": "Watch the Grid", "prompt": "Observe incoming threats and targeting priority."},
-	{"id": "learn_resources", "title": "Credits & Integrity", "prompt": "Earn Credits from kills and keep Integrity above 0."},
-	{"id": "purchase_upgrade", "title": "Upgrade a Defender", "prompt": "Spend Credits to upgrade an active path."},
-	{"id": "spot_cluster", "title": "Clustered Threats", "prompt": "Watch for tightly grouped packs approaching bends."},
-	{"id": "area_damage", "title": "Add Area Damage", "prompt": "Deploy Nova Bombard or Flux Crucible for crowds."},
-	{"id": "boss_encounter", "title": "Boss Incoming", "prompt": "Prepare for the Wave 5 Gatekeeper shield."},
-	{"id": "claim_reward", "title": "Tutorial Complete", "prompt": "You are ready to defend the network."},
+	{"id": "place_defender", "title": "Hold the line", "prompt": "Try Plasma Repeater on the inside of a bend."},
+	{"id": "check_coverage", "title": "Check your range", "prompt": "Finish placement, then tap your defender."},
+	{"id": "start_wave", "title": "Grid online", "prompt": "Press Start Wave to intercept the attack."},
+	{"id": "observe_combat", "title": "First contact", "prompt": "Watch where your defender starts firing."},
+	{"id": "learn_resources", "title": "Hold the exit", "prompt": "Kills pay Credits. Escapes cost Integrity."},
+	{"id": "purchase_upgrade", "title": "Increase firepower", "prompt": "Tap a defender, then choose an upgrade."},
+	{"id": "spot_cluster", "title": "Packets converging", "prompt": "Watch how close the Fragments travel."},
+	{"id": "area_damage", "title": "Break the pack", "prompt": "Try Nova or Flux near a bend for splash."},
+	{"id": "boss_encounter", "title": "Gatekeeper", "prompt": "Rapid fire breaks its three shield charges."},
+	{"id": "claim_reward", "title": "Perimeter secure", "prompt": "Claim your reward for clearing the breach."},
 ]
 
 var step_index: int = 0
@@ -27,6 +27,7 @@ func start(replay: bool = false) -> void:
 	if completed and not replay:
 		return
 	step_index = 0
+	completed = false
 	active = true
 	skipped = false
 
@@ -46,6 +47,10 @@ func advance_for_event(event_id: String) -> bool:
 		active = false
 		completed = true
 	return true
+
+func finish_opening() -> void:
+	if active and not completed:
+		step_index = STEPS.size() - 1
 
 func skip() -> void:
 	active = false

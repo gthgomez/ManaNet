@@ -89,6 +89,8 @@ static func detail(t: Tower, path: String) -> String:
 		lines.append(stats(sample))
 	# Layer 2 — Strategic: purpose and crosspath commitment consequence.
 	lines.append("WHY: " + TIPS[data.special])
+	if level == 0 and t.tracker.active_paths().is_empty():
+		lines.append("First path can reach tier 5. A second stops at tier 2 and locks the third.")
 	if t.tracker.active_paths().size() == 1 and level == 0:
 		lines.append("CROSSPATH: " + commitment(t, path).replace("\n", " · "))
 	# Layer 3 — Advanced: full standalone path tiers for comparison.

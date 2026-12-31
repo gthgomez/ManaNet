@@ -22,6 +22,7 @@ func _init() -> void:
 	_ensure_scratch()
 	_test_endless_checkpoint()
 	_test_campaign_checkpoint()
+	_test_story_transaction()
 	_test_save_before_initialize_persists()
 	_test_invalid_json_is_quarantined()
 	_test_invalid_schema_is_normalized()
@@ -580,6 +581,64 @@ func _test_current_save_keeps_bytes_until_explicit_write() -> void:
 	_check(_bytes(path) == committed, "loading a current save does not rewrite its bytes")
 	_check(p2.get_settings().get("reduce_motion") == true, "the loaded setting matches the file")
 	p2.free()
+
+func _test_story_transaction() -> void:
+	var path := _path("story-reward.json")
+	var p = _fresh("story-reward.json")
+	var profile: Dictionary = p.get_profile()
+	profile.unlocked.append("mod_sudden_death")
+	profile.active_modifier = "mod_sudden_death"
+	p.pending_story_mission_id = "1-2"
+	var story_cfg: Dictionary = p.fresh_config()
+	_check(story_cfg.modifier_ids.is_empty() and p.get_run_config().modifier_id == "mod_sudden_death", "Story bypasses Classic challenges without changing them")
+	p.pending_story_mission_id = "1-1"
+	var gs := GameStateScript.new(_MAPS.MAPS[2].path, p.fresh_config(), 2)
+	gs.stat_waves_survived = 1
+	gs.wave = 2
+	_check(p.store_checkpoint(gs), "Save Story checkpoint")
+	p.pending_story_mission_id = ""
+	p.pending_resume = "resume"
+	var resumed: GameState = p.resume_state()
+	_check(resumed != null and p.fresh_config().get("story_mission_id") == "1-1", "Restart after resume keeps Story identity")
+	if resumed != null:
+		resumed.dispose()
+	gs.wave = gs.goal
+	gs.wave_ready = false
+	gs.game_state = "won"
+	gs.stat_waves_survived = 15
+	var starting := int(p.get_banked_rp())
+	var original_id := gs.run_id
+	var temp := ProjectSettings.globalize_path(path + ".tmp")
+	_check(DirAccess.make_dir_absolute(temp) == OK, "Obstruct story temp write")
+	var fail: Dictionary = p.record_run(gs, 2)
+	_check(fail.save_failed and p.has_pending_run() and not p.is_story_mission_completed("1-1"), "Failed write rolls back unlock")
+	_check(p.retry_pending_run().save_failed and p.get_banked_rp() == starting, "Repeated failure cannot pay either reward")
+	_check(DirAccess.remove_absolute(temp) == OK, "Remove test obstruction")
+	var retry: Dictionary = p.retry_pending_run()
+	var after := int(p.get_banked_rp())
+	_check(retry.persisted and retry.story_bonus_shards == 15 and after == starting + int(retry.rp) + 15, "Single retry commits clear and both rewards")
+	_check(p.retry_pending_run().duplicate and p.get_banked_rp() == after, "Repeated retry pays nothing")
+	gs.dispose()
+	p.free()
+	p = _fresh("story-reward.json")
+	_check(p.is_story_mission_completed("1-1") and p.get_banked_rp() == after and p.get_profile().run_history.size() == 1, "Story and bank survive reload together")
+	_check(p.checkpoint().get("id") == original_id, "Retried Story checkpoint decodes after reload")
+	p.pending_resume = "next"
+	var extended: GameState = p.resume_state()
+	_check(extended != null and extended.wave == 16 and not extended._run_config.has("story_mission_id") and p.pending_story_mission_id == "", "Chapter continuation leaves the authored Story")
+	if extended != null:
+		extended.dispose()
+	p.pending_story_mission_id = "1-1"
+	gs = GameStateScript.new(_MAPS.MAPS[2].path, p.fresh_config(), 2)
+	gs.wave = gs.goal
+	gs.wave_ready = false
+	gs.game_state = "won"
+	gs.stat_waves_survived = 15
+	var replay: Dictionary = p.record_run(gs, 2)
+	_check(replay.persisted and replay.story_bonus_shards == 0 and p.get_banked_rp() == after + int(replay.rp), "Replay never pays first clear twice")
+	_check(p.checkpoint().get("id") == gs.run_id, "Replayed victory offers a valid checkpoint")
+	gs.dispose()
+	p.free()
 
 func _test_recovery_then_retry_awards_once() -> void:
 	var path := _path("recover.json")

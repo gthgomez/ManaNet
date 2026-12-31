@@ -47,6 +47,7 @@ var show_onboarding: bool = false
 # Speed / pause button state (mirrors what GameState exposes, cached here for HUD)
 var displayed_speed: float = 1.0
 var reduce_motion: bool = false
+var combat_view := "balanced"
 var particles := true
 var numbers := true
 var lanes := true
@@ -59,12 +60,13 @@ func configure_from_settings(settings: Dictionary) -> void:
 		placement_mode = "drag"
 	confirm_placement_enabled = bool(settings.get("confirm_placement_enabled", false))
 	reduce_motion = bool(settings.get("reduce_motion", false))
-	particles = settings.get("particles", true)
-	numbers = settings.get("damage_numbers", true)
+	combat_view = str(settings.get("combat_view", "balanced"))
+	particles = settings.get("particles", true) and combat_view != "tactical"
+	numbers = settings.get("damage_numbers", true) and combat_view != "tactical"
 	lanes = settings.get("lane_preview", true)
 
 func start_screen_shake(now_ms: int, amplitude: float = 6.0, duration_ms: int = 380) -> void:
-	if reduce_motion:
+	if reduce_motion or combat_view == "tactical":
 		return
 	# Never let a small splash shake overwrite a bigger, more important cue
 	# (a 4.0 cannon hit used to replace a 12.0 Integrity-loss shake).

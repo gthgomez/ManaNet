@@ -20,15 +20,33 @@ scripted actions run the actual simulation; the clip is silent and uses fixed
 | --- | --- |
 | ![S-Curve, Gauntlet, and Spiral map choices](docs/showcase/maps.png) | ![Live wave one combat with three Plasma Repeaters](docs/showcase/combat.png) |
 
-Place six types of energy-weapon towers, earn Credits through combat, and
-protect your Cyber-Deck. Beginner, Standard, Hard and Expert end at waves
+Defend 12 districts with six Core and six Tech defenders. Kills and
+wave clears pay Credits. Keep enemies away from your Cyber-Deck. Beginner, Standard, Hard and Expert end at waves
 15, 30, 45 and 60. After a win, continue to the next chapter when available
 or enter seeded Endless. Resume from a checkpoint, retire with a record,
 and use the Threat Archive to review enemies and modifiers.
 
+See the [playtest guide and Expert balance results](docs/FIRST_CONTACT.md).
+
+## Getting started
+
+- Choose **Spiral → Beginner**. Place a Plasma Repeater near the inner
+  bend, then start the wave. Sentinel-07 introduces enemies as they arrive.
+  Clear the fifth wave to finish the opening and claim 15 Shards once.
+- Switch on **Links** before starting to try the Mana Network. A Tesla Spire
+  near a Plasma Repeater activates Overcharge. Preview the line before
+  committing. Each defender can maintain two links. A shorter connection
+  can displace an older one. Find the other combinations under
+  **Cyber-Deck → Links**. Link diagnostics cover the current play session.
+- Choose **Story campaign** for the 11 missions of The Arcana Incident.
+  Each chapter of this story has its own objectives and first-clear rewards.
+- During combat tap **Hide tray** on a wide or short landscape display.
+  Tap **Build** to reopen it. Choose **Tactical** in the Interface settings
+  for fewer effects. Reduced motion takes precedence over combat effects.
+
 ## Commanding the grid
 
-- Open **City grid** on the home screen to see district progress. Select a
+- Open **City & trials** on the home screen to see district progress. Select a
   district to focus its map card. **Records** shows recent runs, the most
   deployed defender and lineups recorded since this update.
 - Drag a defender over a bend. The bright segments show how much of the
@@ -84,7 +102,7 @@ timing can change the outcome. The replay is held in memory until the next
 run or reload.
 
 Use **Share** to copy a challenge code. Another player can paste it under
-**City grid → Challenges** and try to save the same defense with three
+**City & trials → Challenges** and try to save the same defense with three
 changes. A purchase, sale, upgrade or retarget costs one move. The code
 includes the layout, seed, difficulty, modifiers and combat parameters.
 It excludes account data, profile history and run identifiers. Codes are
@@ -92,9 +110,15 @@ versioned and checked for copying errors. They are editable puzzles and
 carry no competitive verification.
 
 The daily defense rotates at midnight UTC. Everyone starts the same dated
-scenario with one Integrity, three changes and a fixed loadout. Practice,
-shared challenges and daily defenses award no Shards, checkpoint writes,
-milestones or campaign records.
+scenario with one Integrity, three changes and a fixed loadout. Every
+Monday at 00:00 UTC three previous breaches return under **Challenges**.
+Scroll down to **Defense Sandbox** to try any of waves 1–60 in any
+district, with 50,000 Credits and unlimited changes. These one-wave
+exercises leave your checkpoint, Shards and campaign records untouched.
+
+Open **City & trials → Mastery** to track placement and kill goals for
+variants and see which defenders can link. The Cyber-Deck shows how much
+you still need for your next unlock.
 
 This capture shows the opening
 wave only; it does not claim a full-game clear or Android-device verification.

@@ -70,6 +70,9 @@ func _next_chapter(destination := "next") -> void:
 	Progression.pending_map_id = int(saved.map)
 	_fade_to("res://scenes/GameScreen.tscn")
 
+func _exit_tree() -> void:
+	JuiceManager.set_music_phase(JuiceManager.Music.MENU)
+
 func _ready() -> void:
 	UI.city(self, true)
 	get_viewport().size_changed.connect(_apply_layout)
@@ -86,6 +89,7 @@ func _ready() -> void:
 	var stats: Dictionary = Progression.pending_end_stats
 	_exercise = stats.get("lab","")
 	var won: bool          = stats.get("won", get_meta("won", false))
+	JuiceManager.set_music_phase(JuiceManager.Music.WON if won else JuiceManager.Music.LOST)
 	var rp_earned: int     = stats.get("rp_earned", get_meta("rp_earned", 0))
 	var waves: int         = stats.get("waves", get_meta("waves", 0))
 	var perfect_waves: int = stats.get("perfect_waves", get_meta("perfect_waves", 0))
@@ -96,7 +100,8 @@ func _ready() -> void:
 	var kills: int         = stats.get("enemies_killed", get_meta("enemies_killed", 0))
 	var gold: int          = stats.get("gold_earned", get_meta("gold_earned", 0))
 
-	var profile: Dictionary = Progression.load_profile()
+	# Exercise results must leave the live profile alone, including unsaved preferences.
+	var profile: Dictionary = Progression.get_profile() if not _exercise.is_empty() else Progression.load_profile()
 	var banked_rp: int = profile.get("banked_rp", 0)
 	var save_failed: bool = bool(stats.get("save_failed", false)) or Progression.has_pending_run()
 
@@ -105,7 +110,7 @@ func _ready() -> void:
 		_lab_btn = UI.button("Breach Lab",_inspect,"gold",14)
 		$Panel/VBox/BtnRow.add_child(_lab_btn)
 		UI.style(_retry_btn,"nav",14)
-	if won and stats.has("run_id"):
+	if won and stats.has("run_id") and str(stats.get("story_mission_id", "")).is_empty():
 		deck_btn.hide()
 		UI.style(_retry_btn,"quiet",14)
 		_menu_btn.text = "Return later" if not save_failed else "Main Menu"
@@ -114,7 +119,7 @@ func _ready() -> void:
 		_endless_btn.disabled = save_failed
 		$Panel/VBox/BtnRow.add_child(_endless_btn)
 		_apply_layout()
-	if won and goal < GameState.Director.CHAPTERS.back() and stats.has("run_id"):
+	if won and goal < GameState.Director.CHAPTERS.back() and stats.has("run_id") and str(stats.get("story_mission_id", "")).is_empty():
 		var following: int = GameState.Director.CHAPTERS[GameState.Director.CHAPTERS.find(goal) + 1]
 		_next_btn = UI.button("Continue · %d" % following, _next_chapter, "gold", 13)
 		_next_btn.disabled = save_failed
@@ -129,6 +134,9 @@ func _ready() -> void:
 
 	var map_name: String = _MAPS_DATA.MAPS[map_id]["name"] if map_id >= 0 and map_id < _MAPS_DATA.MAPS.size() else "Unknown"
 	if save_failed:
+		_retry_btn.disabled = true
+		_map_btn.disabled = true
+		deck_btn.hide()
 		_sub_lbl.text = _BRAND.SAVE_FAILED_BODY
 		_sub_lbl.add_theme_color_override("font_color", UI.SUN)
 		_add_retry_save_button()
@@ -144,6 +152,9 @@ func _ready() -> void:
 		_sub_lbl.text = "%s  ·  %s  ·  Wave %d" % [_exercise,map_name,goal]
 		_retry_btn.text = "Retry wave"
 		deck_btn.hide()
+		if _exercise == "Sandbox":
+			for defender in stats.get("sandbox_damage", []):
+				_add_stat(defender.name, "%d damage  /  %dc" % [defender.damage,defender.cost], UI.ICE)
 		var cmp = stats.get("breach_compare", {})
 		if cmp is Dictionary and not cmp.is_empty():
 			var improved := bool(cmp.get("improved", false))
@@ -153,7 +164,7 @@ func _ready() -> void:
 			_add_stat("Leaks Delta", "%+d" % int(cmp.get("leak_delta", 0)), UI.MINT if int(cmp.get("leak_delta", 0)) < 0 else UI.ROSE)
 			_add_stat("Kills Delta", "%+d" % int(cmp.get("kill_delta", 0)), UI.MINT if int(cmp.get("kill_delta", 0)) > 0 else UI.BODY)
 			_add_stat("Credits Delta", "%+d" % int(cmp.get("credit_delta", 0)), UI.SUN)
-	elif not str(stats.get("story_mission_id", "")).is_empty():
+	elif not save_failed and not str(stats.get("story_mission_id", "")).is_empty():
 		var sid := str(stats.get("story_mission_id", ""))
 		var sok := bool(stats.get("story_complete", false))
 		var sbonus := int(stats.get("story_bonus_shards", 0))
@@ -161,6 +172,8 @@ func _ready() -> void:
 		_title_lbl.text = "MISSION CLEARED" if sok else "OBJECTIVE FAILED"
 		_title_lbl.add_theme_color_override("font_color", UI.MINT if sok else UI.ROSE)
 		_sub_lbl.text = "Story %s  ·  %s" % [sid, str(stats.get("story_objective", ""))]
+		if sok and not str(stats.get("story_debrief", "")).is_empty():
+			_stats_box.add_child(UI.label("SENTINEL-07   /   " + str(stats.story_debrief), 16, UI.ICE, false, true))
 		if sbonus > 0:
 			_add_stat("First-Clear Bonus", "+%d Shards" % sbonus, UI.SUN)
 		_map_btn.text = "Story Campaign"
@@ -193,6 +206,9 @@ func _ready() -> void:
 		var top_def := str(insights.get("top_defender", ""))
 		if top_def != "" and top_def != "None":
 			_add_stat("Top Defender", "%s (%d kills)" % [top_def, int(insights.get("top_kills", 0))], UI.MINT)
+		if int(insights.get("link_activations", 0)) > 0:
+			_add_stat("Most active link", "%s  x%d" % [insights.active_link, insights.link_activations], UI.ICE)
+			_stats_box.add_child(UI.label("+%d linked attack power before armor this session" % insights.network_power, 14, UI.BODY, false, true))
 		var recs: Array = insights.get("recommendations", [])
 		for r in recs.slice(0, 2):
 			_stats_box.add_child(UI.label("NEXT RUN   /   " + str(r), 16, UI.MINT, false, true))
@@ -354,6 +370,9 @@ func _add_retry_save_button() -> void:
 	$Panel/VBox.move_child(retry_save, _stats_box.get_index() + 1)
 
 func _on_retry_save() -> void:
+	if not Progression.pending_matches_run(str(Progression.pending_end_stats.get("run_id", ""))):
+		_sub_lbl.text = "Another run needs saving. Return to the main menu to retry."
+		return
 	var result: Dictionary = Progression.retry_pending_run()
 	var retry_save := $Panel/VBox.get_node_or_null("RetrySaveBtn")
 	if not result.get("persisted", false):
@@ -361,7 +380,9 @@ func _on_retry_save() -> void:
 		return
 	Progression.pending_end_stats["save_failed"] = false
 	Progression.pending_end_stats["persisted"] = true
-	Progression.pending_end_stats["rp_earned"] = result.get("rp",0)
+	var bonus := int(result.get("story_bonus_shards", 0))
+	Progression.pending_end_stats["story_bonus_shards"] = bonus
+	Progression.pending_end_stats["rp_earned"] = int(result.get("rp", 0)) + bonus
 	if retry_save is Button:
 		retry_save.disabled = true
 	# Rebuild the normal result controls, including replay and saved chapter routes.
@@ -380,6 +401,8 @@ func _on_next_story(next_id: String) -> void:
 	_fade_to("res://scenes/StoryCampaignScreen.tscn")
 
 func _on_retry() -> void:
+	if Progression.has_pending_run():
+		return
 	if not _exercise.is_empty():
 		if Progression.lab.queue(Progression.lab.origin,_exercise):
 			_fade_to("res://scenes/GameScreen.tscn")
@@ -399,6 +422,8 @@ func _on_retry() -> void:
 	_fade_to("res://scenes/GameScreen.tscn")
 
 func _on_change_map() -> void:
+	if Progression.has_pending_run():
+		return
 	if not str(Progression.pending_end_stats.get("story_mission_id", "")).is_empty():
 		_fade_to("res://scenes/StoryCampaignScreen.tscn")
 		return

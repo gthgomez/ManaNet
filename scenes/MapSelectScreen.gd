@@ -74,7 +74,11 @@ func _start_run(map_id: int, mode: String) -> void:
 	Progression.pending_map_id = map_id
 	UI.go(self, "res://scenes/GameScreen.tscn")
 
+func _exit_tree() -> void:
+	JuiceManager.set_music_phase(JuiceManager.Music.MENU)
+
 func _ready() -> void:
+	JuiceManager.set_music_phase(JuiceManager.Music.CITY)
 	ORDER = Data.ordered_map_ids()
 	UI.city(self)
 	_prefs = Data.load_prefs()

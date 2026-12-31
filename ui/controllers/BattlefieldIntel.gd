@@ -42,5 +42,5 @@ static func status_badges(gs: GameState, sim_ms: int) -> Array[String]:
 	if mech == "singularity_gate":
 		badges.append("AMP NODE +20% DMG")
 	if gs.mana_network_enabled and not gs.is_mana_storm_disturbed(sim_ms):
-		badges.append("NET %d LINKS" % gs.network_links.size())
+		badges.append("NET 1 LINK" if gs.network_links.size() == 1 else "NET %d LINKS" % gs.network_links.size())
 	return badges

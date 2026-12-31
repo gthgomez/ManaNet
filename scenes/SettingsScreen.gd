@@ -36,6 +36,7 @@ const GROUPS := {
 		["left_handed","Left-handed layout","Mirror the defender tray and favor the left side for upgrades."],
 		["lane_preview","Lane preview","Highlight reachable stretches while building."],
 		["mastery_style","Mastery crests","Light up defenders that have earned a variant."],
+		["combat_view","Combat view","Tactical hides minor effects and numbers. Cinematic adds weapon trails and debris.",["Balanced","Cinematic","Tactical"],["balanced","cinematic","tactical"]],
 		["particles","Particles","Show sparks and debris during combat."],
 		["damage_numbers","Damage numbers","Show floating combat text."],
 		["reduce_motion","Reduce motion","Skip menu transitions and reduce camera movement in combat."],

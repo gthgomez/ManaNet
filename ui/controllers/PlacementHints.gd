@@ -6,8 +6,8 @@ extends RefCounted
 
 const _ADVISOR := preload("res://ui/controllers/PlacementAdvisor.gd")
 
-static func advice_line(gs: GameState, pos: Vector2, ttype: String) -> String:
-	var info := _ADVISOR.analyze(gs, pos, ttype)
+static func advice_line(gs: GameState, pos: Vector2, ttype: String, entries := []) -> String:
+	var info := _ADVISOR.analyze(gs, pos, ttype, entries)
 	var tips: Array = info.get("tips", [])
 	return " · ".join(PackedStringArray(tips))
 

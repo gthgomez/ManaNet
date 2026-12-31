@@ -12,7 +12,7 @@ const Layout := preload("res://ui/layout/ResponsiveLayout.gd")
 var _active_chapter: int = 0
 var _header := HBoxContainer.new()
 var _back_btn := UI.button("‹  Menu", _back, "quiet", 14)
-var _title := UI.label("STORY CAMPAIGN", 18, UI.SUN, true)
+var _title := UI.label("THE ARCANA INCIDENT", 18, UI.SUN, true)
 var _progress_lbl := UI.label("", 13, UI.MINT, true)
 var _tabs := HBoxContainer.new()
 var _tab_btns: Array[Button] = []
@@ -20,6 +20,8 @@ var _summary_lbl := UI.label("", 13, UI.BODY, false, true)
 var _scroll := ScrollContainer.new()
 var _confirmation: ConfirmationDialog
 var _list := VBoxContainer.new()
+var _missions := Story.all_missions()
+var _next_id := ""
 
 func _ready() -> void:
 	UI.city(self)
@@ -40,9 +42,9 @@ func _ready() -> void:
 		var ch: Dictionary = Story.CHAPTERS[i]
 		var tbtn := UI.button("Ch %d" % int(ch.number), _select_chapter.bind(i), "quiet", 13)
 		tbtn.size_flags_horizontal = SIZE_EXPAND_FILL
-		tbtn.custom_minimum_size = Vector2(0, 40)
 		_tabs.add_child(tbtn)
 		_tab_btns.append(tbtn)
+	FocusManager.setup_dpad_neighbors(_tab_btns, false)
 
 	_summary_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(_summary_lbl)
@@ -56,79 +58,126 @@ func _ready() -> void:
 	_scroll.add_child(_list)
 
 	resized.connect(_arrange)
-	_select_chapter(0)
+	var first_chapter := Story.CHAPTERS.size() - 1
+	var cleared := 0
+	for m in _missions:
+		if Progression.is_story_mission_completed(m.id):
+			cleared += 1
+		elif _next_id.is_empty():
+			_next_id = m.id
+			first_chapter = int(m.chapter) - 1
+	_progress_lbl.text = "%d / %d" % [cleared, _missions.size()]
+	_select_chapter(first_chapter)
 	_arrange()
-	_tab_btns[0].grab_focus()
+	_tab_btns[_active_chapter].grab_focus()
 
 func _arrange() -> void:
 	var area := Layout.centered_rect(size, Layout.top_margin(size, self), Layout.bottom_margin(size, self), 980, self)
 	var compact := area.size.y < 380 or area.size.x < 600
+	_title.text = "ARCANA" if area.size.x < 390 else "THE ARCANA INCIDENT"
+	_back_btn.custom_minimum_size.x = 68 if compact else 92
 	Layout.apply_rect(_header, Rect2(area.position, Vector2(area.size.x, 48)))
 	_title.add_theme_font_size_override("font_size", 14 if compact else 20)
-	Layout.apply_rect(_tabs, Rect2(area.position.x, area.position.y + 52, area.size.x, 38 if compact else 44))
-	var sum_h := 32.0 if compact else 42.0
-	_summary_lbl.add_theme_font_size_override("font_size", 12 if compact else 14)
-	Layout.apply_rect(_summary_lbl, Rect2(area.position.x, area.position.y + (94 if compact else 102), area.size.x, sum_h))
-	var list_y := area.position.y + (94 if compact else 102) + sum_h + 4
+	Layout.apply_rect(_tabs, Rect2(area.position.x, area.position.y + 52, area.size.x, 48))
+	var sum_h := 44.0 if area.size.x < 480 else (32.0 if compact else 42.0)
+	_summary_lbl.add_theme_font_size_override("font_size", 13 if compact else 15)
+	Layout.apply_rect(_summary_lbl, Rect2(area.position.x, area.position.y + 102, area.size.x, sum_h))
+	var list_y := area.position.y + 104 + sum_h
 	Layout.apply_rect(_scroll, Rect2(area.position.x, list_y, area.size.x, maxf(60.0, area.end.y - list_y)))
 
 func _select_chapter(index: int) -> void:
 	_active_chapter = clampi(index, 0, Story.CHAPTERS.size() - 1)
 	var ch: Dictionary = Story.CHAPTERS[_active_chapter]
-	var all_m := Story.all_missions()
-	var cleared_total := 0
-	for m in all_m:
-		if Progression.is_story_mission_completed(str(m.id)):
-			cleared_total += 1
-	_progress_lbl.text = "%d / %d" % [cleared_total, all_m.size()]
+	var active := _tab_btns[_active_chapter]
 	for i in _tab_btns.size():
-		UI.style(_tab_btns[i], "selected" if i == _active_chapter else "quiet", 13)
-	_summary_lbl.text = "Chapter %d: %s  —  %s" % [int(ch.number), str(ch.title), str(ch.summary)]
+		var chapter: Dictionary = Story.CHAPTERS[i]
+		var total: int = chapter.missions.size()
+		var done := 0
+		for m in chapter.missions:
+			done += int(Progression.is_story_mission_completed(m.id))
+		var tab := _tab_btns[i]
+		tab.text = "Ch %d\n%d/%d" % [i + 1, done, total]
+		tab.accessibility_name = "Chapter %d, %s, %d of %d cleared" % [i + 1, chapter.title, done, total]
+		UI.style(tab, "selected" if i == _active_chapter else ("on" if done == total else "quiet"), 13)
+	_summary_lbl.text = "%s   /   %s" % [ch.title, ch.summary]
 	for child in _list.get_children():
 		_list.remove_child(child)
 		child.queue_free()
-	var order: Array = []
-	for m in ch.missions:
-		var mid := str(m.id)
-		var g_idx := -1
-		for gi in all_m.size():
-			if str(all_m[gi].id) == mid:
-				g_idx = gi
-				break
-		var unlocked := (g_idx <= 0) or Progression.is_story_mission_completed(str(all_m[g_idx - 1].id))
-		var cleared := Progression.is_story_mission_completed(mid)
-		var map_name := str(Maps.MAPS[int(m.map_id)].name) if int(m.map_id) < Maps.MAPS.size() else "Unknown"
-		var card := PanelContainer.new()
-		card.add_theme_stylebox_override("panel", UI.plate(
-			Color("102636") if cleared else (UI.SURFACE if unlocked else Color("0a1420")),
-			UI.MINT if cleared else (UI.EDGE if unlocked else Color("2a3a4c")), 1, 10))
-		_list.add_child(card)
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 10)
-		card.add_child(row)
-		var copy := VBoxContainer.new()
-		copy.size_flags_horizontal = SIZE_EXPAND_FILL
-		copy.add_theme_constant_override("separation", 2)
-		row.add_child(copy)
-		var badge := "CLEARED" if cleared else ("READY" if unlocked else "LOCKED")
-		var badge_col := UI.MINT if cleared else (UI.SUN if unlocked else UI.DIM)
-		copy.add_child(UI.label("%s  ·  %s  [%s]" % [mid, str(m.title), badge], 15, badge_col, true, true))
-		copy.add_child(UI.label(str(m.objective), 16, UI.ICE if unlocked else UI.DIM, false, true))
-		copy.add_child(UI.label("%s  ·  %s  ·  %d waves  ·  %d+ INT  ·  First clear: +%d Shards" % [
-			map_name, str(m.mode).capitalize(), int(m.goal_waves), int(m.min_integrity), int(m.shards)], 15, UI.BODY if unlocked else UI.DIM, false, true))
-		var play := UI.button("Replay" if cleared else ("Deploy" if unlocked else "Locked"), _launch.bind(m), "nav" if cleared else ("gold" if unlocked else "quiet"), 16)
-		play.custom_minimum_size = Vector2(122, 60)
-		play.disabled = not unlocked
-		play.size_flags_vertical = SIZE_SHRINK_CENTER
-		row.add_child(play)
-		if not play.disabled:
-			order.append(play)
-	if not order.is_empty():
-		FocusManager.setup_dpad_neighbors(order, true)
+	var order := [active]
+	for m in _missions:
+		if m.chapter == ch.number:
+			order.append(_mission_card(m))
+	FocusManager.setup_dpad_neighbors(order)
+	_back_btn.focus_neighbor_bottom = active.get_path()
+	for tab in _tab_btns:
+		tab.focus_neighbor_bottom = order[1].get_path()
+		tab.focus_neighbor_top = _back_btn.get_path()
 	_scroll.scroll_vertical = 0
+
+func _mission_card(m: Dictionary) -> Control:
+	var cleared := Progression.is_story_mission_completed(m.id)
+	var unlocked: bool = m.previous_id == "" or Progression.is_story_mission_completed(m.previous_id)
+	var badge := "CLEARED" if cleared else ("NEXT" if unlocked else "LOCKED")
+	var tint := UI.MINT if cleared else (UI.SUN if unlocked else UI.DIM)
+	var card := PanelContainer.new()
+	card.name = "Mission" + str(m.id)
+	card.mouse_filter = MOUSE_FILTER_PASS
+	card.add_theme_stylebox_override("panel", UI.plate(
+		Color("102636") if cleared else (UI.SURFACE if unlocked else Color("0a1420")),
+		tint if unlocked else UI.EDGE, 1, 10))
+	_list.add_child(card)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	card.add_child(row)
+	var copy := VBoxContainer.new()
+	copy.size_flags_horizontal = SIZE_EXPAND_FILL
+	copy.add_theme_constant_override("separation", 3)
+	row.add_child(copy)
+	var heading := "%s  /  %s   ·   %s" % [m.id, m.title, badge]
+	var objective := "%s  ·  %s  ·  %d waves  ·  %d+ Integrity" % [
+		Maps.MAPS[m.map_id].name, str(m.mode).capitalize(), m.goal_waves, m.min_integrity]
+	copy.add_child(UI.label(heading, 16, tint, true, true))
+	copy.add_child(UI.label(objective, 14, UI.ICE, true, true))
+	if unlocked:
+		copy.add_child(UI.label("%s   /   %s" % [BrandCopy.SENTINEL_ID, m.transmission], 14, UI.BODY, false, true))
+		copy.add_child(UI.label(m.tactic, 14, UI.CYAN, false, true))
+		if cleared:
+			copy.add_child(UI.label("RECOVERED   /   " + str(m.debrief), 14, UI.MINT, false, true))
+	else:
+		copy.add_child(UI.label("Clear %s to receive the next transmission." % m.previous_id, 14, UI.DIM, false, true))
+	var actions := VBoxContainer.new()
+	actions.custom_minimum_size.x = 108
+	actions.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_child(actions)
+	var rewarded: bool = m.id in Progression.get_profile().get("story_rewarded_missions", [])
+	var reward := "Bonus claimed" if rewarded else "First clear\n+%d Shards" % m.shards
+	var caption := UI.label(reward, 13, tint, false, true)
+	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	actions.add_child(caption)
+	var play := UI.button("Replay" if cleared else ("Deploy" if unlocked else "Locked"),
+		_launch.bind(m), "nav" if cleared else ("gold" if unlocked else "quiet"), 15)
+	play.disabled = not unlocked
+	play.accessibility_name = "%s, %s, %s, %s" % [play.text, heading, objective, reward]
+	actions.add_child(play)
+	if m.id == _next_id or (_next_id.is_empty() and m.id == _missions.back().id):
+		_reveal_next.call_deferred(card)
+	if unlocked:
+		return play
+	card.focus_mode = FOCUS_ALL
+	card.accessibility_name = "%s, clear %s first" % [heading, m.previous_id]
+	return card
+
+func _reveal_next(card: Control) -> void:
+	# Wrapped text changes card heights after the scroll container first measures.
+	await get_tree().process_frame
+	if is_instance_valid(card) and card.is_inside_tree():
+		_scroll.scroll_vertical = int(card.position.y)
 
 func _launch(mission: Dictionary) -> void:
 	if has_meta("leaving"):
+		return
+	if Progression.has_pending_run():
+		_summary_lbl.text = "Retry your unsaved run from the main menu before deploying."
 		return
 	var saved := Progression.checkpoint()
 	if saved.is_empty():

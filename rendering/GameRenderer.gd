@@ -548,25 +548,46 @@ func _draw_mana_network(now_ms: int, shake: Vector2, motion: bool) -> void:
 			draw_dashed_line(a, b, col, 2.0, 5.0)
 		elif motion:
 			draw_line(a, b, col, 2.0, true)
-			var t := fposmod(float(now_ms) * 0.0012, 1.0)
-			draw_circle(a.lerp(b, t), 3.0, Color(1.0, 1.0, 1.0, 0.85))
+			var hit_a := int(game_state.network_pulses.get(link.a, {}).get(syn, -9999))
+			var hit_b := int(game_state.network_pulses.get(link.b, {}).get(syn, -9999))
+			var t := float(now_ms - maxi(hit_a, hit_b)) / 320.
+			if t >= 0. and t < 1.:
+				var packet := b.lerp(a, t) if hit_a >= hit_b else a.lerp(b, t)
+				draw_circle(packet, 6., Color(col, .42))
+				draw_circle(packet, 2.6, Color.WHITE)
 		else:
 			draw_dashed_line(a, b, col, 2.2, 8.0)
-	# Placement-time connection preview
-	if view_state and view_state.placement_active and not view_state.waiting_for_move and view_state.placement_tower_type != "":
-		var gpos: Vector2 = view_state.placement_ghost_pos
-		var gtype: String = view_state.placement_tower_type
-		for tower in game_state.towers:
-			if mana_net.describe_pair(gtype, tower.ttype).is_empty():
-				continue
-			if gpos.distance_to(tower.pos) <= mana_net.LINK_RANGE:
-				draw_dashed_line(gpos + shake, tower.pos + shake, Color(0.42, 0.95, 0.84, 0.8), 2.0, 6.0)
+	if not view_state:
+		return
+	var pinned: bool = view_state.has_pending_placement()
+	if not pinned and (not view_state.placement_active or view_state.waiting_for_move):
+		return
+	var gpos: Vector2 = view_state.pending_placement_pos if pinned else view_state.placement_ghost_pos
+	var gtype: String = view_state.pending_placement_type if pinned else view_state.placement_tower_type
+	if gtype == "":
+		return
+	var future := mana_net.preview(game_state.towers, game_state.network_links, game_state.tower_id_counter, gpos, gtype, plan_entries)
+	for edge in future.lost:
+		var mid: Vector2 = edge.pos_a.lerp(edge.pos_b, .5) + shake
+		for v in [Vector2(5,5), Vector2(-5,5)]:
+			draw_line(mid - v, mid + v, Color("ff8068"), 2.8, true)
+	for edge in future.gained:
+		var partner: Vector2 = edge.pos_a if edge.a != game_state.tower_id_counter + plan_entries.size() else edge.pos_b
+		draw_dashed_line(gpos + shake, partner + shake, Color("72ffe2"), 2.6, 6.)
+		draw_arc(partner + shake, 22., 0, TAU, 24, Color("72ffe2"), 1.8, true)
 
 func _draw_projectile_trails(shake: Vector2) -> void:
 	if game_state == null:
 		return
 	for proj in game_state.projectiles:
 		var col: Color = proj.tower.color if proj.tower else Color.YELLOW
+		if view_state and view_state.combat_view == "cinematic" and not view_state.reduce_motion and proj.tower:
+			var to: Vector2 = units.shot_position(proj, proj.pos) if arcana else proj.pos
+			var dir: Vector2 = (proj.pos - proj.prev_pos).normalized()
+			var length := 36. if proj.tower.ttype in ["sniper", "prism"] else 16.
+			var tail_glow := to - dir * length + shake
+			draw_line(tail_glow, to + shake, Color(col, .19), 7., true)
+			draw_line(tail_glow, to + shake, Color(col, .75), 1.5, true)
 		col.a = 0.52
 		if arcana:
 			var tip := units.shot_position(proj,proj.pos)+shake
@@ -612,9 +633,11 @@ func _draw() -> void:
 		_draw_tower_base_glow(shake)
 		_draw_portals(now_ms, shake)
 	_draw_tech_defenders(shake, now_ms, motion)
-	_draw_tower_evolution(shake, now_ms, motion)
-	_draw_mana_network(now_ms, shake, motion)
-	_draw_projectile_trails(shake)
+	var tactical: bool = view_state != null and view_state.combat_view == "tactical"
+	_draw_tower_evolution(shake, game_state.sim_now(), motion and not tactical)
+	_draw_mana_network(game_state.sim_now(), shake, motion and not tactical)
+	if not tactical:
+		_draw_projectile_trails(shake)
 	_draw_effects(now_ms, shake)
 	if view_state == null or view_state.particles:
 		_draw_particles(now_ms, shake)
@@ -829,6 +852,8 @@ func _draw_effects(now_ms: int, shake: Vector2) -> void:
 	for effect in game_state.effects:
 		if effect.kind in TEXT_EFFECT_KINDS:
 			continue   # drawn by _draw_text_effects in the overlay pass
+		if view_state and view_state.combat_view == "tactical" and effect.kind in ["hit", "hit_flash", "packet"]:
+			continue
 		_draw_single_effect(effect, now_ms, shake)
 
 ## Draw the call-out layer on the overlay canvas, which sits above enemy and
@@ -838,6 +863,8 @@ func _draw_text_effects(canvas: CanvasItem, now_ms: int, shake: Vector2) -> void
 	if game_state == null:
 		return
 	for effect in game_state.effects:
+		if view_state and view_state.combat_view == "tactical" and effect.kind == "banner" and effect.text.begins_with("+"):
+			continue
 		if effect.kind == "dmg_num" and view_state and not view_state.numbers:
 			continue
 		if not effect.kind in TEXT_EFFECT_KINDS:
@@ -875,6 +902,21 @@ func _draw_single_effect(effect: Effect, now_ms: int, shake: Vector2) -> void:
 	var p: Vector2 = effect.pos + shake
 
 	match effect.kind:
+		"collapse", "packet":
+			var boss := effect.kind == "collapse"
+			if view_state and (view_state.reduce_motion or not view_state.particles):
+				return
+			var cinematic: bool = view_state != null and view_state.combat_view == "cinematic"
+			var pieces := 14 if boss else (7 if cinematic else 3)
+			var ink := Color(effect.color, alpha)
+			var expansion := effect.radius * (1. - pow(1. - t, 3.))
+			if boss:
+				draw_arc(p, expansion, 0, TAU, 32, ink, 2.4, true)
+				draw_arc(p, (1.-t) * 30., 0, TAU, 24, Color.WHITE * alpha, 1.8, true)
+			for i in pieces:
+				var ray := Vector2.RIGHT.rotated(i * TAU / pieces + .025 * p.x + .24 * t)
+				var tip := p + ray * expansion * (.7 if i % 2 else 1.)
+				draw_line(tip - ray * (7. if boss else 3.), tip, ink, 2.3, true)
 		"flash":
 			draw_circle(p, effect.radius * (1.0 + t * 0.5),
 						Color(effect.color.r, effect.color.g, effect.color.b, alpha * 0.6))
@@ -1175,12 +1217,6 @@ func _draw_overlay_on(canvas: CanvasItem) -> void:
 	_draw_boss_telegraphs(canvas, shake, sim_ms, wall_ms)
 	_draw_health_bars(canvas, shake)
 	_draw_tower_badges(canvas, sim_ms, shake)
-	if game_state and game_state.mana_network_enabled and not game_state.network_links.is_empty():
-		for link in game_state.network_links:
-			var a: Vector2 = link.pos_a + shake
-			var b: Vector2 = link.pos_b + shake
-			canvas.draw_line(a, b, Color(0.25, 0.94, 0.86, 0.42), 3.0, true)
-			canvas.draw_line(a, b, Color(0.88, 1.0, 1.0, 0.72), 1.0, true)
 	if view_state and not view_state.mastered.is_empty():
 		for tower: Tower in game_state.towers:
 			if view_state.mastered.has(tower.ttype):
@@ -1279,10 +1315,6 @@ func _draw_planned_ghosts(now_ms: int, shake: Vector2) -> void:
 		return
 	var mana_net := preload("res://simulation/core/ManaNetwork.gd")
 	var pulse := 0.72 + 0.28 * sin(float(now_ms) * 0.006)
-	var combined: Array = []
-	for t in game_state.towers:
-		combined.append({"id": int(t.id), "ttype": str(t.ttype), "pos": t.pos})
-	var next_id := 100000
 	for i in plan_entries.size():
 		var e: Dictionary = plan_entries[i]
 		var gpos: Vector2 = (e.pos as Vector2) + shake
@@ -1295,11 +1327,10 @@ func _draw_planned_ghosts(now_ms: int, shake: Vector2) -> void:
 		draw_arc(gpos, reach, 0.0, TAU, 40, Color(col.r, col.g, col.b, 0.35), 1.2, true)
 		draw_arc(gpos, float(_MAPS.TOWER_RADIUS), 0.0, TAU, 24, col, 2.2, true)
 		_draw_text_centered("P%d" % (i + 1), gpos, Color.WHITE, 11, self)
-		combined.append({"id": next_id, "ttype": gtype, "pos": e.pos})
-		next_id += 1
 	if game_state.mana_network_enabled:
+		var combined := mana_net.with_plan(game_state.towers, game_state.tower_id_counter, plan_entries)
 		for link in mana_net.compute_links(combined):
-			if int(link.a) >= 100000 or int(link.b) >= 100000:
+			if int(link.a) >= game_state.tower_id_counter or int(link.b) >= game_state.tower_id_counter:
 				draw_dashed_line((link.pos_a as Vector2) + shake, (link.pos_b as Vector2) + shake, Color(0.45, 0.96, 1.0, 0.85), 2.0, 6.0)
 
 # ---------------------------------------------------------------------------

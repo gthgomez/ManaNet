@@ -98,7 +98,7 @@ func stage_ghost(tower_type: String, pos: Vector2) -> bool:
 	if ok:
 		refresh(gs)
 		if _on_feedback.is_valid():
-			_on_feedback.call("Staged %s (%d planned)" % [tower_type.capitalize(), plan.entries.size()])
+			_on_feedback.call("Staged %s (%d planned)" % [Plan.Types.TOWER_TYPES[tower_type].name, plan.entries.size()])
 	return ok
 
 func refresh(gs: GameState) -> void:
@@ -124,8 +124,8 @@ func refresh(gs: GameState) -> void:
 	del_btn.disabled = plan.entries.is_empty()
 	deploy_btn.disabled = not valid
 
-func layout(viewport: Vector2, anchor_btn: Control, top_bar_end_y: float, shop_top_y: float) -> void:
-	var docked := viewport.x >= 790.0 and viewport.y >= 460.0
+func layout(viewport: Vector2, anchor_btn: Control, top_bar_end_y: float, shop_top_y: float, tray_switch_x := INF) -> void:
+	var docked := (viewport.x >= 790.0 and viewport.y >= 460.0) or (viewport.x >= 560. and viewport.y < 460.)
 	var bw := 78.0 if active else 66.0
 	var bh := 34.0 if docked else 40.0
 	if docked:
@@ -137,10 +137,12 @@ func layout(viewport: Vector2, anchor_btn: Control, top_bar_end_y: float, shop_t
 		if bx + bw > viewport.x - 8.0:
 			bx = maxf(8.0, anchor_btn.position.x - bw - 8.0)
 		Layout.apply_rect(toggle_btn, Rect2(Vector2(bx, anchor_btn.position.y + (anchor_btn.size.y - bh) * 0.5), Vector2(bw, bh)))
-	var bar_w := minf(480.0, viewport.x - 16.0)
+	var right_edge := minf(viewport.x - 8., tray_switch_x - 8.)
+	var bar_w := minf(480., right_edge - 8.)
+	var bar_x := minf((viewport.x - bar_w) * .5, right_edge - bar_w)
 	var bar_h := 72.0 if viewport.y < 380.0 else 78.0
 	var bar_y := maxf(top_bar_end_y + 4.0, shop_top_y - bar_h - 6.0)
-	Layout.apply_rect(bar, Rect2(Vector2((viewport.x - bar_w) * 0.5, bar_y), Vector2(bar_w, bar_h)))
+	Layout.apply_rect(bar, Rect2(Vector2(bar_x, bar_y), Vector2(bar_w, bar_h)))
 
 func _on_undo() -> void:
 	var gs: GameState = _gs_ref.call() if _gs_ref.is_valid() else null

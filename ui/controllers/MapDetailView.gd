@@ -232,7 +232,7 @@ func _build_ui() -> void:
 	_network_btn.clip_text = true
 	_network_btn.custom_minimum_size = Vector2(0, 40)
 	_network_btn.tooltip_text = "Opt-in ruleset: nearby compatible defenders link (max 2 links) for mechanical synergies."
-	_mode_row.add_child(_network_btn)
+	_network_btn.accessibility_description = "Mana Network. Link compatible defenders for bonuses. Classic rules when off."
 
 	_mode_hint = UI.label("", 15, UI.DIM, false, true)
 	_right_col.add_child(_mode_hint)
@@ -265,7 +265,6 @@ func _build_ui() -> void:
 	_mod_note.hide()
 	_mod_wrap.hide()
 	_mode_hint.hide()
-	_network_btn.hide()
 	# --- Optional Strategic Intel & Tower Codex ---
 	_intel_row = HBoxContainer.new()
 	_intel_row.add_theme_constant_override("separation", 6)
@@ -312,6 +311,9 @@ func _build_ui() -> void:
 	_customize = UI.button("Customize", _toggle_options, "nav", 16)
 	_customize.custom_minimum_size.x = 158
 	_cta_row.add_child(_customize)
+	_network_btn.custom_minimum_size.x = 106
+	_network_btn.size_flags_horizontal = Control.SIZE_FILL
+	_cta_row.add_child(_network_btn)
 
 	_resume_btn = UI.button("Resume Saved", _handle_resume, "on", 14)
 	_resume_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -446,7 +448,11 @@ func _toggle_options() -> void:
 	_mod_note.visible = expanded
 	_mod_wrap.visible = expanded and not _mod_btns.is_empty()
 	_mode_hint.visible = expanded
-	_network_btn.visible = expanded
+	_network_btn.reparent(_mode_row if expanded else _cta_row, false)
+	if not expanded:
+		_cta_row.move_child(_network_btn, 1)
+	_network_btn.visible = expanded or not _resume_btn.visible
+	_update_start_neighbor()
 	_customize.text = "Done" if expanded else "Customize"
 	_right_scroll.scroll_vertical = 0
 	if expanded:
@@ -537,12 +543,13 @@ func _refresh_all() -> void:
 		UI.style(btn, "selected" if is_sel else "nav", fsize)
 		var bg := Color("102034").lerp(accent, 0.16) if is_sel else Color("0d1c30")
 		var border := accent if is_sel else Color(accent, 0.55)
-		var plate := UI.plate(bg, border, 3 if is_sel else 1, 8, 8)
+		var inset := 4 if size.x < 650 else 8
+		var plate := UI.plate(bg, border, 3 if is_sel else 1, inset, inset)
 		btn.add_theme_stylebox_override("normal", plate)
 		btn.add_theme_stylebox_override("pressed", plate)
 		btn.add_theme_stylebox_override("hover_pressed", plate)
-		btn.add_theme_stylebox_override("hover", UI.plate(Color(accent, 0.24), accent, 2, 6, 8))
-		btn.add_theme_stylebox_override("focus", UI.plate(Color.TRANSPARENT, UI.ICE, 2, 8, 8))
+		btn.add_theme_stylebox_override("hover", UI.plate(Color(accent, 0.24), accent, 2, inset, inset))
+		btn.add_theme_stylebox_override("focus", UI.plate(Color.TRANSPARENT, UI.ICE, 2, inset, inset))
 
 	# Progressive disclosure detail for selected difficulty
 	var sel := Data.starting_summary(map_id, selected_mode, cfg)
@@ -583,7 +590,7 @@ func _refresh_all() -> void:
 		_mode_hint.text = "Endless opens at a saved wave 60 victory. Links pair nearby defenders for bonuses."
 	var net_on := bool(Progression.get_settings().get("mana_network_enabled", false))
 	if _network_btn:
-		_network_btn.text = "Links on" if net_on else "Links off"
+		_network_btn.text = "Links ON" if net_on else "Links OFF"
 		UI.style(_network_btn, "selected" if net_on else "quiet", 15)
 		if net_on:
 			_mode_hint.text += " Mana Network active (Cryo+Tesla, Cryo+Nova, Tesla+Plasma, Flux+Nova)."
@@ -614,24 +621,29 @@ func _refresh_all() -> void:
 	for entry in Progression.MAP_MODIFIERS:
 		if entry[0] in active:
 			mod_names.append(str(entry[2]))
-	if net_on:
+	if net_on and not mod_names.is_empty():
 		mod_names.append("Links on")
 	_summary_lbl.visible = not mod_names.is_empty()
 	_summary_lbl.text = "Active  /  " + "  +  ".join(mod_names)
 	var has_save := not _saved_info.is_empty()
 	var same_map_save := has_save and int(_saved_info.map_id) == map_id
 	_resume_btn.visible = same_map_save
+	_network_btn.visible = _mode_row.visible or not same_map_save
 	if same_map_save:
 		_resume_btn.text = "Resume %s" % _saved_info.label if not endless_ready else "Enter Endless"
 		_resume_btn.tooltip_text = str(_saved_info.mode).capitalize()
 	UI.style(_resume_btn, "gold", 16)
 	UI.style(_start_btn, "nav" if same_map_save else "gold", 17)
-	_start_btn.focus_neighbor_left = _resume_btn.get_path() if same_map_save else _customize.get_path()
+	_update_start_neighbor()
 
 	_cta_row.visible = not _confirming_overwrite
 	_confirm_row.visible = _confirming_overwrite
 	if _confirming_overwrite and has_save:
 		_confirm_lbl.text = "Replace saved %s on %s (%s)?" % [_saved_info.label, _saved_info.map_name, str(_saved_info.mode).capitalize()]
+
+func _update_start_neighbor() -> void:
+	var adjacent := _resume_btn if _resume_btn.visible else (_customize if _mode_row.visible else _network_btn)
+	_start_btn.focus_neighbor_left = adjacent.get_path()
 
 func _handle_start_pressed() -> void:
 	if not _saved_info.is_empty() and not _confirming_overwrite:
