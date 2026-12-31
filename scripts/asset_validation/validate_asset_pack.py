@@ -17,7 +17,8 @@ ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = ROOT / "assets" / "production" / "asset_manifest.json"
 SVG_ROOT = ROOT / "assets" / "sprites" / "production"
 EXPECTED = {
-    "towers": ["plasma_repeater", "nova_bombard", "rail_ballista", "tesla_spire", "cryo_obelisk", "flux_crucible"],
+    "towers": ["plasma_repeater", "nova_bombard", "rail_ballista", "tesla_spire", "cryo_obelisk", "flux_crucible",
+               "mana_conduit", "prism_array", "drone_foundry", "entropy_well", "chrono_anchor", "firewall_generator"],
     "enemies": ["intrusion", "fast_scout", "armored_firewall", "flying_drone", "swarm_minion", "heavy_brute", "shielded_brute", "swarm_carrier", "regenerator"],
     "environment": ["s_curve", "gauntlet", "spiral"],
     "vfx": ["plasma_bolt", "nova_bomb", "rail_lance", "tesla_arc", "cryo_pulse", "flux_burst"],

@@ -1,18 +1,18 @@
-"""Rebuild ManaNet audio with Motif Atlas 2.0.0 and offline Chromium Web Audio.
+"""Rebuild ManaNet audio with Motif Atlas 2.0.0 and Node.js.
 
 python tools/audio/atlas.py /path/to/dist-engine/index.js /path/to/output
-Requires numpy, soundfile and playwright with Chromium or ATLAS_BROWSER=msedge.
+Requires numpy, scipy and soundfile.
 Review the mix before copying just music/ and sfx/ into assets/.
 """
-import base64
-import io
-import os
+import json
+import subprocess
 from pathlib import Path
 import sys
 
 import numpy as np
-from playwright.sync_api import sync_playwright
 import soundfile as sf
+
+from black_relay import RATE, arrange
 
 
 # (preset, semitone offset, peak dB). Keep rapid events behind placement feedback.
@@ -20,56 +20,53 @@ CUES = {
     "btn_press": ("ui-click", -3, -18),
     "tower_place": ("latch", -5, -10),
     "tower_upgrade": ("ui-confirm", 2, -10),
-    "tower_promote": ("level-up", 0, -9),
-    "tower_sell": ("coin", -6, -14),
+    "tower_promote": ("lightning", -4, -9),
+    "tower_sell": ("ui-click", -8, -14),
     "enemy_death": ("impact", 4, -24),
-    "boss_appear": ("growl", -4, -8),
+    "boss_appear": ("gears", -7, -8),
     "wave_start": ("swoosh", -3, -13),
-    "wave_clear": ("heal", 3, -12),
-    "wave_shop": ("notification", -2, -13),
+    "wave_clear": ("ui-confirm", -5, -12),
+    "wave_shop": ("latch", 3, -13),
     "integrity_lost": ("clang", -7, -12),
     "error": ("ui-error", -3, -14),
-    "purchase": ("coin", 3, -13),
+    "purchase": ("latch", 7, -13),
     "game_over": ("ui-error", -10, -10),
-    "win": ("level-up", 5, -8),
+    "win": ("level-up", -7, -8),
 }
 
 
-def render(page, dest):
-    page.evaluate("""async () => {
-        const m = window.engine = await import('/engine.js');
+def render(engine, dest):
+    # Use the local engine directly. No browser, network or sampled music.
+    script = """
+        import {writeFileSync} from 'node:fs';
+        import {join} from 'node:path';
+        const [url, dest, cues] = process.argv.slice(1);
+        const m = await import(url);
         if (m.ENGINE_VERSION !== '2.0.0') throw Error('Expected Motif Atlas 2.0.0');
-        const score = window.score = m.composeCue({
-            ...m.cueSettings('battle', 81493), styleId: 'metro-pulse',
-            tempo: 120, bars: 32, intensity: 0.56, complexity: 0.47
+        const score = m.composeCue({
+            ...m.cueSettings('battle', 49087), styleId: 'metro-pulse',
+            key: {rootPc: 2, mode: 'phrygian'}, tempo: 120, bars: 32, complexity: 0.35
         });
-        const {stems} = await m.renderStems(score, {loopBody:true, targetLufs:-17});
-        window.layers = Object.fromEntries(stems.map(s => [s.id, s.pcm]));
-    }""")
-    (dest / "score.json").write_text(page.evaluate("JSON.stringify(score)"), encoding="utf8")
-    for kind, names in [("music", ["bed", "drive", "theme"]), ("sfx", CUES)]:
+        writeFileSync(join(dest,'score.json'), JSON.stringify(score));
+        for (const [name,[preset,pitch]] of Object.entries(JSON.parse(cues))) {
+            const pcm = m.renderSfx({
+                ...m.defaultSfx(preset, 9600 + name.charCodeAt(0) * 31 + name.length), pitch
+            });
+            writeFileSync(join(dest, name+'.wav'), m.encodeWav(pcm));
+        }
+    """
+    subprocess.run(["node", "--input-type=module", "-e", script, engine.resolve().as_uri(),
+                    str(dest), json.dumps(CUES)], check=True)
+    layers = arrange(json.loads((dest / "score.json").read_text(encoding="utf8")))
+    for kind, names in [("music", layers), ("sfx", CUES)]:
         (dest / kind).mkdir(exist_ok=True)
         for name in names:
-            preset, pitch, db = CUES.get(name, (None, 0, 0))
-            size = page.evaluate("""([name,preset,pitch]) => {
-                const pcm = preset ? engine.renderSfx({
-                    ...engine.defaultSfx(preset, 9600 + name.charCodeAt(0) * 31 + name.length),
-                    pitch
-                }) : layers[name];
-                window.wav = engine.encodeWav(pcm);
-                return wav.length;
-            }""", [name, preset, pitch])
-            data = bytearray()
-            for start in range(0, size, 524288):
-                encoded = page.evaluate("""i => {
-                    let s = '';
-                    for (let j=i; j<i+524288; j+=16384)
-                        s += String.fromCharCode(...wav.subarray(j,j+16384));
-                    return btoa(s);
-                }""", start)
-                data.extend(base64.b64decode(encoded))
-            samples, rate = sf.read(io.BytesIO(data))
-            if preset:
+            if kind == "sfx":
+                db = CUES[name][2]
+                samples, rate = sf.read(dest / (name + ".wav"))
+            else:
+                samples, rate = layers[name], RATE
+            if kind == "sfx":
                 samples = samples.mean(axis=1) if samples.ndim == 2 else samples
                 samples *= 10 ** (db / 20) / np.max(np.abs(samples))
             elif len(samples) != rate * 64:
@@ -89,22 +86,7 @@ def render(page, dest):
 
 def main(engine, dest):
     dest.mkdir(parents=True, exist_ok=True)
-    with sync_playwright() as pw:
-        browser = pw.chromium.launch(channel=os.getenv("ATLAS_BROWSER"))
-        page = browser.new_page()
-
-        def offline(route):
-            if route.request.url == "http://atlas.local/engine.js":
-                route.fulfill(path=engine, content_type="text/javascript")
-            elif route.request.url == "http://atlas.local/":
-                route.fulfill(body="<title>ManaNet</title>", content_type="text/html")
-            else:
-                route.abort()
-
-        page.route("**/*", offline)
-        page.goto("http://atlas.local/")
-        render(page, dest)
-        browser.close()
+    render(engine, dest)
 
 
 if __name__ == "__main__":
