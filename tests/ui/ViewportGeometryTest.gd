@@ -142,13 +142,16 @@ func _check_map_rotation() -> void:
 		var region: Rect2 = maps._scroll.get_global_rect()
 		_check(plaza.has_focus() and region.encloses(plaza.get_global_rect()),
 			"%s: Plaza stays focused and visible after resizing" % str(dimensions))
-		_check(region.end.y <= maps._filter_toggle.get_global_rect().position.y,
+		_check(not region.intersects(maps._filter_toggle.get_global_rect()),
 			"%s: filters leave the map previews clear" % str(dimensions))
 		var visible_cards := 0
 		for card in maps._card_container.get_children():
 			if region.grow(1).encloses(card.get_global_rect()):
 				visible_cards += 1
-			_check(card.title.visible and card.thumb.visible and card.title.get_rect().position.y >= card.thumb.get_rect().end.y - 2.,
+			_check(card.title.visible and card.thumb.visible and card.shade.visible
+				and card.shade.get_index() > card.thumb.get_index() and card.title.get_index() > card.shade.get_index()
+				and card.shade.get_rect().grow(1).encloses(card.title.get_rect())
+				and not card.title.get_rect().intersects(card.fav_btn.get_rect()),
 				"%s: readable %s card with challenges unlocked" % [str(dimensions),card.title.text])
 		_check(visible_cards == 6, "six districts fit %s after resizing" % dimensions)
 	await _unmount(maps)

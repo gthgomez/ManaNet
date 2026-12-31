@@ -87,7 +87,7 @@ func _ready() -> void:
 	UI.header(_top_bar, _title, _back_btn, _shards_pill)
 	_shards_lbl.text = str(Progression.get_banked_rp())
 	_title.text = "MAP EXPLORER"
-	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_back_btn.pressed.connect(_on_back)
 	FocusManager.back_pressed.connect(_on_back_signal)
 
@@ -278,7 +278,14 @@ func _apply_layout() -> void:
 	_columns = 2 if w < 490 else 3
 	var gap := 6 if tiny else GAP
 	var top := area.position.y + (51. if tiny else 58.)
-	var bottom := area.end.y - 48.
+	# Wide screens have room for a single navigation row above the routes.
+	# Keep the original bottom row for compact layouts and save recovery.
+	var single_row := w >= 880 and not _resume
+	var bottom := area.end.y - (0. if single_row else 48.)
+	if single_row:
+		_top_bar.size.x = w - 370.
+		_back_btn.custom_minimum_size.x = 96.
+		_title.add_theme_font_size_override("font_size", 23)
 	var rows := ceili(float(PAGE_SIZE) / _columns)
 	var h := maxf(110., bottom - top - gap)
 	var cell := Vector2(floorf((w + gap) / _columns), floorf((h + gap) / rows))
@@ -311,6 +318,17 @@ func _apply_layout() -> void:
 		_count.hide()
 		_resume.clip_text = true
 		Layout.apply_rect(_resume, center)
+	if single_row:
+		_previous.text = "<"
+		_next.text = ">"
+		var x := area.end.x - 360.
+		var y0 := area.position.y
+		Layout.apply_rect(_filter_toggle, Rect2(x, y0, 116, 48))
+		Layout.apply_rect(_filter_popup, Rect2(area.end.x - popup_w, y0 + 54., popup_w, 118))
+		Layout.apply_rect(_previous, Rect2(x + 124, y0, 52, 48))
+		Layout.apply_rect(_count, Rect2(x + 180, y0, 122, 48))
+		Layout.apply_rect(_next, Rect2(x + 308, y0, 52, 48))
+	_update_controls()
 	if is_instance_valid(_detail):
 		Layout.apply_rect(_detail, area)
 	await get_tree().process_frame
@@ -387,7 +405,7 @@ func _update_controls(_value := 0.0) -> void:
 	var i := _index()
 	_previous.disabled = i == 0 or total <= PAGE_SIZE
 	_next.disabled = i + PAGE_SIZE >= total or total <= PAGE_SIZE
-	var short := size.x < 660
+	var short := size.x < 660 or _filter_toggle.position.y < _scroll.position.y
 	_previous.text = "<" if short else "<  Previous"
 	_next.text = ">" if short else "Next  >"
 	_previous.accessibility_name = "Previous page of maps"

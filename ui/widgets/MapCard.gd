@@ -8,6 +8,7 @@ var map_id: int
 var play := Button.new()
 var fav_btn := Button.new()
 var thumb: Control
+var shade: TextureRect
 var title: Label
 var medals: MedalStrip
 var _tag: Label
@@ -25,7 +26,19 @@ func _init(map: Dictionary, launch: Callable, progress: Dictionary = {}, favorit
 	thumb = Art.new(map)
 	set_meta("thumb", thumb)
 	body.add_child(thumb)
-	title = UI.label(str(map.name).to_upper(), 20, UI.ICE, true)
+	# Fade only the lower edge. Keep the circuit visible behind the label.
+	shade = TextureRect.new()
+	var fade := GradientTexture2D.new()
+	fade.fill_to = Vector2.DOWN
+	fade.gradient = Gradient.new()
+	fade.gradient.colors = PackedColorArray([Color("030b1600"), Color("030b16fa")])
+	shade.texture = fade
+	shade.mouse_filter = MOUSE_FILTER_IGNORE
+	shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	body.add_child(shade)
+	shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	shade.anchor_top = .52
+	title = UI.label(str(map.name), 20, UI.ICE, true)
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	title.mouse_filter = MOUSE_FILTER_IGNORE
 	body.add_child(title)
@@ -100,7 +113,9 @@ func _toggle_fav() -> void:
 func _highlight() -> void:
 	var focus := play.has_focus() or play.is_hovered()
 	var edge := UI.CYAN if focus else UI.EDGE
-	add_theme_stylebox_override("panel", UI.plate(Color("101e30"), edge, 2, 0, 8))
+	var rim := UI.plate(Color("071222"), edge, 4 if focus else 2, 0, 14)
+	rim.corner_detail = 6
+	add_theme_stylebox_override("panel", rim)
 	title.add_theme_color_override("font_color", UI.MINT if focus else UI.ICE)
 
 func _arrange() -> void:
@@ -108,7 +123,7 @@ func _arrange() -> void:
 	var footer := 25. if compact else 42.
 	var width := size.x - 12.
 	thumb.position = Vector2(4, 4)
-	thumb.size = Vector2(size.x - 8., size.y - footer - 4.)
+	thumb.size = Vector2(size.x - 8., size.y - 10.)
 	var side := 36. if compact else 52.
 	fav_btn.position = Vector2(size.x - side - 8., 4.)
 	fav_btn.size = Vector2.ONE * side
@@ -117,8 +132,11 @@ func _arrange() -> void:
 	_tag.size = Vector2(80 if compact else 108, 18 if compact else 25)
 	var inline_medals := width >= 315 and medals.visible
 	var title_w := width - (126. if inline_medals else 8.)
-	title.position = Vector2(9., size.y - footer - 2.)
+	title.position = Vector2(12., size.y - footer - 5.)
+	title.add_theme_font_size_override("font_size", clampi(int(title_w / 10.), 11, 16 if compact else 26))
+	title.update_minimum_size()
 	title.size = Vector2(title_w, footer)
-	title.add_theme_font_size_override("font_size", clampi(int(title_w / 10.), 11, 15 if compact else 21))
+	# Font metrics can settle after the parent resize during rotation.
+	title.set_deferred("size", Vector2(title_w, footer))
 	medals.position = Vector2(size.x - 130., size.y - footer * .5 - 14.) if inline_medals else Vector2(7., size.y - footer - 26.)
 	medals.size = Vector2(118, 24)

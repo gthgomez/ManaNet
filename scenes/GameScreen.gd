@@ -138,6 +138,8 @@ var _instruction_banner: PanelContainer = null
 var _instruction_label: Label = null
 var _details = null   # TowerDetailsOverlayController
 var _plan_ctrl = null # PlanModeController
+const PhaseShift := preload("res://ui/controllers/PhaseShiftController.gd")
+var _phase: PhaseShift
 var _onboarding = null # OnboardingOverlay
 var _protocol_modal = null # ProtocolModalController
 var _protocols_offered_waves: Dictionary = {}
@@ -323,7 +325,7 @@ func _build_hud() -> void:
 
 	# ---- Top bar ----
 	_top_bar_bg = ColorRect.new()
-	_top_bar_bg.color = Color("0b1422")
+	_top_bar_bg.color = Color("061121de")
 	_top_bar_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud_layer.add_child(_top_bar_bg)
 	_top_bar = HBoxContainer.new()
@@ -613,7 +615,7 @@ func _build_hud() -> void:
 	dock_bg.bg_color = Color("0b1524")
 	dock_bg.border_color = Color("4e748e")
 	dock_bg.set_border_width_all(1)
-	dock_bg.set_corner_radius_all(3)
+	dock_bg.set_corner_radius_all(16)
 	dock_bg.shadow_color = Color(0, 0, 0, 0.35)
 	dock_bg.shadow_size = 8
 	_dock_panel.add_theme_stylebox_override("panel", dock_bg)
@@ -664,7 +666,7 @@ func _build_hud() -> void:
 			art.region = Rect2(768,768,256,256) if ttype in renderer.units.TURNS else Rect2(0,0,256,256)
 			icon.texture = art
 			icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		sbtn.tooltip_text = Lane.role(game_state.preview_tower(ttype))
+		sbtn.tooltip_text = str(info["name"]) + " · " + Lane.role(game_state.preview_tower(ttype))
 		shop_vbox.add_child(icon)
 		_shop_icons[ttype] = icon
 		var name_lbl := Label.new()
@@ -809,6 +811,10 @@ func _build_hud() -> void:
 	_details.buy_path = _on_path_upgrade_pressed
 	_details.raise_to_top = _raise_visible_modal_controls
 	_plan_ctrl = _PLAN_CTRL.new(hud_layer, _current_game_state, func(msg: String): view_state.show_toast(msg, Time.get_ticks_msec(), 1400))
+	if game_state.map_id == GameState.Reality.SPIRAL:
+		_phase = PhaseShift.new(hud_layer, _current_game_state, func(msg: String):
+			view_state.show_toast(msg, Time.get_ticks_msec(), 2400))
+		renderer.add_child(_phase)
 	_plan_ctrl.deployed.connect(func(res: Dictionary):
 		JuiceManager.play(JuiceManager.SFX.TOWER_PLACE)
 		view_state.show_toast("Deployed %d defenders · %dc spent" % [int(res.get("placed", 0)), int(res.get("cost", 0))], Time.get_ticks_msec(), 1600)
@@ -1378,6 +1384,8 @@ func _apply_responsive_layout() -> void:
 		_layout_modal(_wave_shop.modal, _wave_shop.desired_size)
 	if _plan_ctrl != null:
 		_plan_ctrl.layout(viewport, _wave_btn, top + top_bar_h, shop_y, _shop_cat_btn.position.x)
+		if _phase:
+			_phase.layout(viewport, _plan_ctrl.toggle_btn, _wave_btn, _shop_cat_btn)
 	if _onboarding != null:
 		_onboarding.layout(viewport, top + top_bar_h)
 	_raise_core_hud_controls()
@@ -1919,6 +1927,11 @@ func _update_hud(now_ms: int) -> void:
 		and not blocking_menu_visible and not _compact_tower_panel
 
 
+	if _phase:
+		_phase.refresh(game_state, renderer, _wave_btn.visible and sel == null and not view_state.placement_active)
+		if _phase.armed:
+			_wave_btn.text = "Start shifted"
+
 	# Pause button
 	_pause_btn.text = ">" if game_state.paused else "II"
 
@@ -2293,6 +2306,9 @@ func _notification(what: int) -> void:
 func _handle_back(now_ms: int) -> void:
 	if has_meta("leaving"):
 		return
+	if _phase and _phase.armed:
+		_phase.cancel()
+		return
 	if _protocol_modal != null and _protocol_modal.is_open():
 		_protocol_modal.modal.visible = false
 		_protocol_modal.skipped.emit()
@@ -2471,6 +2487,13 @@ func _dispatch(action: Dictionary, now_ms: int) -> void:
 		if _plan_ctrl != null and _plan_ctrl.active:
 			view_state.show_toast("Deploy or cancel your plan before starting.", now_ms, 1400)
 			return
+		if _phase and _phase.armed:
+			var reason := GameState.Reality.obstruction(game_state)
+			if not reason.is_empty():
+				view_state.show_toast(reason, now_ms, 2000)
+				_phase.cancel()
+				return
+			action = action.merged({"phase_shift":true}, true)
 		_discard_promotion_preview()
 		Progression.lab.begin(game_state)
 	var result := game_state.apply_action(action, now_ms)

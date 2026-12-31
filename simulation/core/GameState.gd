@@ -10,6 +10,7 @@ const _UP   := preload("res://data/upgrade_paths.gd")
 const Director := preload("res://simulation/core/WaveDirector.gd")
 const ManaNet := preload("res://simulation/core/ManaNetwork.gd")
 const Protocols := preload("res://simulation/core/LegendaryProtocols.gd")
+const Reality := preload("res://simulation/core/RealityEngine.gd")
 const DistrictMech := preload("res://simulation/core/DistrictMechanics.gd")
 const BASE_STARTING_GOLD: int = 300
 
@@ -128,6 +129,7 @@ func has_protocol(protocol_id: String) -> bool:
 
 # Run state
 var path: Array        # Array[Vector2]
+var phase_shifted := false
 var map_id: int
 var gold: int
 var lives: int
@@ -268,6 +270,7 @@ const WAVE_SHOP_OFFER_COUNT: int = 3
 # ---------------------------------------------------------------------------
 
 func _init(p_path: Array = [], run_config: Dictionary = {}, p_map_id: int = 0) -> void:
+	phase_shifted = false
 	path = p_path if not p_path.is_empty() else _MAPS.MAPS[0]["path"]
 	map_id = p_map_id
 	_run_config = run_config
@@ -543,7 +546,8 @@ func _query_enemy_spatial_grid(grid: Dictionary, center: Vector2, radius: float)
 # ---------------------------------------------------------------------------
 
 func _path_distance(point: Vector2) -> float:
-	var best: float = INF
+	# The bypassed section returns at the wave boundary. Keep it build-free.
+	var best: float = _point_to_segment_distance(point, Reality.SOUTH.front(), Reality.SOUTH.back()) if phase_shifted else INF
 	for i in range(path.size() - 1):
 		best = minf(best, _point_to_segment_distance(point, path[i], path[i + 1]))
 	return best
@@ -798,10 +802,16 @@ func _apply_action(action: Dictionary, now_ms: int) -> Dictionary:
 		return {"success": true, "tower_id": tower.id, "mode": tower.target_mode, "message": last_message}
 
 	if action_type == "restart_game":
-		_init(path, _run_config, map_id)
+		_init(_MAPS.MAPS[map_id].path if phase_shifted else path, _run_config, map_id)
 		return {"success": true, "message": "Game restarted"}
 
 	if action_type == "start_wave":
+		if action.get("phase_shift", false):
+			var reason := Reality.obstruction(self)
+			if not reason.is_empty():
+				return {"success": false, "reason": reason}
+			path = Reality.route()
+			phase_shifted = true
 		start_wave()
 		return {"success": true, "message": "Wave %d started!" % wave}
 
@@ -2025,6 +2035,9 @@ func _advance_combat(now_ms: int, sim_dt_ms: float) -> void:
 
 	# Step 8: wave completion check (skip if wave shop is already pending)
 	if not wave_shop_pending and enemies_spawned >= get_wave_spawn_total() and enemies.is_empty() and game_state == "playing":
+		if phase_shifted:
+			path = _MAPS.MAPS[map_id].path
+			phase_shifted = false
 		var base_clear := 50 + wave * 15 if wave <= 15 else 110
 		var inst_bonus_mult := float(active_instability().get("bonus_mult", 1.0))
 		var dist_bonus_mult := DistrictMech.wave_bonus_multiplier(map_id)

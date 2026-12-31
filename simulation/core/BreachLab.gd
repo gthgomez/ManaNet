@@ -6,6 +6,7 @@ const Maps := preload("res://data/maps.gd")
 const STEP := 100
 const LIMIT := 120
 var frames: Array = []
+var replay_lane: Array = []
 var boundary := {}
 var pending := ""
 var origin := {}
@@ -18,6 +19,7 @@ var opening_by_type := {}
 var opening_credits := 0
 
 func reset() -> void:
+	replay_lane = []
 	frames.clear()
 	outcome.clear()
 	boundary = {}
@@ -41,6 +43,9 @@ func begin(gs: GameState) -> void:
 func sample(gs: GameState, force := false) -> void:
 	if started_wave == 0 or (not force and gs.sim_now()-last_sample < STEP):
 		return
+	# Keep the actual combat lane even after a one-wave detour has reverted.
+	if (force and frames.is_empty()) or gs.phase_shifted:
+		replay_lane = gs.path
 	last_sample = gs.sim_now()
 	var enemies := []
 	var towers := []

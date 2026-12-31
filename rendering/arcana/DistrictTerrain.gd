@@ -201,32 +201,9 @@ func _vent(at: Vector2, radius: float) -> void:
 	_light(at,Vector2.ONE*radius*2.6,_accent,.21)
 
 func _corporate() -> void:
-	# Recessed glass atria framing the concentric perimeter road.
-	for i in 2:
-		var x := -36. if i == 0 else 785.
-		_case(Rect2(x-45,14,236,179),Color("2a4157"),17.)
-		for j in 4:
-			var wall := Vector2(x+j*41,15+absf(j-1.5)*17.)
-			_case(Rect2(wall,Vector2(39,99)),Color("162b47"))
-			for k in 7:
-				var led := wall + Vector2(6,10+k*11)
-				var color := Color("427396") if (j+k)%3 != 0 else Color("8ed4fb")
-				draw_line(led,led+Vector2(27,0),color,4.)
-		_case(Rect2(x-20,109,193,66),Color("12233b"))
-		var logo := Vector2(x+77,151)
-		for z in 2:
-			var base := logo + Vector2(0, z*15)
-			var shape := PackedVector2Array([base-Vector2(30,0),base-Vector2(0,29),base+Vector2(30,0)])
-			draw_polyline(shape,Color("acdcff"),5.,true)
-		_strip(logo-Vector2(71,0),logo-Vector2(39,0),CYAN)
-		_strip(logo+Vector2(39,0),logo+Vector2(71,0),CYAN)
-		_light(logo,Vector2(213,119),CYAN,.18)
-		_light(logo+Vector2(0,49),Vector2(247,38),CYAN,.38)
-	# Inlaid corporate crest in the open eye of the spiral.
-	for i in 3:
-		var p := Vector2(445,233 + i * 14)
-		draw_polyline(PackedVector2Array([p+Vector2(-36,27),p,p+Vector2(36,27)]),
-			Color("80c9eb57"),5.,true)
+	# Static AGES/Blender backdrop shared by the gallery, preview and combat.
+	# The lane, defenses and Phase Shift are projected separately.
+	draw_texture_rect(preload("res://assets/ascension/spiral.webp"), Rect2(-350, -60, 1600, 720), false)
 
 func _harbor() -> void:
 	# Moored crane, suspended cargo and lit quay edges. Keep the central

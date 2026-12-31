@@ -179,7 +179,7 @@ func _build_ui() -> void:
 	_right_col.add_theme_constant_override("separation", 7)
 	_right_scroll.add_child(_right_col)
 
-	_diff_hdr = UI.label("CHOOSE DIFFICULTY", 16, UI.SUN, true)
+	_diff_hdr = UI.label("Difficulty", 21, UI.ICE, true)
 	_right_col.add_child(_diff_hdr)
 
 	_diff_grid = GridContainer.new()
@@ -348,10 +348,11 @@ func _wire_focus() -> void:
 	var diff_list: Array[Button] = []
 	for m in Data.DIFFICULTY_ORDER:
 		diff_list.append(_diff_btns[m])
+	var stride := _diff_grid.columns
 	for i in diff_list.size():
 		var b := diff_list[i]
-		b.focus_neighbor_top = _back_btn.get_path() if i < 2 else diff_list[i - 2].get_path()
-		b.focus_neighbor_bottom = diff_list[i + 2].get_path() if i < 2 else _rules.get_path()
+		b.focus_neighbor_top = _back_btn.get_path() if i < stride else diff_list[i - stride].get_path()
+		b.focus_neighbor_bottom = diff_list[i + stride].get_path() if i + stride < diff_list.size() else _rules.get_path()
 	_back_btn.focus_neighbor_right = _fav_btn.get_path()
 	_fav_btn.focus_neighbor_left = _back_btn.get_path()
 	_resume_btn.focus_neighbor_right = _start_btn.get_path()
@@ -361,8 +362,10 @@ func _apply_layout() -> void:
 	var h := size.y
 	var tiny := h < 390
 	var stack := w < 500 or h > w
+	var rows := w >= 840 and h >= 526 and not stack
 	_split.vertical = stack
-	_diff_grid.columns = 2
+	_diff_grid.columns = 1 if rows else 2
+	_wire_focus()
 	_title_lbl.add_theme_font_size_override("font_size", 15 if tiny else 22)
 	_back_btn.custom_minimum_size = Vector2(78 if tiny else 92, 34 if tiny else Layout.MIN_TOUCH_HEIGHT)
 	_fav_btn.custom_minimum_size = Vector2(54 if tiny else 60, 34 if tiny else Layout.MIN_TOUCH_HEIGHT)
@@ -371,7 +374,7 @@ func _apply_layout() -> void:
 		_left_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_left_col.size_flags_vertical = Control.SIZE_FILL
 	else:
-		var lw := floorf(w * 0.47)
+		var lw := floorf(w * (0.565 if rows else 0.47))
 		_left_col.custom_minimum_size = Vector2(lw, 0)
 		_left_col.size_flags_horizontal = Control.SIZE_FILL
 		_left_col.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -385,8 +388,9 @@ func _apply_layout() -> void:
 	_diff_grid.add_theme_constant_override("v_separation", 7 if h < 540 else 12)
 	for m in _diff_btns:
 		var b: Button = _diff_btns[m]
-		b.custom_minimum_size.y = clampf(h * 0.12 if stack else (h - 211.) * 0.45, 48, 146)
+		b.custom_minimum_size.y = floorf((h - 316.) / 4.) if rows else clampf(h * 0.12 if stack else (h - 211.) * 0.45, 48, 146)
 		b.add_theme_font_size_override("font_size", _card_font())
+		b.text = _format_difficulty(b.get_meta("summary", b.text))
 	_start_btn.custom_minimum_size.y = 48 if tiny else 70
 	_resume_btn.custom_minimum_size.y = 48 if tiny else 70
 
@@ -399,7 +403,12 @@ func _draw_selection(button: Button, tone: Color) -> void:
 		center + Vector2(-5, 0), center + Vector2(-1, 4), center + Vector2(5, -4)
 	]), UI.INK, 2.5, true)
 
+func _format_difficulty(summary: String) -> String:
+	return summary.replace("\n", "     ") if _diff_grid.columns == 1 else summary
+
 func _card_font() -> int:
+	if _diff_grid.columns == 1:
+		return clampi(int(size.x / 56.), 14, 21)
 	return clampi(int((size.x if _split.vertical else size.x * 0.51) / 27.), 10, 21)
 
 func _select_mode(mode: String) -> void:
@@ -534,6 +543,8 @@ func _refresh_all() -> void:
 		var status: String = str(Data.DIFFICULTY_RANK[mode]) + " Won" if earned else ("Best W%d" % int(best_by_mode.get(mode, 0)) if int(best_by_mode.get(mode, 0)) > 0 else "Unplayed")
 		var record := "  /  Won" if earned else ""
 		btn.text = "%s%s\n%d waves · %d Integrity" % [Data.DIFFICULTY_LABEL[mode], record, s.waves, s.lives]
+		btn.set_meta("summary", btn.text)
+		btn.text = _format_difficulty(btn.text)
 		btn.set_pressed_no_signal(mode == selected_mode)
 		btn.tooltip_text = "%s  /  %s" % [Data.DIFFICULTY_DESC[mode], status]
 		btn.accessibility_name = "%s difficulty, %d waves, %d integrity, %s" % [Data.DIFFICULTY_LABEL[mode], s.waves, s.lives, status]
@@ -545,6 +556,7 @@ func _refresh_all() -> void:
 		var border := accent if is_sel else Color(accent, 0.55)
 		var inset := 4 if size.x < 650 else 8
 		var plate := UI.plate(bg, border, 3 if is_sel else 1, inset, inset)
+		plate.corner_detail = 6
 		btn.add_theme_stylebox_override("normal", plate)
 		btn.add_theme_stylebox_override("pressed", plate)
 		btn.add_theme_stylebox_override("hover_pressed", plate)

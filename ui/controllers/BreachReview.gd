@@ -103,7 +103,7 @@ func _scrub(index: float) -> void:
 
 func _paint() -> void:
 	var frame: Dictionary = lab.frames[int(seek.value)]
-	var path: Array = Maps.MAPS[lab.outcome.map].path
+	var path: Array = Maps.MAPS[lab.outcome.map].path if lab.replay_lane.is_empty() else lab.replay_lane
 	board.draw_rect(Rect2(Vector2.ZERO,board.size),UI.INK)
 	var factor := minf(board.size.x/900.,board.size.y/540.)
 	if factor <= 0.:
