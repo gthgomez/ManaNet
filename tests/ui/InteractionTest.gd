@@ -621,6 +621,17 @@ func _test_modifier_clicks() -> void:
 	plaza.grab_focus()
 	await get_tree().process_frame
 	_check(maps._scroll.get_global_rect().encloses(plaza.get_global_rect()),"keyboard focus reveals the full Plaza action")
+	_check(maps._cards[0].mouse_filter == Control.MOUSE_FILTER_PASS, "card passes touch drag to gallery")
+	maps._scroll.scroll_horizontal = int(maps._step * 0.12)
+	maps._snap()
+	_check(maps._destination == 0, "small drags stay on this page")
+	maps._scroll.scroll_horizontal = int(maps._step * 0.33)
+	maps._snap()
+	_check(maps._destination == 6, "one card swipe advances a page")
+	maps._scroll.scroll_horizontal = int(maps._step * 0.67)
+	maps._snap()
+	_check(maps._destination == 0, "one card swipe returns a page")
+	maps._seek(0, false)
 	maps._cards[0].fav_btn.grab_focus()
 	maps._step_by(1)
 	await get_tree().process_frame

@@ -361,7 +361,10 @@ func _seek(index: int, animate := true) -> void:
 	_update_controls()
 
 func _snap() -> void:
-	_seek(_index())
+	# A one-card swipe should turn the page even without inertial scrolling.
+	var offset := float(_scroll.scroll_horizontal) / maxf(1., _step) - float(_destination) / PAGE_SIZE
+	var direction := int(signf(offset)) if absf(offset) >= 0.25 else 0
+	_seek(_destination + direction * PAGE_SIZE)
 
 func _reveal_map(map_id: int) -> void:
 	if _changing_focus or is_instance_valid(_detail):

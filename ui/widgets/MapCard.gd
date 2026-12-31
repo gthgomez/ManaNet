@@ -16,6 +16,7 @@ var _on_fav: Callable
 const Data := preload("res://ui/MapExplorerData.gd")
 
 func _init(map: Dictionary, launch: Callable, progress: Dictionary = {}, favorite := false, saved := {}, on_fav: Callable = Callable()) -> void:
+	mouse_filter = MOUSE_FILTER_PASS
 	map_id = map.id
 	_on_fav = on_fav
 	var body := Control.new()
@@ -60,6 +61,7 @@ func _init(map: Dictionary, launch: Callable, progress: Dictionary = {}, favorit
 	play.pressed.connect(launch)
 	body.add_child(play)
 	play.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	fav_btn.mouse_filter = MOUSE_FILTER_PASS
 	fav_btn.flat = true
 	fav_btn.mouse_default_cursor_shape = CURSOR_POINTING_HAND
 	fav_btn.pressed.connect(_toggle_fav)
